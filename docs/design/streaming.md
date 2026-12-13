@@ -209,7 +209,7 @@ The post-stop guard applies when the user ends a stream: after a clean disconnec
 
 ## 9. Delay probes (#413)
 
-Log lines added to find where the delay between a button press and the changed picture lives. They only measure: nothing here changes what is sent or when. All of them except `PIPE/SPS` and `PIPE/SPS_REPEAT` (section 9.5, printed whatever `show_latency` says) print only when `show_latency` is on, once per window next to `PIPE/LATENCY`, `PIPE/INPUT`, `PIPE/DISPLAY` and `PIPE/FPS` (`host_metrics_update_latency`, `vita/src/host_metrics.c`). Each log line has its own subsection below.
+Log lines added to find where the delay between a button press and the changed picture lives. They only measure: nothing here changes what is sent or when. All of them except `PIPE/SPS` and `PIPE/SPS_REPEAT` (section 9.5, printed whatever `show_latency` says) print only when `metrics_log_on()` holds (`vita/include/context.h`: `show_latency` on, or the VitaPlay full session log on, which test builds force), once per window next to `PIPE/LATENCY`, `PIPE/INPUT`, `PIPE/DISPLAY` and `PIPE/FPS` (`host_metrics_update_latency`, `vita/src/host_metrics.c`). Each log line has its own subsection below.
 
 ### 9.1 `PIPE/PRESS` and `PIPE/PRESS_SAMPLE`: from a button press to the changed picture
 
@@ -263,7 +263,7 @@ Example: `PIPE/PRESS presses=2 n=1 amb=0 order_err=0 expired=0 full=0 inburst=1 
 
 Removed from the old line (they were the newest sample only, now carried in full by `PIPE/PRESS_SAMPLE`): `first_us`, `assembled_us`, `decoded_us`, `shown_us`, `first_max_us`, `shown_max_us`, `frame_bytes`, `quiet_bytes`. `overlap` is gone too: presses are no longer ignored while another waits; the cases it covered are now `full`, `inburst` and `unseen`.
 
-**`PIPE/PRESS_SAMPLE` (one per completed sample).** Printed on the UI thread at window close, from a fixed per-window buffer, under the same `show_latency` gate; never from the receive or decode thread. The window's first samples come out in completion order.
+**`PIPE/PRESS_SAMPLE` (one per completed sample).** Printed on the UI thread at window close, from a fixed per-window buffer, under the same `metrics_log_on()` gate; never from the receive or decode thread. The window's first samples come out in completion order.
 
 | Field | Meaning |
 |---|---|
@@ -433,7 +433,7 @@ Example: `PIPE/CONSOLE quality_win=1 quality_total=84 rtt_msgs_win=1 rtt_range_n
 - `rtt` is the console's estimate, not a measurement of ours, and its unit is unverified until the first hardware log. Do not convert it before then.
 - A type in the `types` list only means we do nothing with it; it says nothing about what the message contains.
 - A message that fails to decode is logged as an error by the existing code and not counted here.
-- The lines print only with `show_latency` on, like the other probes. Window figures are not aligned with the console's cadence, so a message can appear in a neighbouring window.
+- The lines print only when `metrics_log_on()` holds, like the other probes. Window figures are not aligned with the console's cadence, so a message can appear in a neighbouring window.
 - No cost of the probe has been measured on hardware; per message it adds a few integer updates and, for a periodic timestamp, one clock read and one copy of at most 64 bytes (once).
 
 ### 9.5 `PIPE/SPS`: what the stream says about its own reordering and buffering
@@ -494,7 +494,7 @@ Scaling lists are walked (their size is fixed at 16 or 64 entries and the loop e
 
 **What it measures.** `PIPE/RECVBUF` (9.3) says how long the receive thread is busy (`work_us`) but not on what. This line splits `work_us` of the same window by what the thread was doing: handling video packets, audio packets or control packets, and inside those, two suspects: the video hand-off to the decoder queue and the audio callback (since #416 the hand-off to the audio thread; the call that plays audio, `sceAudioOutOutput`, moved to its own thread and is on `PIPE/AUDIOOUT`, 9.9). It also counts how much of the time went into log calls. Logging only: no behaviour changes.
 
-**Same window.** It is accumulated and published by the same window close, under the same sequence lock, as `PIPE/RECVBUF` (9.3), and printed right after it under `show_latency`. The accumulators are zeroed with the 9.3 ones. Nothing here is a second window.
+**Same window.** It is accumulated and published by the same window close, under the same sequence lock, as `PIPE/RECVBUF` (9.3), and printed right after it under `metrics_log_on()`. The accumulators are zeroed with the 9.3 ones. Nothing here is a second window.
 
 **Who writes what.** Only the receive thread. The Takion loop (`takion_thread_func`, `lib/src/takion.c`) writes the packet-class buckets. `vita_audio_cb` (`vita/src/audio.c`), `host_video_cb` (`vita/src/host_callbacks.c`) and the log paths write their own fields; they run synchronously on the receive thread (the audio callback via `takion_handle_packet_av` -> `stream_connection_takion_av` -> `chiaki_audio_receiver_av_packet` -> `chiaki_opus_decoder_frame`; the video callback from `chiaki_video_receiver_av_packet` / `chiaki_video_receiver_flush_frame`). Each of them first compares the calling thread's id with the one the receive thread recorded at start (`recvtime_thread_id`), and writes nothing from any other thread. There is no lock, no allocation and no log call on these paths.
 
@@ -514,7 +514,7 @@ Scaling lists are walked (their size is fixed at 16 or 64 entries and the loop e
 | `unacct_us` | `work_us - video_us - audio_us - ctrl_us`, printed **signed**. Only the three classes are subtracted: `vsubmit`, `acb` and the log fields are already inside a class and must not be subtracted again. A negative value is printed as is (never clamped to 0). It contains everything the loop does outside packet handling, the postponed-packet flush, the time of the socket-queue queries (9.7, printed on their own line) and any packet type outside the three classes. |
 | `log_n`, `log_us`, `log_max_us` | Log calls made by the receive thread that were actually written (passed the level mask and `vita_log_should_write_level`), their total time and the longest. |
 | `vlog_us`, `alog_us`, `clog_us` | `log_us` split by the class of the packet being handled when the call was made. What is left of `log_us` was logged outside packet handling. |
-| `log_block` | Written log calls of a level other than DEBUG: those take the blocking mutex path in `vita_log_submit_line` (`vita/src/logging.c`). |
+| `log_block` | Written log calls of a level other than DEBUG. Since VitaPlay every level takes the same short lock (a copy into the session-log ring, `vita/src/logging.c`), so this only splits the count by level now. |
 
 **The log fields are not a class.** `log_us` is a subset that cuts across `video_us`, `audio_us`, `ctrl_us` and `unacct_us`. It is never subtracted in the `unacct_us` formula. The timed span of a lib log call (`CHIAKI_LOG*`) is the whole Vita callback `log_cb_debugnet` (`vita/src/context.c`): the second formatting, `sceClibPrintf`, `vita_log_submit_line`. The `vsnprintf` the lib does before it calls the callback (`chiaki_log` in `lib/src/log.c`) is **not** covered. For the Vita `LOGD/LOGW/LOGE` macros (`vita/include/context.h`) the span runs from the timestamp read they already make to after `vita_log_submit_line` returns.
 

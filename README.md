@@ -13,6 +13,8 @@
 
 ---
 
+> **VitaPlay.** This fork of VitaRPS5 is being turned into VitaPlay, a separate app that installs next to the official VitaRPS5 (title ID `VPLY00001`, files in `ux0:data/VitaPlay/`). On its first launch it copies the official app's settings file once, so consoles, pairing and PSN sign-in carry over; the official app is never changed. Version 0.1 is a work in progress, built for every change by `.github/workflows/vitaplay-build.yml` (pre-releases `vitaplay-v0.1.N`). The rest of this README still describes VitaRPS5.
+
 VitaRPS5 is a Remote Play client for the PS Vita and PS TV. It streams games from your PS5 or PS4 to the Vita, on your home network or, for a PS5, over the internet.
 
 > Disclosure: VitaRPS5 was built largely with the help of AI. It was built on top of already established work, which was improved upon. It would not have been possible for me to build this without it. The design of the app was largely done by myself though, and was implemented by AI agents that could carry out the vision I had. I believe that AI can be used responsibly if proper workflows and software engineering principles are followed, and encourage people to use it as well, responsibly.
@@ -91,9 +93,9 @@ How-to guides are in the [wiki](https://github.com/mauricio-gg/vitaki-vitarps5/w
 
 Quick tips:
 
-- To reset all settings, delete `ux0:data/vita-chiaki/chiaki.toml`.
+- To reset all settings, delete `ux0:data/vita-chiaki/chiaki.toml` (VitaPlay: `ux0:data/VitaPlay/chiaki.toml`; it is not imported again once it exists).
 - Pairing fails with PS5 error CE-110032-7: the account signed in on the PS5 is not the one this Vita sent. Sign in to PSN on the Vita with the same account as the PS5, open Profile, select the Account ID card and press X to refresh it, then pair again.
-- Testing builds write a log to `ux0:data/vita-chiaki/<number>_vitarps5-testing.log` (the number is a timestamp, so each run gets its own file). Release builds write `<number>_vitarps5.log` in the same folder.
+- Testing builds write a log to `ux0:data/vita-chiaki/<number>_vitarps5-testing.log` (the number is a timestamp, so each run gets its own file). Release builds write `<number>_vitarps5.log` in the same folder. VitaPlay writes one text file per launch, `ux0:data/VitaPlay/logs/vitaplay-<date>_<time>-v<version>.txt`, in parts of 25 MB.
 
 Questions and ideas go to [Discussions](https://github.com/mauricio-gg/vitaki-vitarps5/discussions). Bugs go to [Issues](https://github.com/mauricio-gg/vitaki-vitarps5/issues).
 

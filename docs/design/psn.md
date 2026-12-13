@@ -132,7 +132,7 @@ libcurl's `getaddrinfo` path is broken on Vita, so Sony hosts and STUN hosts are
 
 ## Validating off the LAN
 
-1. Build with `./tools/build.sh --env testing` (verbose logging).
+1. Build with `./tools/build.sh --env testing` (the full session log, profile `full`).
 2. At home on the LAN: register the console, enable the PSN toggle, sign in.
 3. Leave the home network (a second Wi-Fi, not a hotspot that blocks UDP, is the best first test). Open the app and check the console card shows the internet badge.
 4. Connect. Healthy log lines: WebSocket `101`, `CONSOLE_JOINED`, "Punched hole for data connection", then the stream starts. A 403 points at invariant 1; CURL error 60 at invariant 3; "Select timed out" candidate failures at the network.

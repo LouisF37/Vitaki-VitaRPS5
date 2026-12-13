@@ -1,6 +1,18 @@
 # CLAUDE.md
 
-VitaRPS5: a PS Vita Remote Play client for PS5/PS4. It is its own project now; it was originally based on Vitaki (ywnico's vitaki-fork), itself a fork of Chiaki via AAGaming's Vita port. Hardware limits that matter: 960x544 screen, tight RAM and CPU, rendering through vita2d.
+VitaPlay: Louis's fork of VitaRPS5 (repo LouisF37/Vitaki-VitaRPS5), a PS Vita Remote Play client for PS5/PS4. VitaRPS5 was originally based on Vitaki (ywnico's vitaki-fork), itself a fork of Chiaki via AAGaming's Vita port. VitaPlay installs next to the official VitaRPS5 (title ID `VPLY00001`, files in `ux0:data/VitaPlay/`); version 0.1 is in progress. Hardware limits that matter: 960x544 screen, tight RAM and CPU, rendering through vita2d.
+
+## Working rules (VitaPlay)
+
+- Propose first, then wait for Louis's explicit « lance » before writing any code. A proposal left unanswered is not a go.
+- No beta without a purpose: each one has a goal and a precise test. The plan is two betas, then the final.
+- New behaviour ships behind a setting that is off by default until Louis's A-B-A tests choose the default; defaults are chosen for every player, not only Louis's home network.
+- Never rewrite git history or force-push without Louis's explicit agreement.
+- Code, comments and logs in English. User-facing text: English for now (whether to add French and Spanish is an open decision).
+- A public IP address must never appear in a published file, and is masked in logs (the session log does it: `slog_mask_line()`).
+- No hardware purchase in any plan (no access point); the Vita is never wired.
+- Every commit ends with the lines `Co-Authored-By: Claude ...` and `Claude-Session: ...`.
+- Louis reads French; reports to him are in French.
 
 ## Read first
 
@@ -23,6 +35,7 @@ Never call VitaSDK by hand. All commands run from the repo root.
 | `./tools/native_tests.sh` | Builds every host test in `test/` natively (no Docker, needs cmake and OpenSSL dev files) and runs them all with ctest. Build output goes to `build-native-tests/`. |
 | `./tools/build.sh format` | Runs clang-format over the sources. |
 | `./tools/build.sh shell` | Interactive shell inside the build container. |
+| GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch: native tests, clang-format, cppcheck and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>`. The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |
 | `./tools/build.sh deploy <vita_ip>` | Uploads `build/vitarps5.vpk` to the Vita over FTP (port 1337). Build first. |
 | `VITA_IP=<ip> tools/vita.sh upload\|ls\|log\|cmd` | Put a VPK in `ux0:/vpk/`, pull the testing log, send vitacompanion commands. Read the `vita-access` skill (`.claude/skills/vita-access/SKILL.md`) first: the CEO may be using the Vita. |
 
@@ -40,12 +53,13 @@ Never call VitaSDK by hand. All commands run from the repo root.
 - How-tos: the GitHub wiki, https://github.com/mauricio-gg/vitaki-vitarps5/wiki
 - Ideas and investigation write-ups: GitHub Discussions.
 - Work is tracked only in GitHub issues. No TODO files, no progress notes in the repo.
-- PRs are merged by the maintainer with admin override, because agents post as the repo owner and a non-author approval is impossible.
+- PRs are merged by the maintainer with admin override, because agents post as the repo owner and a non-author approval is impossible. In VitaPlay, Louis decides what goes to `main`; work happens on branches named after the version (`vitaplay-0.1`).
 
 ## Pitfalls
 
 - `./tools/build.sh test` only cross-compiles for the Vita (ARM). It never runs the tests (#222). Run them with `./tools/native_tests.sh`; CI runs the same command.
-- Testing logs (`*_vitarps5-testing.log`) are seen as binary by BSD grep. Always use `grep -a`, or a missing match proves nothing.
+- Testing logs (`*_vitarps5-testing.log`) are seen as binary by BSD grep. Always use `grep -a`, or a missing match proves nothing. VitaPlay's session logs are `ux0:data/VitaPlay/logs/vitaplay-*.txt` (format in `docs/design/architecture.md`, "Session log").
+- The VitaSDK headers can be fetched (`git clone https://github.com/vitasdk/vita-headers`) for a host syntax check of Vita sources (`gcc -fsyntax-only` with `-D__vita__ -D__PSVITA__`); it catches most compile errors before CI, not link errors.
 - Vita thread priority: a lower number is a higher priority. Threads in `lib/` default to about 160 and must be promoted explicitly.
 - Latency-sensitive code is `vita/src/host.c`, `vita/src/video.c` and `vita/src/audio.c`. Read `docs/design/streaming.md` before changing polling loops, priorities or buffer sizes.
 - Run `./tools/build.sh format` before pushing any C change.

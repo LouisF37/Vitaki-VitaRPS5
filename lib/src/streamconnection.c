@@ -729,11 +729,6 @@ static void stream_connection_note_connection_quality(ChiakiStreamConnection *st
 }
 
 /**
- * PIPE/CONSOLE (#413): records one message that the handler ignores (its default: case), counted
- * by type number. For PERIODICTIMESTAMP also counts it, keeps the gap to the previous one and
- * copies the raw message once (the first of the session). Takion receive thread only.
- */
-/**
  * VitaPlay: writes a control message the client does not use to the log, raw (hex), so what the
  * console says can be studied offline (PS5/MSG lines). The first few of each type in a launch,
  * and every PERIODICTIMESTAMP up to a per-second cap (they may carry the console's clock).
@@ -784,6 +779,11 @@ static void stream_connection_log_raw_message(ChiakiStreamConnection *stream_con
 		shown < buf_size ? "..." : "");
 }
 
+/**
+ * PIPE/CONSOLE (#413): records one message that the handler ignores (its default: case), counted
+ * by type number. For PERIODICTIMESTAMP also counts it, keeps the gap to the previous one and
+ * copies the raw message once (the first of the session). Takion receive thread only.
+ */
 static void stream_connection_note_ignored(ChiakiStreamConnection *stream_connection, int type, const uint8_t *buf, size_t buf_size)
 {
 	stream_connection_log_raw_message(stream_connection, type, buf, buf_size);
