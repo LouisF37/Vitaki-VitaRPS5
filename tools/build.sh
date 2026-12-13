@@ -125,6 +125,7 @@ configure_logging_cmake_args() {
         lowered_profile="$(echo "$VITARPS5_LOG_PROFILE" | tr '[:upper:]' '[:lower:]')"
         case "$lowered_profile" in
             "verbose") profile_define="VITA_LOG_PROFILE_VERBOSE" ;;
+            "full") profile_define="VITA_LOG_PROFILE_FULL" ;;
             "errors"|"error") profile_define="VITA_LOG_PROFILE_ERRORS" ;;
             "off") profile_define="VITA_LOG_PROFILE_OFF" ;;
             *) profile_define="VITA_LOG_PROFILE_STANDARD" ;;

@@ -909,6 +909,16 @@ void draw_ui() {
       screen = next_screen;
       ui_global_set_alpha(1.0f);
 
+      /* VitaPlay: tell once, on Home, that the session log stopped for lack of space. Settings
+       * and Profile draw the toast themselves. */
+      static bool log_space_toast_shown = false;
+      if (!log_space_toast_shown && vita_log_space_stopped()) {
+        log_space_toast_shown = true;
+        ui_toast_show("Log stopped: less than 500 MB free on the memory card", UI_TOAST_ERR);
+      }
+      if (screen_visible && prev_screen == UI_SCREEN_TYPE_MAIN)
+        ui_toast_draw();
+
       render_debug_menu();
       /* A freeze belongs to the screen that opened the popup: leaving it releases the freeze. */
       if (next_screen != prev_screen)

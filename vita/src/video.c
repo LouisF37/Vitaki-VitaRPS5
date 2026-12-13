@@ -730,7 +730,7 @@ static void record_incoming_frame_sample(void) {
   context.stream.fps_window_frame_count++;
   if (now_us - context.stream.fps_window_start_us >= 1000000) {
     context.stream.measured_incoming_fps = context.stream.fps_window_frame_count;
-    if (context.config.show_latency) {
+    if (metrics_log_on()) {
       uint32_t requested = context.stream.negotiated_fps;
       if (requested == 0)
         requested = 30;
@@ -1585,6 +1585,20 @@ static PullResult decoder_pull_picture(uint32_t frame_seq, uint64_t now_us, uint
 /* Performs the actual sceAvcdecDecode synchronously. Called only on the
  * dedicated decode thread (GH #188). buf must be a stable DECODE_SLOT_CAPACITY
  * allocation (not the borrowed frame_buf pointer from videoreceiver). */
+/* VitaPlay D record: one per decoder call. outputs is -1 when the call failed; pulled is 1 when
+ * the #413 pull took an extra picture and -1 when the pull failed. */
+static void log_decode_record(uint32_t frame_seq, uint64_t start_us, uint32_t dur_us,
+                              uint32_t since_prev_us, int outputs, uint32_t out_seq, int pulled) {
+  if (!vita_log_full_active())
+    return;
+  char rec[160];
+  int n = sceClibSnprintf(rec, sizeof(rec), "D|%u|%ju|%u|%u|%d|%u|%u|%d\n", frame_seq,
+                          (uintmax_t)start_us, dur_us, since_prev_us, outputs, out_seq,
+                          dechold_current_hold(), pulled);
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+}
+
 static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
                             uint64_t frame_first_packet_ms, uint32_t frame_seq) {
   chiaki_mutex_lock(&mtx);
@@ -1653,6 +1667,7 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
            decode_neg_ret_logged == DECODE_ANOM_LOG_MAX ? " (suppressing further reports)" : "");
     }
     withdraw_unclaimed_picture(frame_seq);
+    log_decode_record(frame_seq, decode_start_us, decode_elapsed_us, since_prev_us, -1, 0, 0);
     chiaki_mutex_unlock(&mtx);
     return 0;
   }
@@ -1699,6 +1714,8 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
   if (pull == PULL_FAILED) {
     /* The texture may be partly written: nothing from this decode can be trusted (#418 rule). */
     withdraw_unclaimed_picture(frame_seq);
+    log_decode_record(frame_seq, decode_start_us, decode_elapsed_us, since_prev_us, (int)num_output,
+                      0, -1);
     chiaki_mutex_unlock(&mtx);
     return 0;
   }
@@ -1706,6 +1723,8 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
     have_picture = true;
     published_seq = pull_seq_valid ? pull_seq : frame_seq;
   }
+  log_decode_record(frame_seq, decode_start_us, decode_elapsed_us, since_prev_us, (int)num_output,
+                    have_picture ? published_seq : 0, pull == PULL_GOT_PICTURE ? 1 : 0);
   if (!have_picture) {
     chiaki_mutex_unlock(&mtx);
     return 0;
@@ -1870,9 +1889,15 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
    * reference chain (→ macroblocking until next IDR), which is worse than the
    * post-decode overwrite counted in frame_overwrite_count. So we prefer to
    * block briefly rather than immediately drop. */
+  /* VitaPlay R record: when the frame reached the queue, how long the receive thread waited for
+   * room and whether the oldest frame was dropped (the patch 7 path). */
+  uint64_t r_arrive_us = sceKernelGetProcessTimeWide();
+  uint32_t r_wait_us = 0;
+  int r_dropped_oldest = 0;
   if (((decode_q_tail + 1) % DECODE_QUEUE_DEPTH) == decode_q_head) {
     /* Queue full — wait up to 10 ms for the consumer to free a slot. */
     chiaki_cond_timedwait(&decode_q_cond, &decode_q_mtx, 10);
+    r_wait_us = (uint32_t)(sceKernelGetProcessTimeWide() - r_arrive_us);
   }
 
   if (((decode_q_tail + 1) % DECODE_QUEUE_DEPTH) == decode_q_head) {
@@ -1880,6 +1905,7 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
     LOGD("VIDEO: decode queue full, dropping oldest frame (drops=%u)", decode_queue_drops + 1);
     decode_queue_drops++;
     decode_q_head = (decode_q_head + 1) % DECODE_QUEUE_DEPTH;
+    r_dropped_oldest = 1;
   }
 
   /* Copy the bitstream into the queue slot. buf points into frame_buf (the
@@ -1908,12 +1934,22 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
    * sceKernelGetProcessTimeWide() to match the clock domain used at the other transition
    * site (post-decode head-advance in decode_thread_func()) and the window-close reduce
    * in record_incoming_frame_sample(). */
-  record_decode_queue_depth_locked(
-      (uint32_t)((decode_q_tail + DECODE_QUEUE_DEPTH - decode_q_head) % DECODE_QUEUE_DEPTH),
-      sceKernelGetProcessTimeWide());
+  uint32_t r_queued =
+      (uint32_t)((decode_q_tail + DECODE_QUEUE_DEPTH - decode_q_head) % DECODE_QUEUE_DEPTH);
+  record_decode_queue_depth_locked(r_queued, sceKernelGetProcessTimeWide());
 
   chiaki_cond_signal(&decode_q_cond);
   chiaki_mutex_unlock(&decode_q_mtx);
+
+  if (vita_log_full_active()) {
+    char rec[160];
+    int n = sceClibSnprintf(rec, sizeof(rec), "R|%u|%ju|%ju|%u|%d|%u|%u|%d\n", frame_seq,
+                            (uintmax_t)r_arrive_us, (uintmax_t)(frame_first_packet_ms * 1000ULL),
+                            (unsigned)buf_size, frame_corrupt ? 1 : 0, r_queued, r_wait_us,
+                            r_dropped_oldest);
+    if (n > 0)
+      vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  }
   return 0;
 }
 
@@ -2208,6 +2244,9 @@ bool vita_video_render_latest_frame(void) {
   uint64_t after_draw_us = sceKernelGetProcessTimeWide();
 
   vita2d_wait_rendering_done();
+  /* VitaPlay (patch 4): split the GPU wait (rendering, including the 4x MSAA resolve) from the
+   * swap itself for the V record. */
+  uint64_t after_gpu_wait_us = sceKernelGetProcessTimeWide();
   vita2d_swap_buffers();
   UI_DRAW_STATS_SWAP("stream");
 
@@ -2282,6 +2321,15 @@ bool vita_video_render_latest_frame(void) {
   }
 
   present_record_swap(present_seq, showing_decoded_frame, now_us);
+  if (vita_log_full_active()) {
+    char rec[160];
+    int n = sceClibSnprintf(
+        rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u\n", present_seq, (uintmax_t)now_us,
+        showing_decoded_frame ? 1 : 0, (uint32_t)(after_draw_us - after_snapshot_us),
+        (uint32_t)(after_gpu_wait_us - after_draw_us), (uint32_t)(now_us - after_gpu_wait_us));
+    if (n > 0)
+      vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  }
 
   /* PIPE/PRESS: "shown" for the armed jumps = the first swap that presents a decoded picture
    * which is the jump frame or newer (sequence numbers compared with wrap-safe subtraction).

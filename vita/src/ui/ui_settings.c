@@ -370,7 +370,7 @@ static void logging_change(int step) {
   ui_settings_persist_config();
   vita_log_update_enabled(context.config.logging.enabled);
   context.log.level_mask = vita_logging_profile_mask(
-      context.config.logging.enabled ? VITA_LOG_PROFILE_VERBOSE : VITA_LOG_PROFILE_ERRORS);
+      context.config.logging.enabled ? VITA_LOG_PROFILE_FULL : VITA_LOG_PROFILE_ERRORS);
 }
 
 static const SettingDef ADVANCED_ROWS[] = {

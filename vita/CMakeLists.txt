@@ -1,7 +1,12 @@
 include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
+# Build target name (the .elf/.self/.vpk file names that tools/build.sh looks for). The name shown
+# under the icon is VITA_DISPLAY_NAME.
 set(VITA_APP_NAME "VitaRPS5")
-set(VITA_TITLEID  "VRPS50001")  # VitaRPS5 unique ID (changed from CHIAKI001 to force LiveArea refresh)
+# VitaPlay installs next to the official VitaRPS5 (VRPS50001): its own title ID and data folder
+# (vita/include/app_paths.h). Do not change the title ID: a new one is a new app on the Vita.
+set(VITA_DISPLAY_NAME "VitaPlay")
+set(VITA_TITLEID  "VPLY00001")
 # NN.NN app version for param.sfo. tools/build.sh always passes -DVITA_VERSION;
 # the default only applies to a bare cmake run.
 if(NOT VITA_VERSION)
@@ -67,6 +72,8 @@ add_executable(${VITA_APP_NAME}.elf
     src/audio_queue.c
     src/message_log.c
     src/logging.c
+    src/slog.c
+    src/legacy_import.c
 
     # UI modules (Phase 2, 3, 4, 5, 6 & 7 refactoring)
     src/ui/ui_graphics.c
@@ -320,7 +327,7 @@ if(CHIAKI_IS_VITA)
 
     vita_create_vpk(${VITA_APP_NAME}.vpk ${VITA_TITLEID} ${VITA_APP_NAME}.self
         VERSION ${VITA_VERSION}
-        NAME ${VITA_APP_NAME}
+        NAME ${VITA_DISPLAY_NAME}
         # Livearea stuff
         FILE res/icon0.png sce_sys/icon0.png
         FILE res/livearea/contents/bg.png sce_sys/livearea/contents/bg.png

@@ -140,8 +140,7 @@ void host_handle_loss_event(int32_t frames_lost, bool frame_recovered) {
     vitavideo_show_poor_net_indicator();
   }
 
-  if (context.config.show_latency &&
-      context.stream.frame_loss_events != context.stream.logged_loss_events) {
+  if (metrics_log_on() && context.stream.frame_loss_events != context.stream.logged_loss_events) {
     LOGD("Frame loss — %d frame(s) dropped (recovered=%s)", frames_lost,
          frame_recovered ? "yes" : "no");
     context.stream.logged_loss_events = context.stream.frame_loss_events;
@@ -182,7 +181,7 @@ void host_handle_loss_event(int32_t frames_lost, bool frame_recovered) {
   uint64_t burst_elapsed_us =
       context.stream.loss_burst_start_us ? (now_us - context.stream.loss_burst_start_us) : 0;
 
-  if (context.config.show_latency) {
+  if (metrics_log_on()) {
     float burst_ms = burst_elapsed_us ? ((float)burst_elapsed_us / 1000.0f) : 0.0f;
     LOGD("Loss accumulators — drop=%d, window_frames=%u, events=%u, burst_frames=%u (%.1f ms)",
          frames_lost, window_frames, window_events, burst_frames, burst_ms);
@@ -209,7 +208,7 @@ void host_handle_loss_event(int32_t frames_lost, bool frame_recovered) {
   const char *trigger = hit_burst_threshold
                             ? "burst threshold"
                             : (hit_frame_threshold ? "frame threshold" : "event threshold");
-  if (context.config.show_latency) {
+  if (metrics_log_on()) {
     float window_s = (float)loss_profile.window_us / 1000000.0f;
     LOGD("Loss gate reached (%s, %u events / %u frames in %.1fs)", trigger, window_events,
          window_frames, window_s);
@@ -225,12 +224,12 @@ void host_handle_loss_event(int32_t frames_lost, bool frame_recovered) {
   }
 
   context.stream.loss_recovery_gate_hits++;
-  if (context.config.show_latency) {
+  if (metrics_log_on()) {
     LOGD("Loss recovery gate stage=%u trigger=%s action=inspect",
          context.stream.loss_recovery_gate_hits, trigger);
   }
   if (context.stream.loss_recovery_gate_hits == 1) {
-    if (context.config.show_latency) {
+    if (metrics_log_on()) {
       LOGD("Loss recovery action=idr_only trigger=%s", trigger);
     }
     host_request_decoder_resync("packet-loss gate");

@@ -67,6 +67,23 @@ void host_handle_quit_event(ChiakiEvent *event) {
   LOGD("PIPE/SESSION quit gen=%u reconnect_gen=%u fps_low_windows=%u post_reconnect_low=%u",
        context.stream.session_generation, context.stream.reconnect_generation,
        context.stream.fps_under_target_windows, context.stream.post_reconnect_low_fps_windows);
+  {
+    /* VitaPlay H record: how this stream ended, with its session counters. */
+    uint64_t end_us = sceKernelGetProcessTimeWide();
+    uint64_t start_us = context.stream.session_start_us;
+    char rec[384];
+    int n = sceClibSnprintf(
+        rec, sizeof(rec),
+        "H|%ju|kind=stream_end|gen=%u|reason=%s|code=%d|streamed=%d|user_stop=%d|duration_s=%u|"
+        "fps_low_windows=%u|overwrites=%u|freezes=%u|loss_events=%u\n",
+        (uintmax_t)end_us, context.stream.session_generation, reason_label, event->quit.reason,
+        had_streamed ? 1 : 0, user_stop_requested ? 1 : 0,
+        (unsigned)(start_us && end_us > start_us ? (end_us - start_us) / 1000000ULL : 0),
+        context.stream.fps_under_target_windows, context.stream.frame_overwrite_count,
+        context.stream.freeze_engaged_count, context.stream.frame_loss_events);
+    if (n > 0)
+      vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  }
   // Roll back session_generation for failed connections that never streamed.
   // This prevents "RP already in use" failures from inflating reconnect_gen.
   if (!context.stream.is_streaming && !user_stop_requested &&

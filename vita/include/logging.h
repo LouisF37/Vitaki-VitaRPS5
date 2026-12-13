@@ -5,7 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define VITA_LOG_DEFAULT_PATH "ux0:data/vita-chiaki/vitarps5.log"
+/* VitaPlay: the log is one file per launch in VITAPLAY_LOG_DIR (app_paths.h), named by
+ * slog_file_name(); the configured path below is kept only for the settings file format. */
+#define VITA_LOG_DEFAULT_PATH "ux0:data/VitaPlay/logs/vitaplay.txt"
 // Last-resort fallback, NOT the depth either real build profile actually
 // runs at. This only matters for a degenerate/ad-hoc build that skips the
 // .env-based compile flag entirely (see the
@@ -45,6 +47,8 @@
 // queue_depth = 512 to disk, not 64. There is still no LIVE prod memory
 // cost from that, because prod's parse_logging_settings() path that would
 // read the value back is #if'd out entirely.
+/* VitaPlay: the session log replaced the line queue with a byte ring (logging.c), so queue_depth
+ * is only kept so old settings files still parse and write the same way. */
 #define VITA_LOG_DEFAULT_QUEUE_DEPTH 512
 // Hard ceiling on log_queue_cap regardless of source (compile-time default or
 // runtime TOML override). Testing builds run at 512 (see .env.testing); this
@@ -65,10 +69,15 @@
 #define VITA_LOG_QUEUE_DEPTH_MAX 1024
 #define VITA_LOG_MAX_PATH 160
 
+/* FULL (VitaPlay) is everything except CHIAKI_LOG_VERBOSE: the session log of test builds. The
+ * verbose level adds a line per video frame from the core ("Added reference P frame") and per
+ * congestion report, which flooded the old logger; the per-frame facts now come as compact R, D
+ * and V records instead (docs/design/architecture.md, "Session log"). */
 typedef enum {
   VITA_LOG_PROFILE_OFF = 0,
   VITA_LOG_PROFILE_ERRORS,
   VITA_LOG_PROFILE_STANDARD,
+  VITA_LOG_PROFILE_FULL,
   VITA_LOG_PROFILE_VERBOSE
 } VitaLogProfile;
 
@@ -91,3 +100,27 @@ void vita_log_submit_line(ChiakiLogLevel level, const char *line);
 bool vita_log_should_write_level(ChiakiLogLevel level);
 const VitaLoggingConfig *vita_log_get_active_config(void);
 void vita_log_update_enabled(bool enabled);
+
+/* VitaPlay session log. */
+/* True while the full session log is on (logging enabled and profile FULL or VERBOSE): the
+ * per-second metric lines and the S/R/D/V records are written. */
+bool vita_log_full_active(void);
+/* Appends one typed record line (H|, S|, R|, D|, V|...; '\n' added when missing). Any thread; it
+ * only copies into a memory ring under a short lock and never waits for the memory card. Nothing
+ * is written unless vita_log_full_active(). */
+void vita_log_record(const char *line, size_t len);
+
+typedef struct {
+  uint64_t bytes_written; /* to the memory card since launch */
+  uint32_t lines_dropped; /* lines refused because the ring was full, since launch (must stay 0) */
+  uint32_t ring_used_max; /* most bytes waiting in the ring since the last take */
+  uint32_t write_max_us;  /* longest single card write since the last take */
+  uint32_t part;          /* number of the file part being written (0: no file yet) */
+  int32_t free_mb;        /* free space on ux0: at the last check, -1 when unknown */
+  uint32_t ips_masked;    /* public addresses replaced by a label since launch */
+  bool space_stopped;     /* writing stopped because ux0: has less than 500 MB free */
+} VitaLogStats;
+/* Copies the counters and starts a new window for the two maxima. */
+void vita_log_take_stats(VitaLogStats *out);
+/* True once writing stopped because the memory card has less than 500 MB free. */
+bool vita_log_space_stopped(void);

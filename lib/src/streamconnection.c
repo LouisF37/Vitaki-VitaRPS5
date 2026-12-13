@@ -733,8 +733,60 @@ static void stream_connection_note_connection_quality(ChiakiStreamConnection *st
  * by type number. For PERIODICTIMESTAMP also counts it, keeps the gap to the previous one and
  * copies the raw message once (the first of the session). Takion receive thread only.
  */
+/**
+ * VitaPlay: writes a control message the client does not use to the log, raw (hex), so what the
+ * console says can be studied offline (PS5/MSG lines). The first few of each type in a launch,
+ * and every PERIODICTIMESTAMP up to a per-second cap (they may carry the console's clock).
+ * Takion receive thread only; formatting is skipped when INFO is not logged.
+ */
+#define STREAM_CONNECTION_RAW_LOG_FIRST 3
+#define STREAM_CONNECTION_RAW_LOG_BYTES 96
+#define STREAM_CONNECTION_RAW_TS_PER_SECOND 20
+static uint32_t raw_logged_by_type[CHIAKI_CONSOLE_INFO_MSG_TYPE_MAX + 1];
+static uint64_t raw_ts_second_ms;
+static uint32_t raw_ts_in_second;
+
+static void stream_connection_log_raw_message(ChiakiStreamConnection *stream_connection, int type, const uint8_t *buf, size_t buf_size)
+{
+	if(!stream_connection->log || !(stream_connection->log->level_mask & CHIAKI_LOG_INFO))
+		return;
+	bool is_ts = type == tkproto_TakionMessage_PayloadType_PERIODICTIMESTAMP;
+	if(is_ts)
+	{
+		uint64_t now_ms = chiaki_time_now_monotonic_ms();
+		if(now_ms - raw_ts_second_ms >= 1000)
+		{
+			raw_ts_second_ms = now_ms;
+			raw_ts_in_second = 0;
+		}
+		if(raw_ts_in_second >= STREAM_CONNECTION_RAW_TS_PER_SECOND)
+			return;
+		raw_ts_in_second++;
+	}
+	else
+	{
+		if(type < 0 || type > CHIAKI_CONSOLE_INFO_MSG_TYPE_MAX)
+			return;
+		if(raw_logged_by_type[type] >= STREAM_CONNECTION_RAW_LOG_FIRST)
+			return;
+		raw_logged_by_type[type]++;
+	}
+	static const char digits[] = "0123456789abcdef";
+	char hex[STREAM_CONNECTION_RAW_LOG_BYTES * 2 + 1];
+	size_t shown = buf_size < STREAM_CONNECTION_RAW_LOG_BYTES ? buf_size : STREAM_CONNECTION_RAW_LOG_BYTES;
+	for(size_t i = 0; i < shown; i++)
+	{
+		hex[i * 2] = digits[buf[i] >> 4];
+		hex[i * 2 + 1] = digits[buf[i] & 0xf];
+	}
+	hex[shown * 2] = '\0';
+	CHIAKI_LOGI(stream_connection->log, "PS5/MSG type=%d len=%zu hex=%s%s", type, buf_size, hex,
+		shown < buf_size ? "..." : "");
+}
+
 static void stream_connection_note_ignored(ChiakiStreamConnection *stream_connection, int type, const uint8_t *buf, size_t buf_size)
 {
+	stream_connection_log_raw_message(stream_connection, type, buf, buf_size);
 	ChiakiConsoleInfo *info = &stream_connection->console_info;
 	// The one clock read of this probe, taken before the lock so the odd phase stays short.
 	uint64_t now_ms = type == tkproto_TakionMessage_PayloadType_PERIODICTIMESTAMP ? chiaki_time_now_monotonic_ms() : 0;

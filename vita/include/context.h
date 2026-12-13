@@ -81,4 +81,11 @@ typedef struct vita_chiaki_context_t {
 /// Global context singleton
 extern VitaChiakiContext context;
 
+/* True when the per-second metric lines (PIPE/...) and loss lines are to be logged: with Show
+ * Latency on, as before, or whenever the VitaPlay full session log is on, so a test session is
+ * fully measured without the stats panel on screen. It gates log lines only, never behaviour. */
+static inline bool metrics_log_on(void) {
+  return context.config.show_latency || vita_log_full_active();
+}
+
 bool vita_chiaki_init_context();

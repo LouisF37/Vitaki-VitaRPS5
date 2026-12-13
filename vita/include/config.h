@@ -3,7 +3,9 @@
 #include <chiaki/session.h>
 #include <stdint.h>
 
+#include "app_paths.h"
 #include "host.h"
+#include "legacy_import.h"
 #include "logging.h"
 #include "controller.h"
 #include "latency_mode.h"
@@ -15,7 +17,7 @@
 #endif
 
 #ifndef CFG_FILENAME
-#define CFG_FILENAME "ux0:data/vita-chiaki/chiaki.toml"
+#define CFG_FILENAME VITAPLAY_DATA_DIR "/chiaki.toml"
 #endif
 
 /* 1 = tokens minted with 48-char upstream duid in authorize URL (GH #204).
@@ -117,6 +119,10 @@ typedef struct vita_chiaki_config_t {
 } VitaChiakiConfig;
 
 void config_parse(VitaChiakiConfig *cfg);
+/* What the first-launch import of the VitaRPS5 settings file did during config_parse()
+ * (legacy_import.h); bytes_out (may be NULL) receives the size copied. Logged once logging is up.
+ */
+LegacyImportResult config_legacy_import_result(size_t *bytes_out);
 
 /**
  * config_background_blur() - The blur of the background currently selected (Waves or Glyphs).

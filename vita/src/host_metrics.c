@@ -10,6 +10,7 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/net/netctl.h>
+#include <psp2/power.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -601,6 +602,31 @@ static void host_metrics_report_sps(uint64_t now_us) {
   sps_seen_version = version;
 }
 
+/* VitaPlay S record: once per second while the full session log is on. Device and log facts
+ * that no PIPE line carries; the stream figures stay in the PIPE lines of the same second. UI
+ * thread. */
+static uint32_t rssi_probe_us_last = 0;
+
+static void host_metrics_session_record(uint64_t now_us) {
+  if (!vita_log_full_active())
+    return;
+  VitaLogStats ls;
+  vita_log_take_stats(&ls);
+  char rec[512];
+  int n = sceClibSnprintf(
+      rec, sizeof(rec),
+      "S|%ju|in_fps=%u|disp_fps=%u|rssi=%d|rssi_probe_us=%u|battery=%d|arm_mhz=%d|"
+      "log_bytes=%ju|log_dropped=%u|log_ring_max=%u|log_write_max_us=%u|log_part=%u|free_mb=%d|"
+      "ips_masked=%u|log_stopped=%d\n",
+      (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
+      (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
+      scePowerGetArmClockFrequency(), (uintmax_t)ls.bytes_written, ls.lines_dropped,
+      ls.ring_used_max, ls.write_max_us, ls.part, (int)ls.free_mb, ls.ips_masked,
+      ls.space_stopped ? 1 : 0);
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+}
+
 void host_metrics_update_latency(void) {
   static const uint64_t RTT_REFRESH_INTERVAL_US = 1000000ULL;
 
@@ -810,9 +836,12 @@ void host_metrics_update_latency(void) {
 
     // D6: Probe Wi-Fi RSSI once per second
     {
+      /* VitaPlay (patch 5): how long the probe holds the UI thread, for the S record. */
+      uint64_t probe_start_us = sceKernelGetProcessTimeWide();
       SceNetCtlInfo rssi_info;
       int rssi_ret = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &rssi_info);
       context.stream.wifi_rssi = (rssi_ret >= 0) ? (int32_t)rssi_info.rssi_percentage : -1;
+      rssi_probe_us_last = (uint32_t)(sceKernelGetProcessTimeWide() - probe_start_us);
     }
 
     // Count low-fps health once per metrics window (about 1 second), not per frame.
@@ -995,7 +1024,7 @@ void host_metrics_update_latency(void) {
 
   host_metrics_report_sps(now_us);
 
-  if (!context.config.show_latency)
+  if (!metrics_log_on())
     return;
 
   static const uint64_t LOG_INTERVAL_US = 1000000;
@@ -1005,6 +1034,7 @@ void host_metrics_update_latency(void) {
   // from a previous session. Living in context.stream lets the reset function clear it
   // alongside every other window anchor in this file (see below).
   if (now_us - context.stream.latency_log_last_us >= LOG_INTERVAL_US) {
+    host_metrics_session_record(now_us);
     float target_mbps = context.stream.session.connect_info.video_profile.bitrate / 1000.0f;
     // Item 4: this used to print (base RTT + control-channel jitter) labeled as "RTT",
     // which is neither a real RTT (base is a one-shot Senkusha handshake value, never

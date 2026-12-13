@@ -80,283 +80,303 @@
 #define VITARPS5_USING_FALLBACK_CONFIG
 #endif
 
+/*
+ * VitaPlay session log: one text file per launch in VITAPLAY_LOG_DIR, split into parts of
+ * LOG_PART_LIMIT_BYTES so each part can be sent as it is (.txt). Every thread appends whole lines
+ * to a memory ring (slog.h) under a short lock: a copy, no allocation, no card access. One
+ * low-priority writer thread wakes every LOG_WRITER_PERIOD_US, takes what is waiting, replaces
+ * public IP addresses with labels (slog_mask_line) and writes it in one call. A line that does
+ * not fit in the ring is counted (lines_dropped, printed every second in the S record) and never
+ * blocks the thread that logs. Writing stops for the launch when ux0: has less than
+ * LOG_SPACE_FLOOR_BYTES free. Design: docs/design/architecture.md, "Session log".
+ */
+
+#include "app_paths.h"
+#include "slog.h"
+
+#include <psp2/io/devctl.h>
+#include <psp2/rtc.h>
+
+#define LOG_RING_BYTES (2u * 1024u * 1024u) /* power of two; about 2 min of a busy session */
+#define LOG_CHUNK_BYTES (256u * 1024u)
+#define LOG_OUT_BYTES (2u * LOG_CHUNK_BYTES + 64u)
+#define LOG_LINE_MAX 4096u
+#define LOG_WRITER_PERIOD_US 100000
+#define LOG_WRITER_PRIORITY 0xB0 /* below the UI thread and every stream thread */
+#define LOG_WRITER_STACK 0x4000
+#define LOG_PART_LIMIT_BYTES (25ull * 1024ull * 1024ull)
+#define LOG_SPACE_FLOOR_BYTES (500ull * 1024ull * 1024ull)
+#define LOG_SPACE_RECHECK_US (60ull * 1000000ull)
+#define LOG_SHUTDOWN_WAIT_US (2u * 1000000u)
+
+/* The device info that sceIoDevctl("ux0:", 0x3001, ...) fills (free space). */
 typedef struct {
-  char *data;
-  size_t len;
-} VitaLogMessage;
+  uint64_t max_size;
+  uint64_t free_size;
+  uint32_t cluster_size;
+  void *unk;
+} LogDevInfo;
 
 static VitaLoggingConfig active_cfg;
 static bool cfg_initialized = false;
-static char resolved_log_path[VITA_LOG_MAX_PATH];
-static bool log_path_resolved = false;
 
-static SceUID log_file_fd = -1;
-static bool log_file_failed = false;
-static SceUID log_thread_id = -1;
 static SceKernelLwMutexWork log_mutex;
-static SceKernelLwCondWork log_cond;
-static bool log_worker_initialized = false;
-static bool log_thread_should_exit = false;
-static VitaLogMessage *log_queue = NULL;
-static size_t log_queue_head = 0;
-static size_t log_queue_tail = 0;
-static size_t log_queue_cap = 0;
+static bool log_ready = false; /* ring, buffers, mutex and writer all set up */
+static SlogRing ring;          /* head/tail under log_mutex */
+static uint8_t *ring_buf = NULL;
+static uint8_t *chunk_buf = NULL; /* writer thread only */
+static char *out_buf = NULL;      /* writer thread only */
+static SceUID writer_thread = -1;
+static volatile bool writer_exit = false;
 
-// Dropped-line tracking for the LOGD non-blocking fast path.
-// log_lines_dropped is written by multiple threads without a lock; a torn
-// increment is an acceptable approximation for this diagnostic counter on
-// 32-bit ARM (Cortex-A9 guarantees naturally-aligned 32-bit accesses are
-// atomic at the bus level).
-static volatile uint32_t log_lines_dropped = 0;
+/* Writer thread only. */
+static SceUID log_fd = -1;
+static bool log_open_failed = false;
+static uint64_t part_written = 0;
+static uint64_t space_checked_us = 0;
+static SlogIpTable ip_table;
+static char current_path[VITA_LOG_MAX_PATH];
+static SceDateTime launch_time;
 
-// Ring-buffer overflow tracking -- deliberately a SEPARATE counter from
-// log_lines_dropped above. log_lines_dropped only counts lines that never
-// made it into the queue at all (mutex-contention fast-path bailout);
-// log_lines_evicted counts lines that DID get queued but were then silently
-// discarded from the head of a full ring in vita_log_queue_push_locked() to
-// make room for a newer line. These are different failure modes with
-// different causes (lock contention vs. sustained overflow), and
-// conflating them into one counter is exactly what let this eviction path
-// go unnoticed -- so they stay separately countable even though both are
-// folded into a single leading `LOG_LINES_DROPPED` token in the injected
-// summary line (existing greps for that token must keep matching -- but
-// note the old literal `count=` field is gone from the format string below;
-// anything grepping for `count=` specifically, rather than the
-// `LOG_LINES_DROPPED` token, will no longer match).
-//
-// Unlike log_lines_dropped, this does NOT need `volatile`/torn-read
-// tolerance. vita_log_queue_push_locked() is `static` with exactly two call
-// sites in the whole codebase (verified by grep), both inside
-// vita_log_submit_line(), and both occur after that function has taken
-// log_mutex (either via the blocking lock for non-debug lines or a
-// successful non-blocking trylock for debug lines -- see the lock block
-// below). The only other place this counter is touched is the
-// drop-summary reset below, which runs in that same locked region. So every
-// read and write of log_lines_evicted happens under log_mutex by
-// construction: there is no concurrent-access hazard for `volatile` to
-// paper over, and adding it here would misstate the actual (single-writer,
-// mutex-serialized) access pattern.
-static uint32_t log_lines_evicted = 0;
-// GH #262: session-cumulative twin of log_lines_evicted, never reset by the per-window
-// summary below (same idea as latency_dropped_total_count in stream_state.h). Root cause
-// of the #262 investigation's 5s metrics hole: the eviction summaries themselves were
-// self-evicting during a sustained flood, so a per-window-only counter could read back as
-// 0 for the exact window that mattered. This total survives that -- it only ever grows,
-// so the LAST summary line of a flood still shows the full magnitude even if every
-// intermediate one got evicted. Same single-writer(log_mutex-serialized) discipline as
-// log_lines_evicted above -- see that field's comment.
-static uint64_t log_lines_evicted_total = 0;
-// First/last sceKernelGetProcessTimeWide() timestamp of an eviction since
-// the last summary report, so the summary can show how wide a time window
-// the lost lines spanned, not just how many were lost. Same locking
-// discipline as log_lines_evicted (stamped only inside
-// vita_log_queue_push_locked()'s eviction branch, reset alongside the
-// counter under log_mutex in the summary-injection block below).
-static uint64_t log_first_eviction_us = 0;
-static uint64_t log_last_eviction_us = 0;
-// Timestamp of the last drop-summary injection; updated only while holding
-// log_mutex so there is no reset race between threads.
-static uint64_t log_last_drop_report_us = 0;
+/* Statistics: the ring fields under log_mutex, the others written by the writer only. */
+static uint32_t stat_lines_dropped = 0;
+static uint32_t stat_ring_used_max = 0;
+static uint32_t stat_write_max_us = 0;
+static volatile uint64_t stat_bytes_written = 0;
+static volatile uint32_t stat_part = 0;
+static volatile int32_t stat_free_mb = -1;
+static volatile bool stat_space_stopped = false;
 
-static bool vita_log_queue_is_empty(void) {
-  return log_queue_head == log_queue_tail;
-}
-
-// REENTRANCY: this function is also how vita_log_submit_line() enqueues its
-// own synthetic drop-summary line (pushed later in this file, inside
-// vita_log_submit_line()'s once-per-second drop-report block), so it can be
-// on its own call stack indirectly. Three things to establish about that:
-//
-// 1. No unbounded recursion. This function only touches the ring array
-//    (log_queue/_head/_tail/_cap) and calls free(); it never calls
-//    vita_log_submit_line() or itself. The summary line is built and passed
-//    in by the CALLER (vita_log_submit_line) before this function is
-//    invoked, so there is no call-graph cycle here at all, bounded or not.
-// 2. The summary line cannot evict itself, for any queue depth this
-//    codebase actually configures (cap > 1, enforced by the depth floor in
-//    config.c). The invariant: an eviction only happens when next_tail ==
-//    log_queue_head BEFORE the write, i.e. log_queue_tail and
-//    log_queue_head are necessarily different slots at that moment. The
-//    write always targets log_queue_tail; the eviction always targets
-//    log_queue_head. So a single push only ever evicts the CURRENT head,
-//    never the slot it is itself about to fill.
-// 3. If pushing the summary line itself triggers an eviction (ring still
-//    full from unrelated pressure), that eviction is NOT silently lost: it
-//    runs through this exact branch, increments log_lines_evicted, and
-//    stamps log_first/last_eviction_us like any other eviction. It just
-//    means the summary line pushed this cycle displaces one more real log
-//    line, and that displacement gets folded into and surfaced by the NEXT
-//    once-per-second summary tick -- self-describing, not silent.
-static void vita_log_queue_push_locked(char *data, size_t len) {
-  size_t next_tail = (log_queue_tail + 1) % log_queue_cap;
-  if (next_tail == log_queue_head) {
-    VitaLogMessage drop = log_queue[log_queue_head];
-    if (drop.data)
-      free(drop.data);
-    log_queue_head = (log_queue_head + 1) % log_queue_cap;
-
-    // Overflow eviction bookkeeping. This branch only executes when the
-    // ring is already full, so the syscall timestamp below costs nothing
-    // during normal, non-overflowing operation (the unconditional write at
-    // the bottom of this function is unchanged and stays cheap). But under
-    // SUSTAINED overflow -- the exact failure mode this feature exists to
-    // measure -- the ring stays full and this branch runs on every push
-    // while log_mutex is held. That per-push syscall cost under sustained
-    // overflow is an accepted tradeoff: it buys accurate eviction-window
-    // instrumentation for precisely the scenario that motivated this fix.
-    uint64_t evict_now_us = sceKernelGetProcessTimeWide();
-    if (log_lines_evicted == 0)
-      log_first_eviction_us = evict_now_us;
-    log_last_eviction_us = evict_now_us;
-    log_lines_evicted++;
-    log_lines_evicted_total++;
-  }
-  log_queue[log_queue_tail].data = data;
-  log_queue[log_queue_tail].len = len;
-  log_queue_tail = next_tail;
-}
-
-static bool vita_log_queue_pop_locked(VitaLogMessage *out_msg) {
-  if (vita_log_queue_is_empty())
+static bool log_free_bytes(uint64_t *out) {
+  LogDevInfo info;
+  memset(&info, 0, sizeof(info));
+  if (sceIoDevctl("ux0:", 0x3001, NULL, 0, &info, sizeof(info)) < 0)
     return false;
-  *out_msg = log_queue[log_queue_head];
-  log_queue_head = (log_queue_head + 1) % log_queue_cap;
+  *out = info.free_size;
   return true;
 }
 
-static const char *vita_log_get_path(void) {
-  if (log_path_resolved && resolved_log_path[0])
-    return resolved_log_path;
-
-  const char *base_path = active_cfg.path;
-  const char *last_sep = strrchr(base_path, '/');
-  size_t dir_len = 0;
-  const char *filename = base_path;
-  if (last_sep) {
-    dir_len = (size_t)(last_sep - base_path + 1);
-    filename = last_sep + 1;
+/* Writer thread. Re-reads the free space at most every LOG_SPACE_RECHECK_US; returns false once
+ * the card is below the floor (sticky for the launch). An unreadable free space never stops the
+ * log. */
+static bool log_space_allows_writing(bool force_check) {
+  if (stat_space_stopped)
+    return false;
+  uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (!force_check && space_checked_us != 0 && now_us - space_checked_us < LOG_SPACE_RECHECK_US)
+    return true;
+  space_checked_us = now_us;
+  uint64_t free_bytes = 0;
+  if (!log_free_bytes(&free_bytes)) {
+    stat_free_mb = -1;
+    return true;
   }
-  if (!filename || filename[0] == '\0')
-    filename = "log.txt";
-
-  char timestamp_prefix[32];
-  uint64_t timestamp = sceKernelGetSystemTimeWide();
-  sceClibSnprintf(timestamp_prefix, sizeof(timestamp_prefix), "%llu_",
-                  (unsigned long long)timestamp);
-
-  size_t pos = 0;
-  if (dir_len > 0) {
-    size_t copy_len =
-        dir_len < sizeof(resolved_log_path) - 1 ? dir_len : sizeof(resolved_log_path) - 1;
-    sceClibMemcpy(resolved_log_path, base_path, copy_len);
-    pos = copy_len;
-  }
-
-  if (pos < sizeof(resolved_log_path)) {
-    sceClibSnprintf(resolved_log_path + pos, sizeof(resolved_log_path) - pos, "%s%s",
-                    timestamp_prefix, filename);
-  } else {
-    resolved_log_path[sizeof(resolved_log_path) - 1] = '\0';
-  }
-
-  log_path_resolved = true;
-  return resolved_log_path;
+  stat_free_mb = (int32_t)(free_bytes / (1024ull * 1024ull));
+  if (slog_space_ok(free_bytes, LOG_SPACE_FLOOR_BYTES))
+    return true;
+  stat_space_stopped = true;
+  return false;
 }
 
-static void vita_log_try_open(void) {
-  if (log_file_fd >= 0 || log_file_failed || !cfg_initialized)
-    return;
+static int log_write_all(const char *data, size_t len) {
+  size_t done = 0;
+  while (done < len) {
+    int w = sceIoWrite(log_fd, data + done, len - done);
+    if (w <= 0)
+      return w < 0 ? w : -1;
+    done += (size_t)w;
+  }
+  return (int)done;
+}
 
-  const char *log_path = vita_log_get_path();
+static void log_close_part(void) {
+  if (log_fd >= 0) {
+    sceIoClose(log_fd);
+    log_fd = -1;
+  }
+}
+
+/* Writer thread. Opens the next part and writes its header. */
+static bool log_open_next_part(void) {
+  log_close_part();
+  unsigned part = stat_part + 1;
+  slog_file_name(current_path, sizeof(current_path), VITAPLAY_LOG_DIR, launch_time.year,
+                 launch_time.month, launch_time.day, launch_time.hour, launch_time.minute,
+                 launch_time.second, VITAKI_FORK_VERSION_STRING, part);
   sceIoMkdir("ux0:data", 0777);
-  sceIoMkdir("ux0:data/vita-chiaki", 0777);
-  log_file_fd = sceIoOpen(log_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0666);
-  if (log_file_fd >= 0) {
-    char header[96];
-    uint64_t timestamp = sceKernelGetProcessTimeWide();
-    int len = sceClibSnprintf(header, sizeof(header), "\n----- VitaRPS5 log start %ju -----\n",
-                              timestamp);
-    if (len > 0)
-      sceIoWrite(log_file_fd, header, len);
-  } else {
-    log_file_failed = true;
+  sceIoMkdir(VITAPLAY_DATA_DIR, 0777);
+  sceIoMkdir(VITAPLAY_LOG_DIR, 0777);
+  log_fd = sceIoOpen(current_path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
+  if (log_fd < 0) {
+    log_open_failed = true;
+    return false;
   }
-}
+  stat_part = part;
+  part_written = 0;
 
-static int vita_log_thread_func(SceSize args, void *argp) {
-  (void)args;
-  (void)argp;
-
-  while (true) {
-    sceKernelLockLwMutex(&log_mutex, 1, NULL);
-    while (!log_thread_should_exit && vita_log_queue_is_empty())
-      sceKernelWaitLwCond(&log_cond, NULL);
-
-    bool should_exit = log_thread_should_exit && vita_log_queue_is_empty();
-    VitaLogMessage msg = {};
-    if (!should_exit)
-      vita_log_queue_pop_locked(&msg);
-    sceKernelUnlockLwMutex(&log_mutex, 1);
-
-    if (should_exit)
-      break;
-
-    if (msg.data && msg.len > 0) {
-      vita_log_try_open();
-      if (log_file_fd >= 0)
-        sceIoWrite(log_file_fd, msg.data, msg.len);
-      free(msg.data);
+  char header[1536];
+  int n = sceClibSnprintf(
+      header, sizeof(header),
+      "# VitaPlay session log, format 1, part %u\n"
+      "# app=VitaPlay version=%s commit=%s branch=%s dirty=%d built=%s title=%s\n"
+      "# launched=%04u-%02u-%02u %02u:%02u:%02u (Vita local time). Times are the process clock "
+      "in microseconds.\n"
+      "# Lines starting with '[' are log lines: [LEVEL] <us> text, or [CHIAKI] <us> <E|W|I|D> "
+      "text.\n"
+      "# Public IP addresses are replaced by pub4-N / pub6-N, the same number for the same "
+      "address in this launch.\n"
+      "# H|<us>|key=value|...  facts (launch, stream start, stream end)\n"
+      "# S|<us>|key=value|...  once per second\n"
+      "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped_oldest>  "
+      "frame handed to the decode queue (receive thread)\n"
+      "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
+      "decoder call (decode thread)\n"
+      "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>  picture put on screen (UI "
+      "thread)\n"
+      "# PS5/MSG lines: control messages from the console that the app does not use, raw.\n",
+      part, VITAKI_FORK_VERSION_STRING, VITARPS5_BUILD_GIT_COMMIT, VITARPS5_BUILD_GIT_BRANCH,
+      VITARPS5_BUILD_GIT_DIRTY, VITARPS5_BUILD_TIMESTAMP, VITAPLAY_TITLE_ID, launch_time.year,
+      launch_time.month, launch_time.day, launch_time.hour, launch_time.minute, launch_time.second);
+  if (n > 0) {
+    size_t len = (size_t)n < sizeof(header) ? (size_t)n : sizeof(header) - 1;
+    if (log_write_all(header, len) > 0) {
+      part_written += len;
+      stat_bytes_written += len;
     }
   }
+  return true;
+}
 
+/* Writer thread: writes data (already masked) to the current part, opening a part first when
+ * needed. */
+static void log_write_out(const char *data, size_t len) {
+  if (len == 0 || log_open_failed)
+    return;
+  if (log_fd < 0 || slog_needs_new_part(part_written, (uint32_t)len, LOG_PART_LIMIT_BYTES)) {
+    if (!log_open_next_part())
+      return;
+  }
+  uint64_t start_us = sceKernelGetProcessTimeWide();
+  int w = log_write_all(data, len);
+  uint32_t took_us = (uint32_t)(sceKernelGetProcessTimeWide() - start_us);
+  if (w < 0) {
+    /* The card refused the write: stop for this launch rather than retry on every pass. */
+    log_close_part();
+    log_open_failed = true;
+    return;
+  }
+  part_written += len;
+  stat_bytes_written += len;
+  sceKernelLockLwMutex(&log_mutex, 1, NULL);
+  if (took_us > stat_write_max_us)
+    stat_write_max_us = took_us;
+  sceKernelUnlockLwMutex(&log_mutex, 1);
+}
+
+/* Writer thread: moves everything waiting in the ring to the card. */
+static void log_drain(void) {
+  bool first = true;
+  while (true) {
+    sceKernelLockLwMutex(&log_mutex, 1, NULL);
+    uint32_t tail = ring.tail;
+    uint32_t avail = ring.head - ring.tail;
+    sceKernelUnlockLwMutex(&log_mutex, 1);
+    if (avail == 0)
+      return;
+
+    uint32_t n = slog_ring_copy_out(&ring, tail, avail, chunk_buf, LOG_CHUNK_BYTES);
+    uint32_t take = slog_cut_at_line_end(chunk_buf, n);
+    if (take == 0)
+      take = n; /* cannot happen: every line ends with '\n' and is shorter than the chunk */
+
+    if (log_space_allows_writing(first && log_fd < 0)) {
+      size_t out_len =
+          slog_mask_line((const char *)chunk_buf, take, out_buf, LOG_OUT_BYTES, &ip_table);
+      log_write_out(out_buf, out_len);
+    } else if (log_fd >= 0) {
+      static const char stop_note[] = "# Log stopped: the memory card has less than 500 MB free.\n";
+      log_write_all(stop_note, sizeof(stop_note) - 1);
+      log_close_part();
+    }
+    first = false;
+
+    sceKernelLockLwMutex(&log_mutex, 1, NULL);
+    ring.tail = tail + take;
+    sceKernelUnlockLwMutex(&log_mutex, 1);
+  }
+}
+
+static int log_writer_func(SceSize args, void *argp) {
+  (void)args;
+  (void)argp;
+  while (!writer_exit) {
+    sceKernelDelayThread(LOG_WRITER_PERIOD_US);
+    log_drain();
+  }
+  log_drain();
+  log_close_part();
   return 0;
 }
 
-static void vita_log_queue_destroy(void) {
-  if (!log_queue)
+/* Any thread. Copies one line into the ring, adding the '\n' when it is missing. */
+static void log_push_line(const char *line, size_t len) {
+  if (!log_ready || !line || len == 0)
     return;
-  for (size_t i = 0; i < log_queue_cap; ++i) {
-    if (log_queue[i].data)
-      free(log_queue[i].data);
+  bool add_newline = line[len - 1] != '\n';
+  if (len + (add_newline ? 1 : 0) > LOG_LINE_MAX) {
+    len = LOG_LINE_MAX - 1;
+    add_newline = true;
   }
-  free(log_queue);
-  log_queue = NULL;
-  log_queue_cap = 0;
-  log_queue_head = 0;
-  log_queue_tail = 0;
+  uint32_t total = (uint32_t)len + (add_newline ? 1u : 0u);
+  sceKernelLockLwMutex(&log_mutex, 1, NULL);
+  if (ring.cap - slog_ring_used(&ring) < total) {
+    stat_lines_dropped++;
+  } else {
+    slog_ring_push(&ring, line, (uint32_t)len);
+    if (add_newline)
+      slog_ring_push(&ring, "\n", 1);
+    uint32_t used = slog_ring_used(&ring);
+    if (used > stat_ring_used_max)
+      stat_ring_used_max = used;
+  }
+  sceKernelUnlockLwMutex(&log_mutex, 1);
 }
 
-static void vita_log_worker_init(void) {
-  if (log_worker_initialized || !cfg_initialized)
+static void log_backend_init(void) {
+  if (log_ready)
     return;
+  ring_buf = malloc(LOG_RING_BYTES);
+  chunk_buf = malloc(LOG_CHUNK_BYTES);
+  out_buf = malloc(LOG_OUT_BYTES);
+  if (!ring_buf || !chunk_buf || !out_buf)
+    goto fail;
+  slog_ring_init(&ring, ring_buf, LOG_RING_BYTES);
+  memset(&ip_table, 0, sizeof(ip_table));
+  memset(&launch_time, 0, sizeof(launch_time));
+  if (sceRtcGetCurrentClockLocalTime(&launch_time) < 0)
+    memset(&launch_time, 0, sizeof(launch_time));
 
-  if (log_queue_cap == 0)
-    log_queue_cap =
-        active_cfg.queue_depth > 0 ? active_cfg.queue_depth : VITA_LOG_DEFAULT_QUEUE_DEPTH;
-  log_queue = calloc(log_queue_cap, sizeof(VitaLogMessage));
-  if (!log_queue) {
-    log_queue_cap = 0;
-    return;
+  if (sceKernelCreateLwMutex(&log_mutex, "VitaLogMutex", 0, 0, NULL) < 0)
+    goto fail;
+  writer_exit = false;
+  writer_thread = sceKernelCreateThread("VitaLogWriter", log_writer_func, LOG_WRITER_PRIORITY,
+                                        LOG_WRITER_STACK, 0, 0, NULL);
+  if (writer_thread < 0) {
+    sceKernelDeleteLwMutex(&log_mutex);
+    goto fail;
   }
+  log_ready = true;
+  sceKernelStartThread(writer_thread, 0, NULL);
+  return;
 
-  int res = sceKernelCreateLwMutex(&log_mutex, "VitaLogMutex", 0, 0, NULL);
-  if (res < 0)
-    return;
-
-  res = sceKernelCreateLwCond(&log_cond, "VitaLogCond", 0, &log_mutex, NULL);
-  if (res < 0)
-    return;
-
-  // NOTE: VitaLogThread's priority (0x40) is a known concern raised
-  // alongside other Vita thread-priority work -- out of scope for this
-  // change, left untouched intentionally.
-  log_thread_should_exit = false;
-  log_thread_id =
-      sceKernelCreateThread("VitaLogThread", vita_log_thread_func, 0x40, 0x1000, 0, 0, NULL);
-  if (log_thread_id < 0)
-    return;
-  sceKernelStartThread(log_thread_id, 0, NULL);
-  log_worker_initialized = true;
+fail:
+  free(ring_buf);
+  free(chunk_buf);
+  free(out_buf);
+  ring_buf = NULL;
+  chunk_buf = NULL;
+  out_buf = NULL;
+  writer_thread = -1;
 }
 
 void vita_logging_config_set_defaults(VitaLoggingConfig *cfg) {
@@ -377,6 +397,8 @@ VitaLogProfile vita_logging_profile_from_string(const char *value) {
     return VITA_LOG_PROFILE_OFF;
   if (strcmp(value, "errors") == 0)
     return VITA_LOG_PROFILE_ERRORS;
+  if (strcmp(value, "full") == 0)
+    return VITA_LOG_PROFILE_FULL;
   if (strcmp(value, "verbose") == 0)
     return VITA_LOG_PROFILE_VERBOSE;
   return VITA_LOG_PROFILE_STANDARD;
@@ -388,6 +410,8 @@ const char *vita_logging_profile_to_string(VitaLogProfile profile) {
       return "off";
     case VITA_LOG_PROFILE_ERRORS:
       return "errors";
+    case VITA_LOG_PROFILE_FULL:
+      return "full";
     case VITA_LOG_PROFILE_VERBOSE:
       return "verbose";
     case VITA_LOG_PROFILE_STANDARD:
@@ -401,6 +425,8 @@ uint32_t vita_logging_profile_mask(VitaLogProfile profile) {
     case VITA_LOG_PROFILE_OFF:
     case VITA_LOG_PROFILE_ERRORS:
       return CHIAKI_LOG_ERROR | CHIAKI_LOG_WARNING;
+    case VITA_LOG_PROFILE_FULL:
+      return CHIAKI_LOG_ALL & ~CHIAKI_LOG_VERBOSE;
     case VITA_LOG_PROFILE_VERBOSE:
       return CHIAKI_LOG_ALL;
     case VITA_LOG_PROFILE_STANDARD:
@@ -413,91 +439,43 @@ void vita_log_module_init(const VitaLoggingConfig *cfg) {
   vita_logging_config_set_defaults(&active_cfg);
   if (cfg)
     memcpy(&active_cfg, cfg, sizeof(VitaLoggingConfig));
-  if (active_cfg.queue_depth == 0)
-    active_cfg.queue_depth = VITA_LOG_DEFAULT_QUEUE_DEPTH;
-  // Floor: runtime TOML (parse_logging_settings() in config.c, gated by
-  // VITARPS5_ALLOW_RUNTIME_LOGGING_CONFIG) is allowed to RAISE queue_depth
-  // above the build's compiled default, but must never be allowed to
-  // silently lower it below build intent. The three-stage flow that lands
-  // here: (1) vita_logging_config_set_defaults() seeds
-  // cfg->logging.queue_depth = VITARPS5_LOGGING_DEFAULT_QUEUE_DEPTH (the
-  // build-configured value -- 64 for prod, 512 for testing, or this file's
-  // VITA_LOG_DEFAULT_QUEUE_DEPTH fallback if the build didn't pass the
-  // compile flag at all); (2) config.c's parse_logging_settings() may then
-  // overwrite it from the on-device TOML, unconditionally, with no
-  // awareness of what stage 1 set; (3) this function is the last chokepoint
-  // before the merged value fixes log_queue_cap for the session, so it is
-  // the only place that can still catch a TOML value that came in below
-  // build intent and correct it.
-  //
-  // This is not a hypothetical: a hardware incident ran testing (compiled
-  // default 512) against a stale on-device TOML that had queue_depth = 128
-  // left over from an earlier experiment. TOML silently overrode the
-  // compiled 512 down to 128, and it was that undersized 128-deep queue --
-  // not a queue running at its intended depth -- that lost 2.5 seconds of
-  // diagnostic data during the incident that motivated this whole
-  // eviction-tracking feature. The compiled default was never actually in
-  // effect; nothing before this fix ever noticed.
-  if (active_cfg.queue_depth < VITARPS5_LOGGING_DEFAULT_QUEUE_DEPTH)
-    active_cfg.queue_depth = VITARPS5_LOGGING_DEFAULT_QUEUE_DEPTH;
-  if (active_cfg.queue_depth > VITA_LOG_QUEUE_DEPTH_MAX)
-    active_cfg.queue_depth = VITA_LOG_QUEUE_DEPTH_MAX;
   if (!active_cfg.path[0])
     strncpy(active_cfg.path, VITA_LOG_DEFAULT_PATH, sizeof(active_cfg.path) - 1);
-  log_queue_cap = active_cfg.queue_depth;
   cfg_initialized = true;
-  log_path_resolved = false;
-  resolved_log_path[0] = '\0';
+  log_backend_init();
 
-  // Runtime validation: log active configuration for debugging build issues
-  // This runs once at initialization and helps verify build system behavior.
-  // Output only appears if logging is enabled (testing/debug builds).
 #ifdef VITARPS5_USING_FALLBACK_CONFIG
   const char *config_source = "FALLBACK (build system did not configure)";
 #else
   const char *config_source = "build system";
 #endif
 
-  // Format a detailed configuration summary
-  char init_msg[768];
-  sceClibSnprintf(init_msg, sizeof(init_msg),
-                  "[LOGGING] Initialized from %s:\n"
-                  "  enabled=%d, force_errors=%d, profile=%s, queue=%zu, path=%s\n"
-                  "[PIPE/BUILD] version=%s commit=%s branch=%s dirty=%d built=%s\n",
-                  config_source, active_cfg.enabled, active_cfg.force_error_logging,
-                  vita_logging_profile_to_string(active_cfg.profile), active_cfg.queue_depth,
-                  active_cfg.path, VITAKI_FORK_VERSION_STRING, VITARPS5_BUILD_GIT_COMMIT,
-                  VITARPS5_BUILD_GIT_BRANCH, VITARPS5_BUILD_GIT_DIRTY, VITARPS5_BUILD_TIMESTAMP);
-
-  // Log initialization details in testing/debug builds where logging is enabled.
-  // Production builds (enabled=false) will skip this entirely.
   if (active_cfg.enabled) {
+    char init_msg[768];
+    sceClibSnprintf(init_msg, sizeof(init_msg),
+                    "[LOGGING] %ju Initialized from %s: enabled=%d force_errors=%d profile=%s "
+                    "ring_kb=%u part_limit_mb=%u writer=%s\n"
+                    "[PIPE/BUILD] %ju version=%s commit=%s branch=%s dirty=%d built=%s\n",
+                    (uintmax_t)sceKernelGetProcessTimeWide(), config_source, active_cfg.enabled,
+                    active_cfg.force_error_logging,
+                    vita_logging_profile_to_string(active_cfg.profile), LOG_RING_BYTES / 1024u,
+                    (unsigned)(LOG_PART_LIMIT_BYTES / (1024ull * 1024ull)),
+                    log_ready ? "running" : "failed", (uintmax_t)sceKernelGetProcessTimeWide(),
+                    VITAKI_FORK_VERSION_STRING, VITARPS5_BUILD_GIT_COMMIT,
+                    VITARPS5_BUILD_GIT_BRANCH, VITARPS5_BUILD_GIT_DIRTY, VITARPS5_BUILD_TIMESTAMP);
     vita_log_submit_line(CHIAKI_LOG_INFO, init_msg);
   }
 }
 
 void vita_log_module_shutdown(void) {
-  if (log_worker_initialized) {
-    sceKernelLockLwMutex(&log_mutex, 1, NULL);
-    log_thread_should_exit = true;
-    sceKernelSignalLwCond(&log_cond);
-    sceKernelUnlockLwMutex(&log_mutex, 1);
-    sceKernelWaitThreadEnd(log_thread_id, NULL, NULL);
-    log_thread_id = -1;
-    sceKernelDeleteLwCond(&log_cond);
-    sceKernelDeleteLwMutex(&log_mutex);
-    log_worker_initialized = false;
-  }
-
-  vita_log_queue_destroy();
-
-  if (log_file_fd >= 0) {
-    sceIoClose(log_file_fd);
-    log_file_fd = -1;
-  }
-  log_file_failed = false;
-  log_path_resolved = false;
-  resolved_log_path[0] = '\0';
+  if (!log_ready)
+    return;
+  writer_exit = true;
+  SceUInt timeout = LOG_SHUTDOWN_WAIT_US;
+  sceKernelWaitThreadEnd(writer_thread, NULL, &timeout);
+  sceKernelDeleteThread(writer_thread);
+  writer_thread = -1;
+  log_ready = false;
 }
 
 bool vita_log_should_write_level(ChiakiLogLevel level) {
@@ -514,102 +492,41 @@ void vita_log_submit_line(ChiakiLogLevel level, const char *line) {
     return;
   if (!vita_log_should_write_level(level))
     return;
+  log_push_line(line, strlen(line));
+}
 
-  size_t len = strlen(line);
-  if (len == 0)
+bool vita_log_full_active(void) {
+  return cfg_initialized && active_cfg.enabled && active_cfg.profile >= VITA_LOG_PROFILE_FULL;
+}
+
+void vita_log_record(const char *line, size_t len) {
+  if (!vita_log_full_active())
     return;
+  log_push_line(line, len);
+}
 
-  vita_log_worker_init();
-  if (!log_worker_initialized)
+void vita_log_take_stats(VitaLogStats *out) {
+  if (!out)
     return;
-
-  char *copy = malloc(len);
-  if (!copy)
+  memset(out, 0, sizeof(*out));
+  out->free_mb = stat_free_mb;
+  out->bytes_written = stat_bytes_written;
+  out->part = stat_part;
+  out->space_stopped = stat_space_stopped;
+  out->ips_masked = ip_table.masked_total;
+  if (!log_ready)
     return;
-  memcpy(copy, line, len);
-
-  bool is_debug = (level == CHIAKI_LOG_DEBUG);
-
-  if (is_debug) {
-    // Non-blocking path for debug: drop rather than stall the recv thread.
-    if (sceKernelTryLockLwMutex(&log_mutex, 1) != 0) {
-      free(copy);
-      log_lines_dropped++;
-      return;
-    }
-  } else {
-    sceKernelLockLwMutex(&log_mutex, 1, NULL);
-  }
-
-  // Inject a drop-summary line at most once per second when either
-  // contention-drops or ring-overflow evictions have occurred. Both
-  // counters share this one gate/injection mechanism (rather than a second
-  // parallel reporting path) and both reset together below; they are kept
-  // as separate fields in the formatted line -- see the log_lines_evicted
-  // comment above for why merging them into a single count would hide the
-  // distinction that motivated tracking overflow evictions in the first
-  // place.
-  if (log_lines_dropped > 0 || log_lines_evicted > 0) {
-    uint64_t now_us = sceKernelGetProcessTimeWide();
-    if (now_us - log_last_drop_report_us >= 1000000ULL) {
-      // Snapshot the counters into locals and reset the shared state BEFORE
-      // formatting/pushing the summary line below. If that push itself
-      // triggers a ring eviction (ring still full from sustained overflow --
-      // exactly the case this feature exists to catch), the eviction must
-      // land on an already-zeroed log_lines_evicted so it gets picked up by
-      // the *next* tick instead of being clobbered by a reset that used to
-      // run after the push. See the reentrancy comment on
-      // vita_log_queue_push_locked() above for the full argument.
-      uint32_t evicted_snapshot = log_lines_evicted;
-      uint32_t dropped_snapshot = log_lines_dropped;
-      // span_ms covers only the eviction window (0 when no eviction
-      // happened this cycle, e.g. a contention-only cycle). Contention
-      // drops have no comparable window -- each is a single instantaneous
-      // fast-path bailout, not a range of displaced queue entries.
-      uint64_t span_ms =
-          evicted_snapshot > 0 ? (log_last_eviction_us - log_first_eviction_us) / 1000ULL : 0ULL;
-
-      log_lines_dropped = 0;
-      log_lines_evicted = 0;
-      log_first_eviction_us = 0;
-      log_last_eviction_us = 0;
-      log_last_drop_report_us = now_us;
-
-      // Buffer sizing (worst case, all four fields at max width):
-      //   "LOG_LINES_DROPPED overflow="   27 chars
-      //   + up to 10 digits (uint32_t max 4294967295)
-      //   " contention="                  12 chars
-      //   + up to 10 digits (uint32_t max)
-      //   " span_ms="                      9 chars
-      //   + up to 20 digits (uint64_t max 18446744073709551615)
-      //   " total_overflow="              16 chars
-      //   + up to 20 digits (uint64_t max)
-      //   "\n"                             1 char
-      //   NUL                              1 char
-      //   = 27+10+12+10+9+20+16+20+1+1 = 126 bytes worst case; sized generously above that.
-      // GH #262: total_overflow is log_lines_evicted_total -- session-cumulative, never
-      // reset (see its declaration comment) -- so even if THIS summary line itself later
-      // gets evicted by a still-ongoing flood, the next one that survives still carries
-      // the full-session magnitude, not just whatever this one window saw.
-      char summary[192];
-      int slen = sceClibSnprintf(
-          summary, sizeof(summary),
-          "LOG_LINES_DROPPED overflow=%u contention=%u span_ms=%llu total_overflow=%llu\n",
-          evicted_snapshot, dropped_snapshot, (unsigned long long)span_ms,
-          (unsigned long long)log_lines_evicted_total);
-      if (slen > 0 && (size_t)slen < sizeof(summary)) {
-        char *scopy = malloc((size_t)slen);
-        if (scopy) {
-          memcpy(scopy, summary, (size_t)slen);
-          vita_log_queue_push_locked(scopy, (size_t)slen);
-        }
-      }
-    }
-  }
-
-  vita_log_queue_push_locked(copy, len);
-  sceKernelSignalLwCond(&log_cond);
+  sceKernelLockLwMutex(&log_mutex, 1, NULL);
+  out->lines_dropped = stat_lines_dropped;
+  out->ring_used_max = stat_ring_used_max;
+  out->write_max_us = stat_write_max_us;
+  stat_ring_used_max = slog_ring_used(&ring);
+  stat_write_max_us = 0;
   sceKernelUnlockLwMutex(&log_mutex, 1);
+}
+
+bool vita_log_space_stopped(void) {
+  return stat_space_stopped;
 }
 
 const VitaLoggingConfig *vita_log_get_active_config(void) {
@@ -625,6 +542,6 @@ void vita_log_update_enabled(bool enabled) {
   if (!cfg_initialized)
     return;
   active_cfg.enabled = enabled;
-  if (enabled && active_cfg.profile < VITA_LOG_PROFILE_VERBOSE)
-    active_cfg.profile = VITA_LOG_PROFILE_VERBOSE;
+  if (enabled && active_cfg.profile < VITA_LOG_PROFILE_FULL)
+    active_cfg.profile = VITA_LOG_PROFILE_FULL;
 }

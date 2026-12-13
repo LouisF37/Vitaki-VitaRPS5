@@ -1,14 +1,9 @@
 name: Claude Code Review
 
+# VitaPlay: turned off. This workflow needs the CLAUDE_CODE_OAUTH_TOKEN secret, which this fork
+# does not have, so every trigger would only fail. Run it by hand if the secret is ever added.
 on:
-  pull_request:
-    types: [opened, synchronize]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+  workflow_dispatch:
 
 jobs:
   claude-review:

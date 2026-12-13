@@ -43,6 +43,7 @@
 #include <unistd.h>
 // #include <debugnet.h>
 
+#include "app_paths.h"
 #include "config_writer.h"
 #include "context.h"
 #include "discovery.h"
@@ -147,7 +148,10 @@ int main(int argc, char *argv[]) {
   // Note: Power management is configured in vita_init() (scePowerSet* calls)
   // Note: Input thread is created per-stream in host.c when streaming starts
 
-  sceIoMkdir("ux0:/data/vita-chiaki", 0777);
+  /* VitaPlay's own folder (app_paths.h); the official VitaRPS5's folder is never written. */
+  sceIoMkdir("ux0:data", 0777);
+  sceIoMkdir(VITAPLAY_DATA_DIR, 0777);
+  sceIoMkdir(VITAPLAY_LOG_DIR, 0777);
 
   vita_chiaki_init_context();
   if (context.config.auto_discovery) {
@@ -165,6 +169,8 @@ int main(int argc, char *argv[]) {
   // Cleanup
   // A queued settings save must reach the memory card before the process ends.
   config_writer_flush();
+  /* Writes what the session log still holds and closes its file. */
+  vita_log_module_shutdown();
   // Controller diagram now uses procedural rendering - no textures to free
   if (context.mlog) {
     free(context.mlog);

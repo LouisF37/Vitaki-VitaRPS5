@@ -26,6 +26,7 @@ set(VITARPS5_CONFIG_SOURCES
     ../vita/src/psn_account_id.c
     ../vita/src/json_string.c
     ../vita/src/token_crypto.c
+    ../vita/src/legacy_import.c
     ../vita/third_party/tomlc99/toml.c
     ../lib/src/reorderqueue.c
     ../lib/src/videoreceiver_gap.c
@@ -609,3 +610,28 @@ target_include_directories(mic_decide_tests PRIVATE
     ${VITARPS5_ROOT}/vita/include
 )
 add_test(NAME vitarps5_mic_decide_tests COMMAND mic_decide_tests)
+
+# slog_tests.c checks the pure session-log helpers (VitaPlay): the byte ring, public-address
+# masking, the file name and the new-part and free-space rules. Standalone binary.
+add_executable(slog_tests
+    slog_tests.c
+    ../vita/src/slog.c
+)
+
+target_include_directories(slog_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_slog_tests COMMAND slog_tests)
+
+# legacy_import_tests.c checks the first-launch copy of the VitaRPS5 settings file (VitaPlay).
+add_executable(legacy_import_tests
+    legacy_import_tests.c
+    ../vita/src/legacy_import.c
+)
+
+target_include_directories(legacy_import_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_legacy_import_tests COMMAND legacy_import_tests)

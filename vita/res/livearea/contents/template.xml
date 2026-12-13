@@ -11,7 +11,7 @@
     <frame id="frame3">
         <liveitem>
             <text origin="background" align="center" line-align="center" text-valign="bottom">
-                <str size="50" bold="on" shadow="off" color="#FFFFFF">VITARPS5</str>
+                <str size="50" bold="on" shadow="off" color="#FFFFFF">VITAPLAY</str>
             </text>
         </liveitem>
     </frame>
@@ -19,9 +19,9 @@
     <frame id="frame4">
         <liveitem>
             <text origin="background" line-break="on" pre-br="on" align="center" line-align="center" text-valign="top">
-                <str size="18" bold="off" shadow="off" color="#FFFFFF">AN OPEN SOURCE
-PS5 AND PS4 REMOTE PLAY
-CLIENT BASED ON CHIAKI</str>
+                <str size="18" bold="off" shadow="off" color="#FFFFFF">OPEN SOURCE PS5 AND PS4
+REMOTE PLAY, BASED ON
+VITARPS5 AND CHIAKI</str>
             </text>
         </liveitem>
     </frame>

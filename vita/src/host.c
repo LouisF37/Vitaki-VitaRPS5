@@ -508,6 +508,21 @@ int host_stream(VitaChiakiHost *host) {
   context.stream.video_first_frame_logged = false;
   LOGD("PIPE/STREAM_START path=%s bitrate_kbps=%u res=%ux%u fps=%u", psn_remote ? "psn" : "lan",
        profile.bitrate, profile.width, profile.height, profile.max_fps);
+  {
+    /* VitaPlay H record: the facts of this stream, for the session log. */
+    char rec[384];
+    int n = sceClibSnprintf(
+        rec, sizeof(rec),
+        "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
+        "latency_mode=%d|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|show_latency=%d\n",
+        (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
+        psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
+        profile.height, profile.max_fps, profile.bitrate, (int)context.config.latency_mode,
+        context.config.send_actual_start_bitrate ? 1 : 0,
+        context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0);
+    if (n > 0)
+      vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  }
   // Mirror the lib/-owned thread priority constants for this one log line: lib/
   // must not be included by vita/-app code (see the layering comment on
   // FEEDBACK_SENDER_INPUT_LATENCY_SAMPLE_CAP in lib/include/chiaki/feedbacksender.h),
