@@ -1,0 +1,371 @@
+-- The C compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found OpenSSL: /usr/lib/x86_64-linux-gnu/libcrypto.so (found version "3.5.5")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (2.7s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/build-native-tests
+[  0%] Building C object CMakeFiles/vitarps5_tests.dir/config_vita_tests.c.o
+[  1%] Building C object CMakeFiles/vitarps5_tests.dir/token_crypto_tests.c.o
+[  2%] Building C object CMakeFiles/bitstream_sps_tests.dir/bitstream_sps_tests.c.o
+[  3%] Building C object CMakeFiles/ui_detail_tests.dir/ui_detail_tests.c.o
+[  3%] Building C object CMakeFiles/forced_logging_tests.dir/token_crypto_tests.c.o
+[  4%] Building C object CMakeFiles/vitarps5_tests.dir/json_escape_tests.c.o
+[  5%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_writer.c.o
+[  5%] Building C object CMakeFiles/ui_chrome_layout_tests.dir/ui_chrome_layout_tests.c.o
+[  6%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config.c.o
+[  6%] Building C object CMakeFiles/vitarps5_tests.dir/packet_path_tests.c.o
+[  6%] Building C object CMakeFiles/ui_detail_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_text_wrap.c.o
+[  6%] Building C object CMakeFiles/forced_logging_tests.dir/json_escape_tests.c.o
+[  7%] Building C object CMakeFiles/forced_logging_tests.dir/forced_logging_tests.c.o
+[  8%] Building C object CMakeFiles/ui_chrome_layout_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_chrome_layout.c.o
+[  8%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_migration.c.o
+[  9%] Building C object CMakeFiles/ui_zone_select_tests.dir/ui_zone_select_tests.c.o
+[  9%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config.c.o
+[  9%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/room_icons.c.o
+[  9%] Building C object CMakeFiles/ui_connecting_flow_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_connecting_flow.c.o
+[ 10%] Building C object CMakeFiles/forced_logging_tests.dir/packet_path_tests.c.o
+[ 10%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/latency_policy.c.o
+[ 11%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_hosts.c.o
+[ 13%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_migration.c.o
+[ 14%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_values.c.o
+[ 15%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/psn_account_id.c.o
+[ 15%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_writer.c.o
+[ 15%] Building C object CMakeFiles/ui_console_status_tests.dir/ui_console_status_tests.c.o
+[ 16%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/psn_account_id.c.o
+[ 17%] Building C object CMakeFiles/pairing_result_tests.dir/pairing_result_tests.c.o
+[ 18%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_values.c.o
+[ 18%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/latency_policy.c.o
+[ 18%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/json_string.c.o
+[ 18%] Building C object CMakeFiles/ui_zone_select_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_zone_select.c.o
+[ 18%] Building C object CMakeFiles/pin_digits_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_pin_digits.c.o
+[ 19%] Building C object CMakeFiles/ui_console_status_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ip_address.c.o
+[ 19%] Building C object CMakeFiles/ui_connecting_flow_tests.dir/ui_connecting_flow_tests.c.o
+[ 19%] Building C object CMakeFiles/pairing_result_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/host_registration_result.c.o
+[ 20%] Building C object CMakeFiles/ui_console_status_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_console_status.c.o
+[ 21%] Building C object CMakeFiles/pin_digits_tests.dir/pin_digits_tests.c.o
+[ 22%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_hosts.c.o
+[ 22%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/room_icons.c.o
+[ 22%] Building C object CMakeFiles/pairing_result_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_result_copy.c.o
+[ 23%] Building C object CMakeFiles/pairing_result_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/base64.c.o
+[ 24%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/token_crypto.c.o
+[ 24%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/json_string.c.o
+[ 25%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/legacy_import.c.o
+[ 20%] Building C object CMakeFiles/pairing_result_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/psn_account_id.c.o
+[ 25%] Building C object CMakeFiles/ui_stream_stats_tests.dir/ui_stream_stats_tests.c.o
+[ 25%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/reorderqueue.c.o
+[ 25%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/reorderqueue.c.o
+[ 26%] Building C object CMakeFiles/ui_console_rows_tests.dir/ui_console_rows_tests.c.o
+[ 26%] Building C object CMakeFiles/ui_downsample_tests.dir/ui_downsample_tests.c.o
+[ 26%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/base64.c.o
+[ 27%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/videoreceiver_gap.c.o
+[ 27%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/thread.c.o
+[ 28%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c.o
+[ 29%] Building C object CMakeFiles/ui_gesture_tests.dir/ui_gesture_tests.c.o
+[ 31%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/packetstats.c.o
+[ 31%] Building C object CMakeFiles/ui_downsample_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_downsample.c.o
+[ 32%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/videoreceiver_gap.c.o
+[ 32%] Building C object CMakeFiles/ui_console_rows_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_console_rows.c.o
+[ 33%] Building C object CMakeFiles/psn_auth_rules_tests.dir/psn_auth_rules_tests.c.o
+[ 33%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/legacy_import.c.o
+[ 34%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/token_crypto.c.o
+[ 34%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c.o
+[ 35%] Building C object CMakeFiles/config_writer_tests.dir/config_writer_tests.c.o
+[ 35%] Building C object CMakeFiles/ui_gesture_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_gesture.c.o
+[ 36%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/packetstats.c.o
+[ 37%] Building C object CMakeFiles/ui_controller_rules_tests.dir/ui_controller_rules_tests.c.o
+[ 38%] Building C object CMakeFiles/ui_login_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_utf16.c.o
+[ 38%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/base64.c.o
+[ 39%] Building C object CMakeFiles/ui_stream_stats_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_stream_stats.c.o
+[ 39%] Building C object CMakeFiles/ui_login_tests.dir/ui_login_tests.c.o
+[ 40%] Building C object CMakeFiles/forced_logging_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/time.c.o
+[ 40%] Building C object CMakeFiles/audio_queue_tests.dir/audio_queue_tests.c.o
+[ 41%] Building C object CMakeFiles/ui_controller_rules_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/controller.c.o
+[ 41%] Building C object CMakeFiles/redact_tests.dir/redact_tests.c.o
+[ 42%] Building C object CMakeFiles/redact_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/redact.c.o
+[ 43%] Building C object CMakeFiles/ui_splash_timeline_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_splash_timeline.c.o
+[ 44%] Building C object CMakeFiles/config_writer_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/thread.c.o
+[ 44%] Building C object CMakeFiles/sps_probe_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/sps_probe.c.o
+[ 44%] Building C object CMakeFiles/config_writer_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/time.c.o
+[ 44%] Building C object CMakeFiles/ui_splash_timeline_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_splash_particles.c.o
+[ 44%] Building C object CMakeFiles/ui_controller_rules_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_controller_rules.c.o
+[ 44%] Building C object CMakeFiles/psn_auth_rules_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/psn_auth_rules.c.o
+[ 44%] Building C object CMakeFiles/redact_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/log.c.o
+[ 45%] Building C object CMakeFiles/latency_policy_tests.dir/latency_policy_tests.c.o
+[ 46%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/discovery.c.o
+[ 46%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/discovery_host.c.o
+[ 46%] Building C object CMakeFiles/ui_splash_timeline_tests.dir/ui_splash_timeline_tests.c.o
+[ 47%] Building C object CMakeFiles/sps_probe_tests.dir/sps_probe_tests.c.o
+[ 48%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/host_storage.c.o
+[ 48%] Building C object CMakeFiles/manual_host_discovery_tests.dir/manual_host_discovery_tests.c.o
+[ 48%] Building C object CMakeFiles/config_writer_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_writer.c.o
+[ 50%] Building C object CMakeFiles/ui_splash_particles_tests.dir/ui_splash_particles_tests.c.o
+[ 51%] Building C object CMakeFiles/takion_probe_tests.dir/takion_probe_tests.c.o
+[ 51%] Building C object CMakeFiles/audio_queue_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/audio_queue.c.o
+[ 52%] Building C object CMakeFiles/audio_receiver_tests.dir/audio_receiver_tests.c.o
+[ 52%] Building C object CMakeFiles/ui_connection_ip_tests.dir/ui_connection_ip_tests.c.o
+[ 53%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c.o
+[ 54%] Building C object CMakeFiles/press_meter_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/press_meter.c.o
+[ 54%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/base64.c.o
+[ 55%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/log.c.o
+[ 55%] Building C object CMakeFiles/manual_host_discovery_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/config_hosts.c.o
+[ 55%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/packetstats.c.o
+[ 56%] Building C object CMakeFiles/latency_policy_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/latency_policy.c.o
+[ 56%] Building C object CMakeFiles/input_test_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/input_test_click.c.o
+[ 57%] Building C object CMakeFiles/front_touch_zone_tests.dir/front_touch_zone_tests.c.o
+[ 58%] Building C object CMakeFiles/input_test_tests.dir/input_test_tests.c.o
+[ 58%] Building C object CMakeFiles/press_meter_tests.dir/press_meter_tests.c.o
+[ 59%] Building C object CMakeFiles/ip_address_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ip_address.c.o
+[ 59%] Building C object CMakeFiles/ui_connection_ip_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_console_status.c.o
+[ 59%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/audioreceiver.c.o
+[ 60%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/time.c.o
+[ 61%] Building C object CMakeFiles/motion_frame_tests.dir/motion_frame_tests.c.o
+[ 61%] Building C object CMakeFiles/ui_splash_particles_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_splash_particles.c.o
+[ 61%] Building C object CMakeFiles/mic_decide_tests.dir/mic_decide_tests.c.o
+[ 61%] Building C object CMakeFiles/ip_address_tests.dir/ip_address_tests.c.o
+[ 62%] Building C object CMakeFiles/ui_connection_ip_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ip_address.c.o
+[ 62%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/redact.c.o
+[ 63%] Building C object CMakeFiles/touchpad_gesture_tests.dir/touchpad_gesture_tests.c.o
+[ 63%] Building C object CMakeFiles/audio_receiver_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/thread.c.o
+[ 63%] Building C object CMakeFiles/motion_frame_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/motion_frame.c.o
+[ 64%] Building C object CMakeFiles/ui_connection_ip_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_value_labels.c.o
+[ 64%] Building C object CMakeFiles/input_combos_tests.dir/input_combos_tests.c.o
+[ 64%] Building C object CMakeFiles/front_touch_zone_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/front_touch_zone.c.o
+[ 65%] Building C object CMakeFiles/mic_frame_tests.dir/mic_frame_tests.c.o
+[ 66%] Building C object CMakeFiles/mic_decide_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/mic_decide.c.o
+[ 67%] Building C object CMakeFiles/input_combos_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/input_combos.c.o
+[ 67%] Building C object CMakeFiles/slog_tests.dir/slog_tests.c.o
+[ 67%] Building C object CMakeFiles/touchpad_gesture_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/touchpad_gesture.c.o
+[ 68%] Building C object CMakeFiles/slog_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/slog.c.o
+[ 68%] Building C object CMakeFiles/mic_touch_tests.dir/mic_touch_tests.c.o
+[ 69%] Building C object CMakeFiles/psn_account_id_tests.dir/psn_account_id_tests.c.o
+[ 70%] Building C object CMakeFiles/mic_touch_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/mic_touch.c.o
+[ 70%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/thread.c.o
+[ 71%] Building C object CMakeFiles/vitarps5_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/time.c.o
+[ 72%] Building C object CMakeFiles/psn_account_id_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/lib/src/base64.c.o
+[ 72%] Building C object CMakeFiles/mic_frame_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/mic_frame.c.o
+[ 73%] Building C object CMakeFiles/ui_wifi_level_tests.dir/ui_wifi_level_tests.c.o
+[ 73%] Building C object CMakeFiles/decode_ring_tests.dir/decode_ring_tests.c.o
+[ 73%] Building C object CMakeFiles/psn_account_id_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/psn_account_id.c.o
+[ 73%] Building C object CMakeFiles/legacy_import_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/legacy_import.c.o
+[ 73%] Building C object CMakeFiles/sps_rewrite_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/sps_rewrite.c.o
+[ 74%] Building C object CMakeFiles/sps_rewrite_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/sps_probe.c.o
+[ 75%] Building C object CMakeFiles/ui_wifi_level_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/ui/ui_wifi_level.c.o
+[ 76%] Building C object CMakeFiles/legacy_import_tests.dir/legacy_import_tests.c.o
+[ 77%] Building C object CMakeFiles/decode_ring_tests.dir/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/decode_ring.c.o
+[ 78%] Building C object CMakeFiles/sps_rewrite_tests.dir/sps_rewrite_tests.c.o
+[ 78%] Linking C executable ui_downsample_tests
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c: In function ‘toml_rtod_ex’:
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c:2162:17: warning: initialization discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 2162 |     char *dot = strchr(s, '.');
+      |                 ^~~~~~
+[ 78%] Linking C executable ui_stream_stats_tests
+[ 78%] Linking C executable ui_chrome_layout_tests
+[ 79%] Linking C executable pin_digits_tests
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c: In function ‘toml_rtod_ex’:
+[ 80%] Linking C executable psn_auth_rules_tests
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c:2162:17: warning: initialization discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 2162 |     char *dot = strchr(s, '.');
+      |                 ^~~~~~
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c: In function ‘toml_rtod_ex’:
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/third_party/tomlc99/toml.c:2162:17: warning: initialization discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+ 2162 |     char *dot = strchr(s, '.');
+      |                 ^~~~~~
+[ 80%] Linking C executable ui_login_tests
+[ 81%] Linking C executable ui_connecting_flow_tests
+[ 82%] Linking C executable ui_zone_select_tests
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/test/legacy_import_tests.c: In function ‘main’:
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/test/legacy_import_tests.c:119:47: warning: ‘.bak’ directive output may be truncated writing 4 bytes into a region of size between 1 and 256 [-Wformat-truncation=]
+  119 |   snprintf(new_backup, sizeof(new_backup), "%s.bak", new_path);
+      |                                               ^~~~
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/test/legacy_import_tests.c:119:3: note: ‘snprintf’ output between 5 and 260 bytes into a destination of size 256
+  119 |   snprintf(new_backup, sizeof(new_backup), "%s.bak", new_path);
+      |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 83%] Linking C executable ui_gesture_tests
+[ 84%] Linking C executable ui_console_rows_tests
+[ 84%] Linking C executable latency_policy_tests
+[ 85%] Linking C executable pairing_result_tests
+[ 85%] Linking C executable mic_decide_tests
+[ 86%] Linking C executable ui_detail_tests
+[ 86%] Linking C executable ui_wifi_level_tests
+[ 86%] Linking C executable input_combos_tests
+[ 86%] Linking C executable audio_queue_tests
+[ 85%] Linking C executable ui_console_status_tests
+[ 87%] Linking C executable mic_touch_tests
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/discovery.c: In function ‘set_host_discovery_snapshot’:
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/discovery.c:55:75: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 64 [-Wformat-truncation=]
+   55 |     snprintf(host_entry->display_name, sizeof(host_entry->display_name), "%s",
+      |                                                                           ^~
+/home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/vita/src/discovery.c:55:5: note: ‘snprintf’ output between 1 and 256 bytes into a destination of size 64
+   55 |     snprintf(host_entry->display_name, sizeof(host_entry->display_name), "%s",
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |              host_entry->hostname);
+      |              ~~~~~~~~~~~~~~~~~~~~~
+[ 87%] Linking C executable mic_frame_tests
+[ 88%] Linking C executable input_test_tests
+[ 88%] Linking C executable takion_probe_tests
+[ 88%] Built target ui_downsample_tests
+[ 89%] Linking C executable front_touch_zone_tests
+[ 90%] Linking C executable ip_address_tests
+[ 91%] Linking C executable touchpad_gesture_tests
+[ 91%] Built target ui_chrome_layout_tests
+[ 92%] Linking C executable motion_frame_tests
+[ 92%] Built target pin_digits_tests
+[ 92%] Linking C executable ui_controller_rules_tests
+[ 92%] Built target ui_stream_stats_tests
+[ 92%] Linking C executable psn_account_id_tests
+[ 92%] Linking C executable decode_ring_tests
+[ 92%] Linking C executable press_meter_tests
+[ 93%] Built target psn_auth_rules_tests
+[ 94%] Linking C executable redact_tests
+[ 95%] Linking C executable config_writer_tests
+[ 93%] Linking C executable sps_probe_tests
+[ 96%] Linking C executable ui_splash_particles_tests
+[ 96%] Built target ui_login_tests
+[ 97%] Linking C executable legacy_import_tests
+[ 97%] Built target audio_queue_tests
+[ 97%] Linking C executable slog_tests
+[ 97%] Built target ui_connecting_flow_tests
+[ 97%] Linking C executable ui_connection_ip_tests
+[ 98%] Linking C executable ui_splash_timeline_tests
+[ 98%] Built target ui_zone_select_tests
+[ 98%] Built target psn_account_id_tests
+[ 98%] Built target mic_decide_tests
+[ 98%] Linking C executable sps_rewrite_tests
+[ 98%] Built target input_test_tests
+[ 98%] Built target pairing_result_tests
+[ 98%] Built target ui_gesture_tests
+[ 98%] Built target sps_probe_tests
+[ 98%] Built target input_combos_tests
+[ 98%] Built target front_touch_zone_tests
+[ 98%] Built target ui_wifi_level_tests
+[ 98%] Built target ui_console_status_tests
+[ 98%] Built target takion_probe_tests
+[ 98%] Built target ui_console_rows_tests
+[ 98%] Built target latency_policy_tests
+[ 98%] Built target mic_frame_tests
+[ 98%] Built target slog_tests
+[ 98%] Linking C executable audio_receiver_tests
+[ 98%] Built target ui_detail_tests
+[ 98%] Built target legacy_import_tests
+[ 98%] Built target mic_touch_tests
+[ 98%] Built target sps_rewrite_tests
+[ 98%] Built target touchpad_gesture_tests
+[ 98%] Built target ui_splash_timeline_tests
+[ 98%] Built target ui_splash_particles_tests
+[ 98%] Built target ip_address_tests
+[ 98%] Built target press_meter_tests
+[ 98%] Built target motion_frame_tests
+[ 98%] Built target decode_ring_tests
+[ 98%] Built target audio_receiver_tests
+[ 98%] Built target redact_tests
+[ 98%] Built target ui_connection_ip_tests
+[ 98%] Built target ui_controller_rules_tests
+[ 98%] Built target config_writer_tests
+[ 98%] Linking C executable bitstream_sps_tests
+[ 98%] Built target bitstream_sps_tests
+[ 98%] Linking C executable forced_logging_tests
+[ 99%] Linking C executable vitarps5_tests
+[100%] Linking C executable manual_host_discovery_tests
+[100%] Built target forced_logging_tests
+[100%] Built target manual_host_discovery_tests
+[100%] Built target vitarps5_tests
+Test project /home/runner/work/Vitaki-VitaRPS5/Vitaki-VitaRPS5/build-native-tests
+      Start  1: vitarps5_config_tests
+ 1/44 Test  #1: vitarps5_config_tests ..................   Passed    0.01 sec
+      Start  2: vitarps5_forced_logging_tests
+ 2/44 Test  #2: vitarps5_forced_logging_tests ..........   Passed    0.00 sec
+      Start  3: vitarps5_bitstream_sps_tests
+ 3/44 Test  #3: vitarps5_bitstream_sps_tests ...........   Passed    0.00 sec
+      Start  4: vitarps5_ui_chrome_layout_tests
+ 4/44 Test  #4: vitarps5_ui_chrome_layout_tests ........   Passed    0.00 sec
+      Start  5: vitarps5_ui_detail_tests
+ 5/44 Test  #5: vitarps5_ui_detail_tests ...............   Passed    0.00 sec
+      Start  6: vitarps5_ui_zone_select_tests
+ 6/44 Test  #6: vitarps5_ui_zone_select_tests ..........   Passed    0.00 sec
+      Start  7: vitarps5_ui_connecting_flow_tests
+ 7/44 Test  #7: vitarps5_ui_connecting_flow_tests ......   Passed    0.00 sec
+      Start  8: vitarps5_ui_console_status_tests
+ 8/44 Test  #8: vitarps5_ui_console_status_tests .......   Passed    0.00 sec
+      Start  9: vitarps5_pairing_result_tests
+ 9/44 Test  #9: vitarps5_pairing_result_tests ..........   Passed    0.00 sec
+      Start 10: vitarps5_pin_digits_tests
+10/44 Test #10: vitarps5_pin_digits_tests ..............   Passed    0.00 sec
+      Start 11: vitarps5_ui_console_rows_tests
+11/44 Test #11: vitarps5_ui_console_rows_tests .........   Passed    0.00 sec
+      Start 12: vitarps5_ip_address_tests
+12/44 Test #12: vitarps5_ip_address_tests ..............   Passed    0.00 sec
+      Start 13: vitarps5_ui_controller_rules_tests
+13/44 Test #13: vitarps5_ui_controller_rules_tests .....   Passed    0.00 sec
+      Start 14: vitarps5_ui_downsample_tests
+14/44 Test #14: vitarps5_ui_downsample_tests ...........   Passed    0.00 sec
+      Start 15: vitarps5_ui_stream_stats_tests
+15/44 Test #15: vitarps5_ui_stream_stats_tests .........   Passed    0.00 sec
+      Start 16: vitarps5_ui_wifi_level_tests
+16/44 Test #16: vitarps5_ui_wifi_level_tests ...........   Passed    0.00 sec
+      Start 17: vitarps5_ui_login_tests
+17/44 Test #17: vitarps5_ui_login_tests ................   Passed    0.00 sec
+      Start 18: vitarps5_ui_gesture_tests
+18/44 Test #18: vitarps5_ui_gesture_tests ..............   Passed    0.00 sec
+      Start 19: vitarps5_psn_auth_rules_tests
+19/44 Test #19: vitarps5_psn_auth_rules_tests ..........   Passed    0.00 sec
+      Start 20: vitarps5_latency_policy_tests
+20/44 Test #20: vitarps5_latency_policy_tests ..........   Passed    0.00 sec
+      Start 21: vitarps5_redact_tests
+21/44 Test #21: vitarps5_redact_tests ..................   Passed    0.00 sec
+      Start 22: vitarps5_ui_splash_particles_tests
+22/44 Test #22: vitarps5_ui_splash_particles_tests .....   Passed    0.00 sec
+      Start 23: vitarps5_ui_splash_timeline_tests
+23/44 Test #23: vitarps5_ui_splash_timeline_tests ......   Passed    0.00 sec
+      Start 24: vitarps5_config_writer_tests
+24/44 Test #24: vitarps5_config_writer_tests ...........   Passed    0.00 sec
+      Start 25: vitarps5_press_meter_tests
+25/44 Test #25: vitarps5_press_meter_tests .............   Passed    0.00 sec
+      Start 26: vitarps5_audio_queue_tests
+26/44 Test #26: vitarps5_audio_queue_tests .............   Passed    0.00 sec
+      Start 27: vitarps5_takion_probe_tests
+27/44 Test #27: vitarps5_takion_probe_tests ............   Passed    0.00 sec
+      Start 28: vitarps5_sps_probe_tests
+28/44 Test #28: vitarps5_sps_probe_tests ...............   Passed    0.00 sec
+      Start 29: vitarps5_sps_rewrite_tests
+29/44 Test #29: vitarps5_sps_rewrite_tests .............   Passed    0.00 sec
+      Start 30: vitarps5_psn_account_id_tests
+30/44 Test #30: vitarps5_psn_account_id_tests ..........   Passed    0.00 sec
+      Start 31: vitarps5_manual_host_discovery_tests
+31/44 Test #31: vitarps5_manual_host_discovery_tests ...   Passed    0.00 sec
+      Start 32: vitarps5_ui_connection_ip_tests
+32/44 Test #32: vitarps5_ui_connection_ip_tests ........   Passed    0.00 sec
+      Start 33: vitarps5_audio_receiver_tests
+33/44 Test #33: vitarps5_audio_receiver_tests ..........   Passed    0.00 sec
+      Start 34: vitarps5_touchpad_gesture_tests
+34/44 Test #34: vitarps5_touchpad_gesture_tests ........   Passed    0.00 sec
+      Start 35: vitarps5_front_touch_zone_tests
+35/44 Test #35: vitarps5_front_touch_zone_tests ........   Passed    0.00 sec
+      Start 36: vitarps5_motion_frame_tests
+36/44 Test #36: vitarps5_motion_frame_tests ............   Passed    0.00 sec
+      Start 37: vitarps5_input_test_tests
+37/44 Test #37: vitarps5_input_test_tests ..............   Passed    0.00 sec
+      Start 38: vitarps5_mic_frame_tests
+38/44 Test #38: vitarps5_mic_frame_tests ...............   Passed    0.00 sec
+      Start 39: vitarps5_input_combos_tests
+39/44 Test #39: vitarps5_input_combos_tests ............   Passed    0.00 sec
+      Start 40: vitarps5_mic_touch_tests
+40/44 Test #40: vitarps5_mic_touch_tests ...............   Passed    0.00 sec
+      Start 41: vitarps5_mic_decide_tests
+41/44 Test #41: vitarps5_mic_decide_tests ..............   Passed    0.00 sec
+      Start 42: vitaplay_slog_tests
+42/44 Test #42: vitaplay_slog_tests ....................   Passed    0.00 sec
+      Start 43: vitaplay_legacy_import_tests
+43/44 Test #43: vitaplay_legacy_import_tests ...........   Passed    0.00 sec
+      Start 44: vitaplay_decode_ring_tests
+44/44 Test #44: vitaplay_decode_ring_tests .............   Passed    0.00 sec
+
+100% tests passed out of 44
+
+Total Test time (real) =   0.13 sec
