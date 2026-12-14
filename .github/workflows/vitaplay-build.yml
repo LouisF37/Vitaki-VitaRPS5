@@ -1,9 +1,12 @@
 # VitaPlay control builds
 #
-# Every push to a branch (not ci-logs) runs the native tests, the clang-format and cppcheck checks
-# and the Vita build (tools/build.sh --env beta: logging forced on, profile "full"). A successful
-# build is published as a GitHub pre-release tagged vitaplay-v0.1.<run number>, with the VPK named
-# VitaPlay-0.1.<run number>.vpk. The outcome of each step and the logs are committed to the
+# Every push to a branch (not ci-logs) runs the native tests, the clang-format and cppcheck checks,
+# the core format check (tools/check_core_formats.py: no %zu/%jd/%td where newlib formats them) and
+# the Vita build (tools/build.sh --env beta: logging forced on, profile "full"). A successful build
+# is published as a GitHub pre-release tagged vitaplay-v0.1.<run number>, with the VPK named
+# VitaPlay-0.1.<run number>.vpk and the ELF it was made from, symbols included, named
+# VitaPlay-0.1.<run number>-symbols.elf: it turns a Vita crash report (psp2core) into function
+# names. The outcome of each step and the logs are committed to the
 # ci-logs branch (runs/<run>-<sha>/), because the session that writes the code cannot read the
 # Actions API but can fetch a branch. The job fails when any step failed, after both of those.
 
@@ -58,6 +61,13 @@ jobs:
             \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.hpp' \) \
             -print0 | xargs -0 clang-format --dry-run --Werror -style=file 2>&1 | tee ci-format.txt
 
+      - name: Core format check (newlib on the Vita has no C99 length modifiers)
+        id: coreformats
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 tools/check_core_formats.py 2>&1 | tee ci-core-formats.txt
+
       - name: cppcheck (same options as lint-format.yml)
         id: cppcheck
         continue-on-error: true
@@ -80,6 +90,13 @@ jobs:
           test -n "$VPK_FILE"
           cp "$VPK_FILE" "VitaPlay-${{ steps.ver.outputs.VERSION }}.vpk"
           ls -l "VitaPlay-${{ steps.ver.outputs.VERSION }}.vpk"
+          ELF_FILE=$(find build -name "VitaRPS5.elf" -type f | head -1)
+          if [ -n "$ELF_FILE" ]; then
+            cp "$ELF_FILE" "VitaPlay-${{ steps.ver.outputs.VERSION }}-symbols.elf"
+            ls -l "VitaPlay-${{ steps.ver.outputs.VERSION }}-symbols.elf"
+          else
+            echo "warning: VitaRPS5.elf not found, the pre-release will have no symbol file"
+          fi
 
       - name: Publish the logs to the ci-logs branch
         if: always()
@@ -90,15 +107,16 @@ jobs:
           VERSION: ${{ steps.ver.outputs.VERSION }}
           TESTS: ${{ steps.tests.outcome }}
           FORMAT: ${{ steps.format.outcome }}
+          COREFORMATS: ${{ steps.coreformats.outcome }}
           CPPCHECK: ${{ steps.cppcheck.outcome }}
           BUILD: ${{ steps.build.outcome }}
         run: |
           set +e
           out=/tmp/ci-out
           mkdir -p "$out"
-          printf 'run=%s version=%s branch=%s sha=%s\ntests=%s format=%s cppcheck=%s build=%s\n' \
-            "$RUN" "$VERSION" "$BRANCH" "$SHA" "$TESTS" "$FORMAT" "$CPPCHECK" "$BUILD" > "$out/summary.txt"
-          for f in ci-native-tests.txt ci-format.txt ci-cppcheck.txt; do
+          printf 'run=%s version=%s branch=%s sha=%s\ntests=%s format=%s coreformats=%s cppcheck=%s build=%s\n' \
+            "$RUN" "$VERSION" "$BRANCH" "$SHA" "$TESTS" "$FORMAT" "$COREFORMATS" "$CPPCHECK" "$BUILD" > "$out/summary.txt"
+          for f in ci-native-tests.txt ci-format.txt ci-core-formats.txt ci-cppcheck.txt; do
             [ -f "$f" ] && tail -c 300000 "$f" > "$out/$f"
           done
           if [ -f ci-build.txt ]; then
@@ -118,7 +136,7 @@ jobs:
           cp "$out"/* "$dir"/
           cd /tmp/ci-wt
           git add -A
-          git commit -q -m "CI run $RUN: $BRANCH ${SHA:0:7} tests=$TESTS format=$FORMAT cppcheck=$CPPCHECK build=$BUILD"
+          git commit -q -m "CI run $RUN: $BRANCH ${SHA:0:7} tests=$TESTS format=$FORMAT coreformats=$COREFORMATS cppcheck=$CPPCHECK build=$BUILD"
           git push -q origin ci-logs || echo "push to ci-logs failed"
 
       - name: Publish the VPK as a pre-release
@@ -128,19 +146,22 @@ jobs:
           tag_name: vitaplay-v${{ steps.ver.outputs.VERSION }}
           name: VitaPlay ${{ steps.ver.outputs.VERSION }} (control build)
           target_commitish: ${{ github.sha }}
-          files: VitaPlay-${{ steps.ver.outputs.VERSION }}.vpk
+          files: |
+            VitaPlay-${{ steps.ver.outputs.VERSION }}.vpk
+            VitaPlay-${{ steps.ver.outputs.VERSION }}-symbols.elf
           prerelease: true
           make_latest: false
           body: |
             VitaPlay control build ${{ steps.ver.outputs.VERSION }} from `${{ github.ref_name }}` (${{ github.sha }}).
             Installs next to the official VitaRPS5 (title ID VPLY00001). The full session log is on:
             one .txt file per launch in `ux0:data/VitaPlay/logs/`.
-            Checks: native tests ${{ steps.tests.outcome }}, format ${{ steps.format.outcome }}, cppcheck ${{ steps.cppcheck.outcome }}.
+            The -symbols.elf file is for reading crash reports; it is not installed on the Vita.
+            Checks: native tests ${{ steps.tests.outcome }}, format ${{ steps.format.outcome }}, core formats ${{ steps.coreformats.outcome }}, cppcheck ${{ steps.cppcheck.outcome }}.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Fail when a step failed
-        if: steps.tests.outcome != 'success' || steps.format.outcome != 'success' || steps.cppcheck.outcome != 'success' || steps.build.outcome != 'success'
+        if: steps.tests.outcome != 'success' || steps.format.outcome != 'success' || steps.coreformats.outcome != 'success' || steps.cppcheck.outcome != 'success' || steps.build.outcome != 'success'
         run: |
-          echo "tests=${{ steps.tests.outcome }} format=${{ steps.format.outcome }} cppcheck=${{ steps.cppcheck.outcome }} build=${{ steps.build.outcome }}"
+          echo "tests=${{ steps.tests.outcome }} format=${{ steps.format.outcome }} coreformats=${{ steps.coreformats.outcome }} cppcheck=${{ steps.cppcheck.outcome }} build=${{ steps.build.outcome }}"
           exit 1

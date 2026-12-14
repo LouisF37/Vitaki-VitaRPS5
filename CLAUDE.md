@@ -35,7 +35,7 @@ Never call VitaSDK by hand. All commands run from the repo root.
 | `./tools/native_tests.sh` | Builds every host test in `test/` natively (no Docker, needs cmake and OpenSSL dev files) and runs them all with ctest. Build output goes to `build-native-tests/`. |
 | `./tools/build.sh format` | Runs clang-format over the sources. |
 | `./tools/build.sh shell` | Interactive shell inside the build container. |
-| GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch: native tests, clang-format, cppcheck and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>`. The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |
+| GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch: native tests, clang-format, cppcheck, the core format check and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>` with `VitaPlay-0.1.<run>-symbols.elf` (the ELF with symbols, to read a psp2core crash report). The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |
 | `./tools/build.sh deploy <vita_ip>` | Uploads `build/vitarps5.vpk` to the Vita over FTP (port 1337). Build first. |
 | `VITA_IP=<ip> tools/vita.sh upload\|ls\|log\|cmd` | Put a VPK in `ux0:/vpk/`, pull the testing log, send vitacompanion commands. Read the `vita-access` skill (`.claude/skills/vita-access/SKILL.md`) first: the CEO may be using the Vita. |
 
@@ -67,6 +67,7 @@ Never call VitaSDK by hand. All commands run from the repo root.
 - The build container runs as the host user (`-u $(id -u):$(id -g)`, already set in `tools/build.sh`). Running it as another uid makes CMake fail with a misleading "pkgRedirects" error that is really a permission denial.
 - Every interaction must work by touch and by controller.
 - Use the project logging, not raw `printf`.
+- Core log formats (`CHIAKI_LOG*`, `chiaki_log`, newlib's printf family): never `%zu`, `%jd` or `%td`. Newlib on the Vita has no C99 length modifiers, so the arguments shift and a later `%s` crashes (VitaPlay 0.1.2). Use `%u` or `%llu` with a cast. `tools/check_core_formats.py` checks it in CI; native tests run on glibc and cannot see it.
 - No per-frame allocations; reuse textures.
 - The project is AGPLv3. Do not add closed-source dependencies.
 

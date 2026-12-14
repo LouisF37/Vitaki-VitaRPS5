@@ -237,7 +237,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_send_recv_http_header_psn(ChiakiRudp rudp, 
 		return received == 0 ? CHIAKI_ERR_DISCONNECTED : CHIAKI_ERR_NETWORK;
 
 	*received_size += received;
-	CHIAKI_LOGV(log, "Rudp http header recv: copied %d bytes, received_size=%zu", received, *received_size);
+	CHIAKI_LOGV(log, "Rudp http header recv: copied %d bytes, received_size=%u", received, (unsigned)*received_size);
 	for(; received > 0; buf++, received--)
 	{
 		switch(*buf)
@@ -262,7 +262,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_send_recv_http_header_psn(ChiakiRudp rudp, 
 	if(nl_state == 4)
 	{
 		*header_size = *received_size - received;
-		CHIAKI_LOGV(log, "Rudp http header recv: header_size=%zu received_size=%zu", *header_size, *received_size);
+		CHIAKI_LOGV(log, "Rudp http header recv: header_size=%u received_size=%u", (unsigned)*header_size, (unsigned)*received_size);
 	}
 
 	return CHIAKI_ERR_SUCCESS;

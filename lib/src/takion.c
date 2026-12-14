@@ -1868,8 +1868,8 @@ static void *takion_thread_func(void *user)
 						? (unsigned int)((queue_used * 100) / queue_slots_sz)
 						: 0;
 				CHIAKI_LOGI(takion->log,
-						"Takion receive queue usage %zu/%llu slots (%u%%)",
-						queue_used,
+						"Takion receive queue usage %u/%llu slots (%u%%)",
+						(unsigned)queue_used,
 						queue_slots,
 						usage_percent);
 				queue_usage_log_last_ms = now_ms;
@@ -1882,8 +1882,8 @@ static void *takion_thread_func(void *user)
 			{
 				unsigned int usage_percent = (unsigned int)((queue_used * 100) / queue_slots_sz);
 				CHIAKI_LOGW(takion->log,
-					"Takion queue pressure %zu/%llu slots (%u%%)",
-					queue_used,
+					"Takion queue pressure %u/%llu slots (%u%%)",
+					(unsigned)queue_used,
 					queue_slots,
 					usage_percent);
 				queue_usage_log_last_ms = now_ms;

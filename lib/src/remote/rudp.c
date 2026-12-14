@@ -573,7 +573,7 @@ static void rudp_log_received_chunk(RudpInstance *rudp, RudpMessage *message)
     }
     else
     {
-        CHIAKI_LOGV(rudp->log, "Rudp recv: subtype=0x%02x (no counter, data_size=%zu)", message->subtype, message->data_size);
+        CHIAKI_LOGV(rudp->log, "Rudp recv: subtype=0x%02x (no counter, data_size=%u)", message->subtype, (unsigned)message->data_size);
     }
 }
 

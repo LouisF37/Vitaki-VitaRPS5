@@ -432,7 +432,7 @@ static void *ctrl_thread_func(void *user)
 				// (along with any remaining subMessage chain) rather than read out of bounds.
 				if(message.data_size < 4)
 				{
-					CHIAKI_LOGV(ctrl->session->log, "Ctrl received rudp chunk (subtype 0x%02x, data_size %zu) too small to parse, discarding", message.subtype, message.data_size);
+					CHIAKI_LOGV(ctrl->session->log, "Ctrl received rudp chunk (subtype 0x%02x, data_size %u) too small to parse, discarding", message.subtype, (unsigned)message.data_size);
 					chiaki_rudp_message_pointers_free(&message);
 					break;
 				}
@@ -882,25 +882,47 @@ static void ctrl_message_received_login_pin_req(ChiakiCtrl *ctrl, uint8_t *paylo
 	chiaki_cond_signal(&ctrl->session->state_cond);
 }
 
+/**
+ * Tells the app whether the console can stream what is on its screen. The Vita app installs no
+ * display sink, so the callback is NULL there: calling it crashed the ctrl thread whenever the
+ * console sent RP-Prohibit or a can't-display message (VitaPlay 0.1.2 and VitaRPS5 4.2.2 alike).
+ * Without a sink the event is only logged and the session goes on.
+ */
+static void ctrl_notify_cantdisplay(ChiakiCtrl *ctrl, bool cant_display)
+{
+	ChiakiCtrlDisplaySink *sink = &ctrl->session->display_sink;
+	if(sink->cantdisplay_cb)
+	{
+		sink->cantdisplay_cb(sink->user, cant_display);
+		return;
+	}
+	CHIAKI_LOGW(ctrl->session->log, "Ctrl: console says it %s stream its screen (no display sink, ignored)",
+		cant_display ? "cannot" : "can again");
+}
+
 static void ctrl_message_received_displaya(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
 {
+	if(payload_size < 1)
+		return;
 	if(payload[0] == 0x1)
 		ctrl->cant_displaya = true;
 	else if (payload[0] == 0x0 && !ctrl->cant_displayb)
 	{
 		ctrl->cant_displaya = false;
 		CHIAKI_LOGI(ctrl->session->log, "Ctrl received message that the stream can now display.");
-		ctrl->session->display_sink.cantdisplay_cb(ctrl->session->display_sink.user, false);
+		ctrl_notify_cantdisplay(ctrl, false);
 	}
 }
 
 static void ctrl_message_received_displayb(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
 {
+	if(payload_size < 2)
+		return;
 	if(ctrl->cant_displaya == true)
 	{
 		if(payload[0] == 0x00 && payload[1] == 0x00 && !ctrl->cant_displayb)
 		{
-			ctrl->session->display_sink.cantdisplay_cb(ctrl->session->display_sink.user, true);
+			ctrl_notify_cantdisplay(ctrl, true);
 			CHIAKI_LOGI(ctrl->session->log, "Ctrl received message that the stream can't display due to displaying some content that can't be streamed.");
 			ctrl->cant_displayb = true;
 		}
@@ -1394,7 +1416,10 @@ static ChiakiErrorCode ctrl_connect(ChiakiCtrl *ctrl)
 		CHIAKI_LOGE(session->log, "No valid Server Type in ctrl response");
 
 	if(response.rp_prohibit)
-		ctrl->session->display_sink.cantdisplay_cb(ctrl->session->display_sink.user, true);
+	{
+		CHIAKI_LOGW(session->log, "Ctrl response carries RP-Prohibit: the console blocks streaming of what it shows");
+		ctrl_notify_cantdisplay(ctrl, true);
+	}
 
 	// if we already got more data than the header, put the rest in the buffer.
 	ctrl->recv_buf_size = received_size - header_size;

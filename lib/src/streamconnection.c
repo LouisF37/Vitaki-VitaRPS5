@@ -775,7 +775,9 @@ static void stream_connection_log_raw_message(ChiakiStreamConnection *stream_con
 		hex[i * 2 + 1] = digits[buf[i] & 0xf];
 	}
 	hex[shown * 2] = '\0';
-	CHIAKI_LOGI(stream_connection->log, "PS5/MSG type=%d len=%zu hex=%s%s", type, buf_size, hex,
+	// %u and a cast, never %zu: the Vita's newlib vsnprintf has no C99 length modifiers, so %zu
+	// consumed no argument and the size landed in the %s below (the 0.1.2 crash).
+	CHIAKI_LOGI(stream_connection->log, "PS5/MSG type=%d len=%u hex=%s%s", type, (unsigned)buf_size, hex,
 		shown < buf_size ? "..." : "");
 }
 

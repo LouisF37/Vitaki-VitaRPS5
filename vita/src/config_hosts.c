@@ -388,9 +388,9 @@ bool config_serialize_registered_hosts(FILE *fp, const VitaChiakiConfig *cfg) {
                                          (const uint8_t *)rhost->rp_regist_key,
                                          TOKEN_CRYPTO_KIND_RP_REGIST_KEY)) {
       CHIAKI_LOGE(&(context.log),
-                  "Could not encrypt pairing keys of registered host slot %zu (nickname=%s); "
+                  "Could not encrypt pairing keys of registered host slot %u (nickname=%s); "
                   "refusing to save",
-                  i, rhost->server_nickname[0] ? rhost->server_nickname : "<unnamed>");
+                  (unsigned)i, rhost->server_nickname[0] ? rhost->server_nickname : "<unnamed>");
       ok = false;
     }
   }

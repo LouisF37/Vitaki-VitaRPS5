@@ -175,7 +175,7 @@ CHIAKI_EXPORT void chiaki_log_hexdump_redacted(ChiakiLog *log, ChiakiLogLevel le
 	char redacted[HEXDUMP_REDACTED_BUF_SIZE];
 	size_t redacted_size = chiaki_redact_secrets((const char *)buf, dump_size, redacted, sizeof(redacted));
 	if(dump_size < buf_size)
-		chiaki_log(log, level, "hexdump cut at %zu of %zu bytes (redacted)", dump_size, buf_size);
+		chiaki_log(log, level, "hexdump cut at %u of %u bytes (redacted)", (unsigned)dump_size, (unsigned)buf_size);
 	chiaki_log_hexdump(log, level, (const uint8_t *)redacted, redacted_size);
 }
 

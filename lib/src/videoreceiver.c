@@ -408,7 +408,7 @@ CHIAKI_EXPORT void chiaki_video_receiver_stream_info(ChiakiVideoReceiver *video_
 	for(size_t i=0; i<video_receiver->profiles_count; i++)
 	{
 		ChiakiVideoProfile *profile = &video_receiver->profiles[i];
-		CHIAKI_LOGI(video_receiver->log, "  %zu: %ux%u", i, profile->width, profile->height);
+		CHIAKI_LOGI(video_receiver->log, "  %u: %ux%u", (unsigned)i, profile->width, profile->height);
 		chiaki_log_hexdump(video_receiver->log, CHIAKI_LOG_DEBUG, profile->header, profile->header_sz);
 	}
 }

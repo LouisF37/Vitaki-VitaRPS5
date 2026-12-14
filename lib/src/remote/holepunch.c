@@ -5359,13 +5359,13 @@ static ChiakiErrorCode decode_customdata1(ChiakiLog *log, const char *customdata
         return CHIAKI_ERR_UNKNOWN;
     if (round2_len > (size_t)CHIAKI_RPCRYPT_KEY_SIZE + CUSTOMDATA1_EXTRA_BYTES_MAX)
     {
-        CHIAKI_LOGV(log, "decode_customdata1: customData1 decoded to %zu bytes (max %zu)",
-            round2_len, (size_t)CHIAKI_RPCRYPT_KEY_SIZE + CUSTOMDATA1_EXTRA_BYTES_MAX);
+        CHIAKI_LOGV(log, "decode_customdata1: customData1 decoded to %u bytes (max %u)",
+            (unsigned)round2_len, (unsigned)(CHIAKI_RPCRYPT_KEY_SIZE + CUSTOMDATA1_EXTRA_BYTES_MAX));
         return CHIAKI_ERR_UNKNOWN;
     }
     if (round2_len > (size_t)CHIAKI_RPCRYPT_KEY_SIZE)
-        CHIAKI_LOGI(log, "decode_customdata1: customData1 contains %zu extra byte(s); ignoring extras",
-            round2_len - (size_t)CHIAKI_RPCRYPT_KEY_SIZE);
+        CHIAKI_LOGI(log, "decode_customdata1: customData1 contains %u extra byte(s); ignoring extras",
+            (unsigned)(round2_len - (size_t)CHIAKI_RPCRYPT_KEY_SIZE));
     /* Defensive: round2_len is bounded by sizeof(customdata1_round2) (24) and can
      * never exceed out_len (32), but guard the memcpy explicitly rather than
      * relying on that invariant. */
@@ -5819,7 +5819,7 @@ static ChiakiErrorCode session_message_parse(
         err = chiaki_base64_decode(skey_str, strlen(skey_str), msg->conn_request->skey, &skey_len);
         if (err != CHIAKI_ERR_SUCCESS)
         {
-            CHIAKI_LOGE(log, "session_message_parse: Failed to decode skey (length %zu)", strlen(skey_str));
+            CHIAKI_LOGE(log, "session_message_parse: Failed to decode skey (length %u)", (unsigned)strlen(skey_str));
             goto cleanup;
         }
 
