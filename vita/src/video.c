@@ -98,6 +98,21 @@ SceAvcdecQueryDecoderInfo *decoder_info = NULL;
  * the decode and receive threads: true when this session's decoder uses the firmware's Internal
  * entry points (1080p); volatile per this file's cross-thread convention. */
 static volatile bool decoder_internal = false;
+/* VitaPlay beta 1, T12 (two-step decoder, docs/design/streaming.md 11.5): this stream uses the
+ * Internal path at 720p or below because Two-Step Decoder is on. Session thread at setup, decode
+ * thread afterwards. t12_refused_now makes video_setup_avc_lib() take the usual path after a
+ * refused Internal step; t12_used_this_run remembers that the process-wide Internal settings were
+ * sent (no reset call is known). */
+static bool t12_active = false;
+static bool t12_refused_now = false;
+static bool t12_used_this_run = false;
+/* T12 reads: the picture after the feed (at once), after waiting (polled), none by the deadline,
+ * reads stopped early because frames waited, and the extra reads made. Decode thread only. */
+static uint32_t t12_at_once = 0, t12_polled = 0, t12_none = 0, t12_stopped = 0, t12_polls = 0;
+#define T12_POLL_US 500u
+#define T12_POLL_MAX_US 13000u
+#define T12_QUEUE_STOP 3u
+#define T12_MAX_AHEAD 3u
 /* Reference count the stream's SPS is rewritten down to, or 0 for "never rewrite" (540p, and any
  * session whose decoder holds as many references as the stream declares). Same threading as
  * decoder_internal. */
@@ -744,7 +759,12 @@ static uint32_t decode_q_occ_max_sample = 0;       // Peak depth observed since 
  * decode_q_mtx held. Closes out the interval the previous depth held (area += depth *
  * elapsed), then adopts new_depth as the depth in effect going forward. O(1), no
  * allocation, no I/O beyond the one timestamp syscall the caller already needed anyway. */
+/* The queue depth as last recorded, for T12's poll loop, which runs without decode_q_mtx (it
+ * holds `mtx`; the two are never nested). Written under decode_q_mtx; one aligned word. */
+static volatile uint32_t decode_q_depth_pub = 0;
+
 static void record_decode_queue_depth_locked(uint32_t new_depth, uint64_t now_us) {
+  decode_q_depth_pub = new_depth;
   if (decode_q_occ_last_change_us != 0) {
     uint64_t elapsed_us = now_us - decode_q_occ_last_change_us;
     decode_q_occ_area_us += (uint64_t)decode_q_occ_last_depth * elapsed_us;
@@ -1161,11 +1181,19 @@ static int video_setup_avc_lib(int width, int height, SceVideodecCtrl *libCtrl,
   /* The size decides the entry points and the reference count (video_geometry.h). Only 720p and
    * 1080p have their SPS rewritten down to that count; 540p is never touched. */
   const VideoDecoderPlan plan = video_geometry_decoder_plan(width, height);
-  decoder_internal = plan.use_internal != 0;
+  /* VitaPlay beta 1, T12: the Internal path at 720p and below too, when Two-Step Decoder is on,
+   * unless a step of it was just refused (vita_h264_setup() then sets up the usual decoder). */
+  t12_active = !plan.use_internal && context.config.two_step_decoder && !t12_refused_now;
+  bool use_internal = plan.use_internal != 0 || t12_active;
+  decoder_internal = use_internal;
   sps_rewrite_target_refs = width > (int)VIDEO_GEOMETRY_SCREEN_W ? plan.ref_frames : 0;
   /* Internal output: opaque alpha, as VitaIPTV sets for RGBA. Public path: the zero it always had.
    */
-  picture.frame.opt.rgba.alpha = plan.use_internal ? 0xFF : 0;
+  picture.frame.opt.rgba.alpha = use_internal ? 0xFF : 0;
+  if (!t12_active && t12_used_this_run && !plan.use_internal)
+    LOGW(
+        "DECODE/T12 the Internal settings sent earlier in this run stay set; restart VitaPlay for "
+        "a clean comparison with the usual decoder");
 
   initVideodec->hwAvc.size = sizeof(SceVideodecQueryInitInfoHwAvcdec);
   initVideodec->hwAvc.horizontal = VITA_DECODER_RESOLUTION(width);
@@ -1176,10 +1204,26 @@ static int video_setup_avc_lib(int width, int height, SceVideodecCtrl *libCtrl,
   setup_decoder_h = initVideodec->hwAvc.vertical;
   setup_refs = plan.ref_frames;
 
-  if (plan.use_internal) {
-    if (video_setup_avc_lib_internal(libCtrl, libMemInfo, initVideodec) < 0)
-      return VITA_VIDEO_ERROR_INIT_LIB;
-    return VITA_VIDEO_INIT_OK;
+  if (use_internal) {
+    if (t12_active)
+      t12_used_this_run = true; /* the process-wide Internal settings go out in the next call */
+    if (video_setup_avc_lib_internal(libCtrl, libMemInfo, initVideodec) < 0) {
+      if (!t12_active)
+        return VITA_VIDEO_ERROR_INIT_LIB;
+      /* T12: the Internal library was refused; nothing stays allocated, take the usual path (the
+       * Internal settings already sent stay set, see video_cleanup_avc_lib). */
+      LOGW("DECODE/T12 library setup refused: usual decoder instead");
+      sceVideodecTermLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC);
+      t12_active = false;
+      decoder_internal = false;
+      picture.frame.opt.rgba.alpha = 0;
+    } else {
+      if (t12_active) {
+        LOGW("DECODE/T12 two-step decoder (Internal path) at %ux%u refs=%d", setup_decoder_w,
+             setup_decoder_h, setup_refs);
+      }
+      return VITA_VIDEO_INIT_OK;
+    }
   }
 
   int ret = sceVideodecQueryMemSize(SCE_VIDEODEC_TYPE_HW_AVCDEC, initVideodec, libMemInfo);
@@ -1304,6 +1348,23 @@ static int video_setup_decoder_instance(void) {
   return VITA_VIDEO_INIT_OK;
 }
 
+/* T12: what video_setup_decoder_memblock() may have allocated before a step failed (the usual
+ * cleanup skips it, as the stage was not reached). */
+static void t12_free_partial_memblock(void) {
+  if (decoderblock >= 0) {
+    sceKernelFreeMemBlock(decoderblock);
+    decoderblock = -1;
+  }
+  if (decoder != NULL) {
+    free(decoder);
+    decoder = NULL;
+  }
+  if (decoder_info != NULL) {
+    free(decoder_info);
+    decoder_info = NULL;
+  }
+}
+
 void vita_h264_cleanup() {
   video_cleanup_decoder();
   video_cleanup_decoder_memblock();
@@ -1346,6 +1407,8 @@ int vita_h264_setup(int width, int height) {
     video_status++;
   }
 
+  t12_refused_now = false;
+t12_retry:
   if (video_status == INIT_FRAMEBUFFER) {
     ret = video_setup_avc_lib(width, height, &libCtrl, &libMemInfo, &initVideodec);
     if (ret != VITA_VIDEO_INIT_OK)
@@ -1355,6 +1418,14 @@ int vita_h264_setup(int width, int height) {
 
   if (video_status == INIT_AVC_LIB) {
     ret = video_setup_decoder_memblock(&initVideodec);
+    if (ret != VITA_VIDEO_INIT_OK && t12_active) {
+      /* T12: undo this step's allocations and the Internal library, then the usual decoder. */
+      LOGW("DECODE/T12 decoder memory refused (%d): usual decoder instead", ret);
+      t12_free_partial_memblock();
+      video_cleanup_avc_lib();
+      t12_refused_now = true;
+      goto t12_retry;
+    }
     if (ret != VITA_VIDEO_INIT_OK)
       goto cleanup;
     video_status++;
@@ -1362,6 +1433,13 @@ int vita_h264_setup(int width, int height) {
 
   if (video_status == INIT_DECODER_MEMBLOCK) {
     ret = video_setup_decoder_instance();
+    if (ret != VITA_VIDEO_INIT_OK && t12_active) {
+      LOGW("DECODE/T12 decoder creation refused (%d): usual decoder instead", ret);
+      video_cleanup_decoder_memblock();
+      video_cleanup_avc_lib();
+      t12_refused_now = true;
+      goto t12_retry;
+    }
     if (ret != VITA_VIDEO_INIT_OK)
       goto cleanup;
     video_status++;
@@ -1525,7 +1603,45 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
   }
   if (pulled)
     return 0;
-  return internal_collect(frame_seq);
+  int rc = internal_collect(frame_seq);
+  if (!t12_active || rc < 0)
+    return rc;
+  if (array_picture.numOfOutput == 1) {
+    t12_at_once++;
+    return rc;
+  }
+  /* VitaPlay beta 1, T12 (VitaMoon 1.7.0-beta.3): the picture is usually ready about 11 ms after
+   * the feed; read again every T12_POLL_US until it is, up to T12_POLL_MAX_US after the feed,
+   * instead of leaving it inside until the next frame. Stop early when T12_QUEUE_STOP frames wait
+   * and the decoder holds fewer than T12_MAX_AHEAD, so it never runs far ahead after a freeze.
+   * `mtx` is released during each wait so the UI thread can claim and draw; the output pointer is
+   * set again before each read, as the UI may have swapped frame_texture meanwhile. */
+  const uint64_t fed_us = sceKernelGetProcessTimeWide();
+  for (;;) {
+    if (sceKernelGetProcessTimeWide() - fed_us >= T12_POLL_MAX_US) {
+      t12_none++;
+      break;
+    }
+    uint32_t queued = decode_q_depth_pub;
+    uint32_t waiting = queued > 0 ? queued - 1 : 0;
+    if (waiting >= T12_QUEUE_STOP && dechold_current_hold() + 1 < T12_MAX_AHEAD) {
+      t12_stopped++;
+      break;
+    }
+    chiaki_mutex_unlock(&mtx);
+    sceKernelDelayThread(T12_POLL_US);
+    chiaki_mutex_lock(&mtx);
+    picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
+    t12_polls++;
+    rc = internal_collect(frame_seq);
+    if (rc < 0)
+      return rc;
+    if (array_picture.numOfOutput == 1) {
+      t12_polled++;
+      break;
+    }
+  }
+  return rc;
 }
 
 /* #473, decode thread under `mtx`, after the unit's output is accounted: logs the backlog when it
@@ -2651,6 +2767,7 @@ void vita_h264_start() {
   frozen_frame_streak = 0;
   smooth_queued = 0;
   smooth_skipped = 0;
+  t12_at_once = t12_polled = t12_none = t12_stopped = t12_polls = 0;
   lowest_vcount = 0;
   lowest_draws = 0;
   /* GH #245 code review round 2: no render call is in flight at session start --
@@ -2686,6 +2803,7 @@ void vita_h264_start() {
   decode_q_occ_window_start_us = 0;
   decode_q_occ_last_change_us = 0;
   decode_q_occ_last_depth = 0;
+  decode_q_depth_pub = 0;
   decode_q_occ_max_sample = 0;
 
   /* Allocate the queue once, up front. On failure skip thread creation entirely: the producer
@@ -2787,6 +2905,9 @@ void vita_h264_stop() {
   decode_prev_start_us = 0;
 
   /* VitaPlay beta 1: what the queue and T9 did this stream. */
+  if (t12_active)
+    LOGD("DECODE/T12 totals at_once=%u polled=%u none=%u stopped=%u polls=%u", t12_at_once,
+         t12_polled, t12_none, t12_stopped, t12_polls);
   LOGD("DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u",
        context.config.display_mode, smooth_queued, smooth_skipped);
   LOGD(

@@ -419,6 +419,16 @@ static void spaced_calls_change(int step) {
   ui_settings_persist_config();
 }
 
+static bool two_step_is_on(void) {
+  return context.config.two_step_decoder;
+}
+
+static void two_step_change(int step) {
+  (void)step;
+  context.config.two_step_decoder = !context.config.two_step_decoder;
+  ui_settings_persist_config();
+}
+
 static bool frame_records_is_on(void) {
   return context.config.frame_records;
 }
@@ -438,6 +448,10 @@ static const SettingDef ADVANCED_ROWS[] = {
      "Feed the decoder at least 10 ms apart unless 3 frames wait. The decoder then keeps fewer "
      "pictures back.",
      spaced_calls_is_on, NULL, spaced_calls_change},
+    {"Two-Step Decoder (Test)", UI_SETTING_TOGGLE,
+     "At 720p and below, take each picture out as soon as it is ready. Falls back to the usual "
+     "decoder if refused. From the next stream; restart VitaPlay after turning it off.",
+     two_step_is_on, NULL, two_step_change},
     {"Frame Records", UI_SETTING_TOGGLE,
      "Write one line per frame in the session log. Turn off to measure what the log costs.",
      frame_records_is_on, NULL, frame_records_change},
