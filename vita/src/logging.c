@@ -227,7 +227,7 @@ static bool log_open_next_part(void) {
       "address in this launch.\n"
       "# H|<us>|key=value|...  facts (launch, stream start, stream end)\n"
       "# S|<us>|key=value|...  once per second\n"
-      "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped_oldest>  "
+      "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>  "
       "frame handed to the decode queue (receive thread)\n"
       "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
       "decoder call (decode thread)\n"

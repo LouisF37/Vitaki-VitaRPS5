@@ -11,7 +11,7 @@ What the code on `main` does today between "a UDP packet arrives from the consol
                  |       frame assembly + FEC + reference checks
                  |       host_video_cb() -> vita_h264_decode_frame()  (producer)
                  v
-        decode_queue[4]  (SPSC ring, decode_q_mtx / decode_q_cond)
+        decode ring (64 frames / 4 MB, or 3 frames; decode_q_mtx / decode_q_cond, section 11.1)
                  |
                  v
         [VitaDecode thread, USER_1, prio 64]  sceAvcdecDecode -> frame_texture
@@ -67,10 +67,10 @@ When a frame cannot be used as-is, what happens depends on why.
 
 All in `vita/src/video.c`.
 
-- **Producer.** The library's video callback `host_video_cb` (`vita/src/host_callbacks.c`) marks the frame corrupt if `frames_lost > 0` or it was a recovered frame (`host_callbacks.c:129`), then calls `vita_h264_decode_frame` (`host_callbacks.c:146`, `video.c:985`) on the recv thread. That function validates the size (rejects under 5 bytes or over slot capacity minus pad), copies the bitstream into the next slot of `decode_queue` plus a 64-byte zero pad, and signals `decode_q_cond`.
-- **Queue.** `DECODE_QUEUE_DEPTH` = 4 slots (`video.c:389`), each `DECODE_SLOT_CAPACITY` = 256 KB (`video.c:392`), allocated once in `vita_h264_start` (`video.c:1386` onward). One slot is always held by the decoder, so at most 3 frames wait.
-- **When full.** The producer first waits up to 10 ms for the consumer to free a slot (`chiaki_cond_timedwait`, `video.c:1015-1017`). If still full, it drops the oldest queued slot by advancing the head and counts it in `decode_queue_drops` (`video.c:1020-1025`). The comment at `video.c:1007-1013` records the reason for waiting first: dropping a compressed P-frame before decode breaks the decoder's reference chain, which is worse than a short stall.
-- **Consumer.** `decode_thread_func` (`video.c:1326`) is created in `vita_h264_start` (`video.c:1447`, named "VitaDecode"). It sets priority `VITA_DECODE_THREAD_PRIORITY` = 64 (`vita/include/video.h:39`) and CPU `USER_1` (`video.c:1330-1331`), waits on `decode_q_cond`, and takes the head slot's data without advancing the head (`video.c:1350`). It runs `decode_frame_now` (`video.c:900`, calls `sceAvcdecDecode` at `video.c:925`), and only afterwards advances `decode_q_head` and signals (`video.c:1370-1380`). Keeping the head put during decode means the producer's "full" test cannot reuse the slot being decoded. Decode always runs, even for frames flagged corrupt, to keep the hardware decoder's reference state in step (`host_callbacks.c:123-127`).
+- **Producer.** The library's video callback `host_video_cb` (`vita/src/host_callbacks.c`) marks the frame corrupt if `frames_lost > 0` or it was a recovered frame (`host_callbacks.c:129`), then calls `vita_h264_decode_frame` (`video.c`) on the recv thread. That function validates the size (rejects under 5 bytes or over 256 KB minus the pad), appends the bitstream plus a 64-byte zero pad to the decode ring and signals `decode_q_cond`.
+- **Queue (VitaPlay beta 1, section 11.1).** A byte ring (`vita/src/decode_ring.c`) allocated once per stream: 64 frames and 4 MB with *Long Decode Queue* on (the default), 3 frames and 768 KB with it off, which matches the 4-slot ring of VitaRPS5 4.2.2 (3 usable). Each frame takes exactly its bytes, contiguous, so the decoder reads it in place.
+- **When full.** The producer first waits up to 10 ms for the consumer to free room (`chiaki_cond_timedwait`). If there is still no room, the frame is dropped and so is every following frame until a key frame (an IDR, I or SI slice, `h264_frame_is_key`), while the console is asked for one at once and then at most every 100 ms (`chiaki_stream_connection_request_idr`). Look for `VIDEO: decode queue full (... frames, ... bytes), dropped frame N, waiting for a key frame` and `VIDEO: decode queue resynchronised on a key frame after N dropped frame(s)`. VitaRPS5 4.2.2 advanced the head here instead (the "patch 7" bug): it moved past the frame being decoded, the decode thread then advanced it once more, and a frame was skipped without decode, which broke the reference chain until the next key frame without asking for one.
+- **Consumer.** `decode_thread_func` (`video.c`, named "VitaDecode") sets priority `VITA_DECODE_THREAD_PRIORITY` = 64 (`vita/include/video.h:39`) and CPU `USER_1`, waits on `decode_q_cond`, and reads the oldest entry without popping it. With *Spaced Decoder Calls* on it may wait before the feed (T9, section 11.2). It runs `decode_frame_now` (calls `sceAvcdecDecode`) and only afterwards pops the entry and signals. Keeping the entry in the ring during decode means the producer can never reuse its bytes. Decode always runs, even for frames flagged corrupt, to keep the hardware decoder's reference state in step (`host_callbacks.c:123-127`).
 - **Decoder setup by stream size (#473).** The size decides which decoder entry points are used and how many reference frames the decoder is created with. The rule lives in one place, `video_geometry_decoder_plan` (`vita/include/video_geometry.h`); `video.c` only reads it. The decoder size is the stream size rounded up to a multiple of 16 (1080 becomes 1088). The counts are the ones the hardware was seen to accept (the #456 probe, rounds 2 to 4); none is searched for at run time.
 
   | Stream | Decoder size | Entry points | Reference frames |
@@ -700,3 +700,15 @@ Example (made-up numbers): `PIPE/PRESENT passes=2400 misses=2340 shown=58 back=2
 
 - No RTT or jitter figures are quoted in this document on purpose. The two readouts in section 2 are explained there; the console's own estimate in `PIPE/CONSOLE` (section 9.4) has an unverified unit and no value is quoted for it.
 - PSN (internet) connection setup is in [psn.md](psn.md).
+
+## 11. VitaPlay beta 1
+
+Every change below is a setting, listed in `docs/design/architecture.md` ("Settings"). The values in use are written on the `H|...|kind=stream_start` record (`long_queue`, `spaced_calls`, `display_mode`, `two_step`, `auto_relaunch`, `frame_records`, `clamp_soft_restart`) so each log says which configuration it measured. Defaults follow Louis's choice of 14/12/2026: the two changes already validated on VitaMoon (the long queue and T9) are on, the others off until his A-B-A tests.
+
+### 11.1 Long decode queue (VitaMoon T6) and the overflow fix
+
+Section 5 describes the ring. Why 64 frames: after a Wi-Fi freeze of 0.3 to 0.7 s the console sends the frames it held back together (the 14/12 log saw 142 frames in one second). With 3 places the queue overflowed and threw frames away, which costs a freeze until the next key frame; VitaMoon's queue of 60 absorbed those freezes. The ring costs 4 MB of the 64 MB heap, allocated once. In normal play the queue stays at 1 to 3 frames, so the long queue adds no delay; it only fills when the decoder is behind, and then the frames wait instead of being lost. End-of-stream totals: `DECODE/QUEUE totals drops=N overflows=N resync_pending=N spacing_waits=N spacing_wait_ms=N`.
+
+### 11.2 T9: spaced decoder calls (VitaMoon 1.7.0-beta.1)
+
+In VitaMoon's frame traces, a feed less than 8 ms after the previous one gave no picture 7 to 10 % of the time (0 to 1 % from 9 ms), and every empty answer leaves one more picture inside the decoder, about 17 ms of delay each. With the spacing the decoder kept 2.1 pictures instead of 3.2 and the Vita side was 17 to 20 ms shorter, as smooth. The PS5 also sends in bursts: in the 14/12 VitaPlay logs 9 to 11 % of the decoder's outputs came less than 8 ms apart. The rule (`decode_spacing_wait_us`, `vita/src/decode_ring.c`): before a feed, the decode thread waits for the rest of 10 ms since the previous feed started, unless 3 frames or more wait behind this one; never more than 10 ms. The `D` record's `since_prev` shows the spacing frame by frame.

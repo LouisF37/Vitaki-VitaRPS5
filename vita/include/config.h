@@ -56,6 +56,14 @@ typedef enum vita_chiaki_background_t {
 } VitaChiakiBackground;
 
 /// Settings for the app
+/** VitaPlay beta 1: how decoded pictures reach the screen (docs/design/streaming.md, 11.3). */
+typedef enum vita_display_mode_t {
+  VITA_DISPLAY_MODE_CURRENT = 0,  ///< as VitaRPS5 4.2.2: the newest picture once per UI pass
+  VITA_DISPLAY_MODE_SMOOTH = 1,   ///< every picture, oldest first, one per screen refresh
+  VITA_DISPLAY_MODE_LOWEST = 2,   ///< the newest picture as soon as it is decoded
+  VITA_DISPLAY_MODE_COUNT
+} VitaDisplayMode;
+
 typedef struct vita_chiaki_config_t {
   int cfg_version;
   // We use a global PSN Account ID so users only have to enter it once
@@ -108,6 +116,14 @@ typedef struct vita_chiaki_config_t {
   bool clamp_soft_restart_bitrate;  // Keep soft restart bitrate <= ~1.5 Mbps
   bool submit_on_missing_ref;       // GH #251 A/B: feed missing-ref P-frames to the decoder (drift)
                                     // instead of freezing for the IDR
+  /* VitaPlay beta 1 (docs/design/streaming.md, section 11). Every one is a toggle in Settings
+   * and the A-B-A tests choose their defaults. */
+  bool long_decode_queue;     // about 1 s of frames may wait for the decoder (on by default)
+  bool spaced_decoder_calls;  // T9: 10 ms between decoder feeds unless 3 frames wait (on)
+  int display_mode;           // VitaDisplayMode, read live by the UI thread (Current by default)
+  bool two_step_decoder;      // T12: internal two-step decoder at 540p and 720p, falls back (off)
+  bool auto_relaunch;         // patch 17: restart when the console's bitrate collapses (off)
+  bool frame_records;         // R, D and V records in the session log (on)
   VitaChiakiLatencyMode latency_mode;
   VitaLoggingConfig logging;
   VitaChiakiBackground background;                  // Picture behind menus, default Waves

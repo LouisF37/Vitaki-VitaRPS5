@@ -635,3 +635,16 @@ target_include_directories(legacy_import_tests PRIVATE
 )
 
 add_test(NAME vitaplay_legacy_import_tests COMMAND legacy_import_tests)
+
+# decode_ring_tests.c checks the VitaPlay beta 1 decode queue: the byte ring, the H.264 key frame
+# test used to resynchronise after an overflow, and the T9 spacing rule. Standalone binary.
+add_executable(decode_ring_tests
+    decode_ring_tests.c
+    ../vita/src/decode_ring.c
+)
+
+target_include_directories(decode_ring_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_decode_ring_tests COMMAND decode_ring_tests)

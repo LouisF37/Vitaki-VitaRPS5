@@ -510,16 +510,22 @@ int host_stream(VitaChiakiHost *host) {
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[384];
+    char rec[512];
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
-        "latency_mode=%d|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|show_latency=%d\n",
+        "latency_mode=%d|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|show_latency=%d|"
+        "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
+        "frame_records=%d|clamp_soft_restart=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
         profile.height, profile.max_fps, profile.bitrate, (int)context.config.latency_mode,
         context.config.send_actual_start_bitrate ? 1 : 0,
-        context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0);
+        context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0,
+        context.config.long_decode_queue ? 1 : 0, context.config.spaced_decoder_calls ? 1 : 0,
+        context.config.display_mode, context.config.two_step_decoder ? 1 : 0,
+        context.config.auto_relaunch ? 1 : 0, context.config.frame_records ? 1 : 0,
+        context.config.clamp_soft_restart_bitrate ? 1 : 0);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

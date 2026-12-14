@@ -74,6 +74,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/logging.c
     src/slog.c
     src/legacy_import.c
+    src/decode_ring.c
 
     # UI modules (Phase 2, 3, 4, 5, 6 & 7 refactoring)
     src/ui/ui_graphics.c

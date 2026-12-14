@@ -88,4 +88,10 @@ static inline bool metrics_log_on(void) {
   return context.config.show_latency || vita_log_full_active();
 }
 
+/* VitaPlay beta 1: the per-frame R, D and V records are written in the full session log while the
+ * Frame Records setting is on (on by default; off measures what they cost). */
+static inline bool frame_records_on(void) {
+  return context.config.frame_records && vita_log_full_active();
+}
+
 bool vita_chiaki_init_context();

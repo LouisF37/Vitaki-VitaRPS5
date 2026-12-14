@@ -61,6 +61,12 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->send_actual_start_bitrate = true;
   cfg->clamp_soft_restart_bitrate = true;
   cfg->submit_on_missing_ref = false;
+  cfg->long_decode_queue = true;
+  cfg->spaced_decoder_calls = true;
+  cfg->display_mode = VITA_DISPLAY_MODE_CURRENT;
+  cfg->two_step_decoder = false;
+  cfg->auto_relaunch = false;
+  cfg->frame_records = true;
   cfg->background = VITA_BACKGROUND_WAVES;
   cfg->background_blur = VITA_BACKGROUND_BLUR_NONE;
   cfg->background_blur_glyphs = VITA_BACKGROUND_BLUR_NONE;
@@ -384,6 +390,11 @@ static void parse_basic_settings(VitaChiakiConfig *cfg, toml_table_t *settings,
   datum = toml_int_in(settings, "controller_map_id");
   if (datum.ok)
     cfg->controller_map_id = datum.u.i;
+
+  /* VitaPlay beta 1: an unknown value falls back to Current. */
+  datum = toml_int_in(settings, "display_mode");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DISPLAY_MODE_COUNT)
+    cfg->display_mode = (int)datum.u.i;
 }
 
 /*
@@ -492,6 +503,11 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"send_actual_start_bitrate", true, &cfg->send_actual_start_bitrate},
       {"clamp_soft_restart_bitrate", true, &cfg->clamp_soft_restart_bitrate},
       {"submit_on_missing_ref", false, &cfg->submit_on_missing_ref},
+      {"long_decode_queue", true, &cfg->long_decode_queue},
+      {"spaced_decoder_calls", true, &cfg->spaced_decoder_calls},
+      {"two_step_decoder", false, &cfg->two_step_decoder},
+      {"auto_relaunch", false, &cfg->auto_relaunch},
+      {"frame_records", true, &cfg->frame_records},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"psn_remoteplay_enabled", false, &cfg->psn_remoteplay_enabled},
       {"enable_logging", false, &cfg->logging.enabled},
@@ -846,6 +862,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
    * would reset the user's choice to Max on every boot. */
   fprintf(fp, "latency_mode_migration = %d\n", cfg->latency_mode_migration);
   fprintf(fp, "controller_map_id = %d\n", cfg->controller_map_id);
+  fprintf(fp, "display_mode = %d\n", cfg->display_mode);
   BoolSerializeSpec bool_settings[] = {
       {"circle_btn_confirm", cfg->circle_btn_confirm},
       {"microphone", cfg->microphone},
@@ -858,6 +875,11 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"send_actual_start_bitrate", cfg->send_actual_start_bitrate},
       {"clamp_soft_restart_bitrate", cfg->clamp_soft_restart_bitrate},
       {"submit_on_missing_ref", cfg->submit_on_missing_ref},
+      {"long_decode_queue", cfg->long_decode_queue},
+      {"spaced_decoder_calls", cfg->spaced_decoder_calls},
+      {"two_step_decoder", cfg->two_step_decoder},
+      {"auto_relaunch", cfg->auto_relaunch},
+      {"frame_records", cfg->frame_records},
       {"show_button_hints", cfg->show_button_hints},
       {"psn_remoteplay_enabled", cfg->psn_remoteplay_enabled},
       {"enable_logging", cfg->logging.enabled},

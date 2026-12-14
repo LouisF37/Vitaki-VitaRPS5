@@ -23,6 +23,7 @@
 #include "press_meter.h"
 #include "sps_probe.h"
 #include "sps_rewrite.h"
+#include "decode_ring.h"
 #include "context.h"
 #include "host_input.h"
 #include "ui/ui_draw_stats.h"
@@ -591,35 +592,40 @@ void update_scaling_settings(int width, int height) {
  * (GH #188: decouple sceAvcdecDecode from the recv thread to fix jitter inflation)
  * ----------------------------------------------------------------------- */
 
-/* 4 ring slots → 3 usable queued frames (full when (tail+1)%N == head) plus 1
- * in-flight slot held by the decode thread while sceAvcdecDecode runs. On a
- * healthy LAN the queue is almost always empty. */
-#define DECODE_QUEUE_DEPTH 4
-/* 256 KB per slot — headroom for worst-case IDR frames (~60-120 KB) plus the
- * 64-byte pad contract (CHIAKI_VIDEO_BUFFER_PADDING_SIZE, chiaki/video.h:24). */
+/* VitaPlay beta 1: the queue is a byte ring (decode_ring.h) allocated once per stream. Each
+ * frame takes the bytes it needs, contiguous, and the decoder reads it in place. The oldest entry
+ * is the one being decoded; it stays in the ring until the decode thread pops it.
+ *
+ * Short queue (Long Decode Queue off): 3 frames, the one being decoded included, as the 4-slot
+ * ring of VitaRPS5 4.2.2 (3 usable). Long queue (on, the default): 64 frames and 4 MB, about 1 s
+ * at 60 fps, so the frames of a Wi-Fi freeze that arrive together are decoded instead of thrown
+ * away (VitaMoon's T6). */
+#define DECODE_QUEUE_SHORT_ENTRIES 3u
+#define DECODE_QUEUE_LONG_ENTRIES 64u
+/* Largest frame accepted -- headroom for worst-case IDR frames (~60-120 KB). */
 #define DECODE_SLOT_CAPACITY (256 * 1024)
+#define DECODE_QUEUE_SHORT_BYTES (DECODE_QUEUE_SHORT_ENTRIES * DECODE_SLOT_CAPACITY)
+#define DECODE_QUEUE_LONG_BYTES (4u * 1024u * 1024u)
 /* Trailing zero-pad required by sceAvcdecDecode (== CHIAKI_VIDEO_BUFFER_PADDING_SIZE). */
 #define DECODE_SLOT_PAD 64
-
-typedef struct {
-  uint8_t *data; /* malloc'd once at start, DECODE_SLOT_CAPACITY bytes */
-  size_t size;   /* valid compressed-bitstream bytes for this frame */
-  bool frame_corrupt;
-  /* Latency investigation: lib-side first-packet-arrival timestamp for this frame
-   * (chiaki_time_now_monotonic_ms() clock -- see videoreceiver.c cur_frame_first_packet_ms),
-   * carried through the queue so end-to-end latency can be measured at display time in
-   * vita_video_render_latest_frame(). 0 if unavailable. */
-  uint64_t frame_first_packet_ms;
-  /* PIPE/PRESS: recv-thread frame counter value of this frame (see press_frame_seq). */
-  uint32_t press_frame_seq;
-} DecodeSlot;
+/* After an overflow, IDR requests to the console are spaced by at least this much. */
+#define DECODE_RESYNC_IDR_GAP_US (100 * 1000)
 
 /* Use a SEPARATE mutex from the existing decode `mtx` so the recv thread's
  * critical section (memcpy + index bump) never contends with the decode mutex
  * while a multi-ms sceAvcdecDecode is in flight. */
-static DecodeSlot decode_queue[DECODE_QUEUE_DEPTH];
-static size_t decode_q_head = 0;
-static size_t decode_q_tail = 0;
+static DecodeRing decode_ring;
+static DecodeRingEntry decode_ring_entries[DECODE_QUEUE_LONG_ENTRIES];
+static uint8_t *decode_ring_storage = NULL;
+/* Overflow (patch 7, VitaPlay): the frame that does not fit is dropped and so is every frame after
+ * it until a key frame arrives, while the console is asked for one. Receive thread only. */
+static bool decode_resync_pending = false;
+static uint64_t decode_resync_idr_us = 0;
+static uint32_t decode_resync_frames = 0; /* frames dropped while waiting for the key frame */
+static uint32_t decode_overflows = 0;     /* times the queue was full */
+/* T9 (spaced decoder calls), decode thread only: waits made and their total. */
+static uint32_t spacing_waits = 0;
+static uint64_t spacing_wait_us_total = 0;
 static ChiakiMutex decode_q_mtx;
 static ChiakiCond decode_q_cond;
 static ChiakiThread decode_thread;
@@ -681,7 +687,7 @@ static uint64_t decode_prev_start_us = 0;
 /* Decode queue occupancy (latency investigation, item 2) — TIME-WEIGHTED, not a naive
  * average of samples taken only at push/pop. Code review (2026-08) caught the original
  * push/pop-sample design as structurally biased: a sample taken right after a push, or
- * right before a pop (before decode_q_head advances), is >=1 by construction every single
+ * right before a pop (before the ring entry is popped), is >=1 by construction every single
  * time, AND no sample is ever taken during the multi-ms sceAvcdecDecode window -- which is
  * precisely when a real backlog would sit. A healthy stream and one genuinely stuck at
  * depth 1 both reported "avg=1", which is the exact question this leading-hypothesis
@@ -757,7 +763,7 @@ static void record_incoming_frame_sample(void) {
     // this window (see the decode_q_occ_area_us block above for why). Safe to lock
     // decode_q_mtx here: decode_thread_func() always unlocks it before calling
     // decode_frame_now() (which calls this function) and only re-acquires it afterwards
-    // to advance decode_q_head -- so decode_q_mtx is guaranteed free at this point, no
+    // to pop the ring entry -- so decode_q_mtx is guaranteed free at this point, no
     // nested-lock/deadlock risk.
     //
     // CLOCK DOMAIN: this function's own `now_us` above is sceKernelGetSystemTimeWide()
@@ -788,7 +794,7 @@ static void record_incoming_frame_sample(void) {
      * the hypothesis under test is a SUB-FRAME persistent depth shift -- plain integer
      * division would floor 1.2 and 1.9 to the same "1", hiding exactly the signal this PR
      * exists to find. Scale by OCC_AVG_FIXED_POINT_SCALE before dividing (multiply in
-     * 64-bit: area_us is bounded by ~DECODE_QUEUE_DEPTH * 1e6 per window, so
+     * 64-bit: area_us is bounded by ~DECODE_QUEUE_LONG_ENTRIES * 1e6 per window, so
      * area_us * 100 is comfortably inside uint64_t before the divide). decode_q_occ_avg is
      * therefore fixed-point (see stream_state.h) -- host_metrics.c formats it as X.XX. */
     context.stream.decode_q_occ_avg =
@@ -1589,7 +1595,7 @@ static PullResult decoder_pull_picture(uint32_t frame_seq, uint64_t now_us, uint
  * the #413 pull took an extra picture and -1 when the pull failed. */
 static void log_decode_record(uint32_t frame_seq, uint64_t start_us, uint32_t dur_us,
                               uint32_t since_prev_us, int outputs, uint32_t out_seq, int pulled) {
-  if (!vita_log_full_active())
+  if (!frame_records_on())
     return;
   char rec[160];
   int n = sceClibSnprintf(rec, sizeof(rec), "D|%u|%ju|%u|%u|%d|%u|%u|%d\n", frame_seq,
@@ -1863,6 +1869,8 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
     LOGD("VIDEO: Frame too large for slot (%zu > %d), dropping", buf_size,
          DECODE_SLOT_CAPACITY - DECODE_SLOT_PAD);
     decode_queue_drops++;
+    /* The frames after it refer to it: wait for a key frame (VitaPlay). */
+    decode_resync_pending = true;
     return 0;
   }
 
@@ -1879,74 +1887,101 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
 
   uint32_t frame_seq = press_meter_observe_frame(buf_size, frame_corrupt, frame_first_packet_ms);
 
+  size_t final_size = sps_rewritten ? sps_pre_len + (buf_size - sps_consumed) : buf_size;
+  if (final_size > DECODE_SLOT_CAPACITY - DECODE_SLOT_PAD) {
+    decode_queue_drops++;
+    return 0;
+  }
+
+  /* After an overflow, nothing is queued until a frame the decoder can start from arrives: the
+   * frames in between refer to the one dropped. The console is asked for a key frame, at most
+   * every DECODE_RESYNC_IDR_GAP_US. */
+  if (decode_resync_pending) {
+    if (!h264_frame_is_key(buf, buf_size)) {
+      decode_resync_frames++;
+      decode_queue_drops++;
+      uint64_t now_us = sceKernelGetProcessTimeWide();
+      if (now_us - decode_resync_idr_us >= DECODE_RESYNC_IDR_GAP_US) {
+        decode_resync_idr_us = now_us;
+        chiaki_stream_connection_request_idr(&context.stream.session.stream_connection);
+      }
+      return 0;
+    }
+    LOGD("VIDEO: decode queue resynchronised on a key frame after %u dropped frame(s)",
+         decode_resync_frames);
+    decode_resync_pending = false;
+    decode_resync_frames = 0;
+  }
+
   chiaki_mutex_lock(&decode_q_mtx);
 
-  /* Backpressure: if the ring is full, wait briefly for the decode thread to
-   * free a slot. Bounding the wait (<< one frame interval) prevents a stalled
-   * decoder from wedging the recv thread indefinitely.
+  /* Backpressure: if the queue is full, wait briefly for the decode thread to free room. Bounding
+   * the wait (<< one frame interval) prevents a stalled decoder from wedging the recv thread.
    *
-   * IMPORTANT: dropping a compressed P-frame BEFORE decode breaks the HW DPB
-   * reference chain (→ macroblocking until next IDR), which is worse than the
-   * post-decode overwrite counted in frame_overwrite_count. So we prefer to
-   * block briefly rather than immediately drop. */
-  /* VitaPlay R record: when the frame reached the queue, how long the receive thread waited for
-   * room and whether the oldest frame was dropped (the patch 7 path). */
+   * VitaPlay R record: when the frame reached the queue, how long the receive thread waited for
+   * room and whether it had to be dropped (the overflow path, last field). */
   uint64_t r_arrive_us = sceKernelGetProcessTimeWide();
   uint32_t r_wait_us = 0;
-  int r_dropped_oldest = 0;
-  if (((decode_q_tail + 1) % DECODE_QUEUE_DEPTH) == decode_q_head) {
-    /* Queue full — wait up to 10 ms for the consumer to free a slot. */
+  uint32_t need = (uint32_t)final_size + DECODE_SLOT_PAD;
+  if (!decode_ring_has_room(&decode_ring, need)) {
     chiaki_cond_timedwait(&decode_q_cond, &decode_q_mtx, 10);
     r_wait_us = (uint32_t)(sceKernelGetProcessTimeWide() - r_arrive_us);
   }
 
-  if (((decode_q_tail + 1) % DECODE_QUEUE_DEPTH) == decode_q_head) {
-    /* Still full after timeout — drop the oldest slot to make room. */
-    LOGD("VIDEO: decode queue full, dropping oldest frame (drops=%u)", decode_queue_drops + 1);
+  DecodeRingEntry meta = {0};
+  meta.corrupt = frame_corrupt;
+  meta.first_packet_ms = frame_first_packet_ms;
+  meta.seq = frame_seq;
+  uint8_t *dst = decode_ring_push(&decode_ring, (uint32_t)final_size, DECODE_SLOT_PAD, &meta);
+  if (!dst) {
+    /* Still full: drop this frame and resynchronise on the next key frame (VitaRPS5 4.2.2 moved
+     * the head here instead, past the frame being decoded, and skipped one more frame later). */
+    uint32_t queued_now = decode_ring_count(&decode_ring);
+    chiaki_mutex_unlock(&decode_q_mtx);
+    decode_overflows++;
     decode_queue_drops++;
-    decode_q_head = (decode_q_head + 1) % DECODE_QUEUE_DEPTH;
-    r_dropped_oldest = 1;
+    decode_resync_pending = true;
+    decode_resync_frames = 1;
+    decode_resync_idr_us = sceKernelGetProcessTimeWide();
+    chiaki_stream_connection_request_idr(&context.stream.session.stream_connection);
+    LOGD(
+        "VIDEO: decode queue full (%u frames, %u bytes), dropped frame %u, waiting for a key "
+        "frame (overflows=%u)",
+        queued_now, (unsigned)need, frame_seq, decode_overflows);
+    if (frame_records_on()) {
+      char rec[160];
+      int n = sceClibSnprintf(rec, sizeof(rec), "R|%u|%ju|%ju|%u|%d|%u|%u|%d\n", frame_seq,
+                              (uintmax_t)r_arrive_us, (uintmax_t)(frame_first_packet_ms * 1000ULL),
+                              (unsigned)buf_size, frame_corrupt ? 1 : 0, queued_now, r_wait_us, 1);
+      if (n > 0)
+        vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+    }
+    return 0;
   }
 
-  /* Copy the bitstream into the queue slot. buf points into frame_buf (the
-   * frame-processor's single reused allocation). After this callback returns,
-   * frame_buf is overwritten or freed, so we MUST copy here. Also capture
-   * frame_corrupt now: frames_lost is reset in videoreceiver.c right after
-   * the callback returns. Zero the trailing DECODE_SLOT_PAD bytes required by
-   * sceAvcdecDecode (== CHIAKI_VIDEO_BUFFER_PADDING_SIZE). */
-  DecodeSlot *slot = &decode_queue[decode_q_tail];
-  size_t slot_size = buf_size;
+  /* Copy the bitstream into the queue. buf points into frame_buf (the frame-processor's single
+   * reused allocation). After this callback returns, frame_buf is overwritten or freed, so we MUST
+   * copy here. frame_corrupt was captured above: frames_lost is reset in videoreceiver.c right
+   * after the callback returns. The zero pad follows the bitstream. */
   if (sps_rewritten) {
-    sceClibMemcpy(slot->data, sps_pre, sps_pre_len);
-    sceClibMemcpy(slot->data + sps_pre_len, buf + sps_consumed, buf_size - sps_consumed);
-    slot_size = sps_pre_len + (buf_size - sps_consumed);
+    sceClibMemcpy(dst, sps_pre, sps_pre_len);
+    sceClibMemcpy(dst + sps_pre_len, buf + sps_consumed, buf_size - sps_consumed);
   } else {
-    sceClibMemcpy(slot->data, buf, buf_size);
+    sceClibMemcpy(dst, buf, buf_size);
   }
-  sceClibMemset(slot->data + slot_size, 0, DECODE_SLOT_PAD);
-  slot->size = slot_size;
-  slot->frame_corrupt = frame_corrupt;
-  slot->frame_first_packet_ms = frame_first_packet_ms;
-  slot->press_frame_seq = frame_seq;
-  decode_q_tail = (decode_q_tail + 1) % DECODE_QUEUE_DEPTH;
-  /* Latency investigation (item 2): depth just changed (increased) — record the
-   * transition for the time-weighted occupancy average while still holding decode_q_mtx.
-   * sceKernelGetProcessTimeWide() to match the clock domain used at the other transition
-   * site (post-decode head-advance in decode_thread_func()) and the window-close reduce
-   * in record_incoming_frame_sample(). */
-  uint32_t r_queued =
-      (uint32_t)((decode_q_tail + DECODE_QUEUE_DEPTH - decode_q_head) % DECODE_QUEUE_DEPTH);
+  sceClibMemset(dst + final_size, 0, DECODE_SLOT_PAD);
+  /* Latency investigation (item 2): depth just changed (increased). */
+  uint32_t r_queued = decode_ring_count(&decode_ring);
   record_decode_queue_depth_locked(r_queued, sceKernelGetProcessTimeWide());
 
   chiaki_cond_signal(&decode_q_cond);
   chiaki_mutex_unlock(&decode_q_mtx);
 
-  if (vita_log_full_active()) {
+  if (frame_records_on()) {
     char rec[160];
     int n = sceClibSnprintf(rec, sizeof(rec), "R|%u|%ju|%ju|%u|%d|%u|%u|%d\n", frame_seq,
                             (uintmax_t)r_arrive_us, (uintmax_t)(frame_first_packet_ms * 1000ULL),
-                            (unsigned)buf_size, frame_corrupt ? 1 : 0, r_queued, r_wait_us,
-                            r_dropped_oldest);
+                            (unsigned)buf_size, frame_corrupt ? 1 : 0, r_queued, r_wait_us, 0);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
@@ -2321,7 +2356,7 @@ bool vita_video_render_latest_frame(void) {
   }
 
   present_record_swap(present_seq, showing_decoded_frame, now_us);
-  if (vita_log_full_active()) {
+  if (frame_records_on()) {
     char rec[160];
     int n = sceClibSnprintf(
         rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u\n", present_seq, (uintmax_t)now_us,
@@ -2374,47 +2409,49 @@ static void *decode_thread_func(void *user) {
     chiaki_mutex_lock(&decode_q_mtx);
     /* Wait for work or exit signal. Drain the queue before honouring exit
      * so in-flight frames are decoded in order. */
-    while (!decode_thread_should_exit && decode_q_head == decode_q_tail)
+    while (!decode_thread_should_exit && decode_ring_count(&decode_ring) == 0)
       chiaki_cond_wait(&decode_q_cond, &decode_q_mtx);
 
-    if (decode_thread_should_exit && decode_q_head == decode_q_tail) {
+    if (decode_thread_should_exit && decode_ring_count(&decode_ring) == 0) {
       chiaki_mutex_unlock(&decode_q_mtx);
       break;
     }
 
-    /* Pop: capture all fields needed, but do NOT advance head yet.
-     * Keeping head unchanged reserves this slot until decode completes —
-     * the producer's full-check naturally excludes it from reuse. */
-    size_t popped_idx = decode_q_head;
-    uint8_t *frame_data = decode_queue[popped_idx].data;
-    size_t frame_size = decode_queue[popped_idx].size;
-    bool corrupt = decode_queue[popped_idx].frame_corrupt;
-    uint64_t frame_first_packet_ms = decode_queue[popped_idx].frame_first_packet_ms;
-    uint32_t frame_seq = decode_queue[popped_idx].press_frame_seq;
-    /* Latency investigation (item 2): depth does NOT change here — head is deliberately
-     * held back until decode completes (see comment above) — so there is nothing to
-     * record at this point. The depth transition this slot's occupancy contributed
-     * happened at push time and is recorded at the head-advance below once decode is
-     * actually done; that is what makes the average time-weighted across the whole
-     * sceAvcdecDecode duration instead of blind to it. */
+    /* Peek, do not pop: the entry stays in the ring until its decode is done, so the producer
+     * never reuses its bytes while the decoder reads them. */
+    const DecodeRingEntry *head = decode_ring_peek(&decode_ring);
+    uint8_t *frame_data = decode_ring_data(&decode_ring, head);
+    size_t frame_size = head->size;
+    bool corrupt = head->corrupt;
+    uint64_t frame_first_packet_ms = head->first_packet_ms;
+    uint32_t frame_seq = head->seq;
+    uint32_t waiting_behind = decode_ring_count(&decode_ring) - 1;
     chiaki_mutex_unlock(&decode_q_mtx);
 
-    /* Decode the frame. The slot buffer is exclusively ours until we advance
-     * decode_q_head below — the producer will block or drop-oldest on the
-     * preceding slots rather than overwriting this one. */
+    /* T9, spaced decoder calls (VitaMoon 1.7.0-beta.1): a feed less than 10 ms after the previous
+     * one often gives no picture, and every empty answer leaves one more picture inside the
+     * decoder. Wait for the rest of the 10 ms unless 3 frames or more wait behind this one. */
+    if (context.config.spaced_decoder_calls && decode_prev_start_us != 0) {
+      uint64_t since = sceKernelGetProcessTimeWide() - decode_prev_start_us;
+      uint32_t wait_us =
+          decode_spacing_wait_us(since > UINT32_MAX ? UINT32_MAX : (uint32_t)since, waiting_behind);
+      if (wait_us > 0) {
+        sceKernelDelayThread(wait_us);
+        spacing_waits++;
+        spacing_wait_us_total += wait_us;
+      }
+    }
+
+    /* Decode the frame. Its bytes are ours until the pop below. */
     decode_frame_now(frame_data, frame_size, corrupt, frame_first_packet_ms, frame_seq);
     internal_backlog_resync_if_wanted(frame_seq); /* after the unlock: takes lib locks */
 
-    /* Release the slot now that decode is done. Signal any blocked producer. */
+    /* Release the entry now that decode is done. Signal any blocked producer. */
     chiaki_mutex_lock(&decode_q_mtx);
-    decode_q_head = (decode_q_head + 1) % DECODE_QUEUE_DEPTH;
-    /* Latency investigation (item 2): depth just changed (decreased) — record the
-     * transition. This is the point that finally attributes the full decode duration to
-     * the depth that was in effect while sceAvcdecDecode ran, closing the blind spot the
-     * old push/pop-only sampling had. */
-    record_decode_queue_depth_locked(
-        (uint32_t)((decode_q_tail + DECODE_QUEUE_DEPTH - decode_q_head) % DECODE_QUEUE_DEPTH),
-        sceKernelGetProcessTimeWide());
+    decode_ring_pop(&decode_ring);
+    /* Latency investigation (item 2): depth just changed (decreased). */
+    record_decode_queue_depth_locked(decode_ring_count(&decode_ring),
+                                     sceKernelGetProcessTimeWide());
     chiaki_cond_signal(&decode_q_cond);
     chiaki_mutex_unlock(&decode_q_mtx);
   }
@@ -2472,46 +2509,48 @@ void vita_h264_start() {
   /* --- Decode queue init (GH #188) --- */
   chiaki_mutex_init(&decode_q_mtx, false);
   chiaki_cond_init(&decode_q_cond, &decode_q_mtx);
-  decode_q_head = 0;
-  decode_q_tail = 0;
   decode_thread_should_exit = false;
   decode_thread_started = false;
   decode_queue_drops = 0;
+  decode_resync_pending = false;
+  decode_resync_idr_us = 0;
+  decode_resync_frames = 0;
+  decode_overflows = 0;
+  spacing_waits = 0;
+  spacing_wait_us_total = 0;
   decode_q_occ_area_us = 0;
   decode_q_occ_window_start_us = 0;
   decode_q_occ_last_change_us = 0;
   decode_q_occ_last_depth = 0;
   decode_q_occ_max_sample = 0;
 
-  /* Allocate all slot buffers up front. On the first allocation failure free
-   * any already-allocated slots and skip thread creation entirely — a NULL
-   * slot->data would cause a NULL-deref in the producer on the first frame. */
-  bool slots_ok = true;
-  for (int i = 0; i < DECODE_QUEUE_DEPTH; i++) {
-    decode_queue[i].data = malloc(DECODE_SLOT_CAPACITY);
-    decode_queue[i].size = 0;
-    decode_queue[i].frame_corrupt = false;
-    decode_queue[i].frame_first_packet_ms = 0;
-    decode_queue[i].press_frame_seq = 0;
-    if (decode_queue[i].data == NULL) {
-      LOGE("VIDEO: failed to allocate decode slot %d — decode thread disabled", i);
-      for (int j = 0; j < i; j++) {
-        free(decode_queue[j].data);
-        decode_queue[j].data = NULL;
-      }
-      slots_ok = false;
-      break;
-    }
+  /* Allocate the queue once, up front. On failure skip thread creation entirely: the producer
+   * finds a ring with no storage, has no room and drops every frame (logged once below). */
+  bool long_queue = context.config.long_decode_queue;
+  uint32_t ring_bytes = long_queue ? DECODE_QUEUE_LONG_BYTES : DECODE_QUEUE_SHORT_BYTES;
+  uint32_t ring_entries = long_queue ? DECODE_QUEUE_LONG_ENTRIES : DECODE_QUEUE_SHORT_ENTRIES;
+  decode_ring_storage = malloc(ring_bytes);
+  bool slots_ok =
+      decode_ring_storage != NULL && decode_ring_init(&decode_ring, decode_ring_storage, ring_bytes,
+                                                      decode_ring_entries, ring_entries);
+  if (!slots_ok) {
+    LOGE("VIDEO: failed to allocate the decode queue (%u bytes) — decode thread disabled",
+         (unsigned)ring_bytes);
+    free(decode_ring_storage);
+    decode_ring_storage = NULL;
+    decode_ring_init(&decode_ring, NULL, 0, NULL, 0);
+  } else {
+    LOGD("VIDEO: decode queue %s: %u frames, %u KB", long_queue ? "long" : "short",
+         (unsigned)ring_entries, (unsigned)(ring_bytes / 1024));
   }
 
   if (slots_ok) {
     ChiakiErrorCode thread_err = chiaki_thread_create(&decode_thread, decode_thread_func, NULL);
     if (thread_err != CHIAKI_ERR_SUCCESS) {
-      LOGE("VIDEO: failed to create decode thread: %d — freeing slots", thread_err);
-      for (int i = 0; i < DECODE_QUEUE_DEPTH; i++) {
-        free(decode_queue[i].data);
-        decode_queue[i].data = NULL;
-      }
+      LOGE("VIDEO: failed to create decode thread: %d — freeing the queue", thread_err);
+      free(decode_ring_storage);
+      decode_ring_storage = NULL;
+      decode_ring_init(&decode_ring, NULL, 0, NULL, 0);
     } else {
       chiaki_thread_set_name(&decode_thread, "VitaDecode");
       decode_thread_started = true;
@@ -2583,12 +2622,16 @@ void vita_h264_stop() {
   decode_pull_err_total = 0;
   decode_prev_start_us = 0;
 
-  /* Free slot buffers. Non-NULL slots were allocated in vita_h264_start();
-   * failed/skipped slots are already NULL so free() is a safe no-op. */
-  for (int i = 0; i < DECODE_QUEUE_DEPTH; i++) {
-    free(decode_queue[i].data);
-    decode_queue[i].data = NULL;
-  }
+  /* VitaPlay beta 1: what the queue and T9 did this stream. */
+  LOGD(
+      "DECODE/QUEUE totals drops=%u overflows=%u resync_pending=%d spacing_waits=%u "
+      "spacing_wait_ms=%u",
+      decode_queue_drops, decode_overflows, decode_resync_pending ? 1 : 0, spacing_waits,
+      (unsigned)(spacing_wait_us_total / 1000));
+  /* Free the queue. NULL when allocation failed, so free() is a safe no-op. */
+  free(decode_ring_storage);
+  decode_ring_storage = NULL;
+  decode_ring_init(&decode_ring, NULL, 0, NULL, 0);
   chiaki_cond_fini(&decode_q_cond);
   chiaki_mutex_fini(&decode_q_mtx);
 

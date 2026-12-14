@@ -247,7 +247,29 @@ static void background_blur_change(int step) {
   ui_settings_persist_config();
 }
 
+static const char *display_mode_text(void) {
+  switch (context.config.display_mode) {
+    case VITA_DISPLAY_MODE_SMOOTH:
+      return "Smooth";
+    case VITA_DISPLAY_MODE_LOWEST:
+      return "Lowest Latency";
+    default:
+      return "Current";
+  }
+}
+
+/* VitaPlay beta 1: the UI thread reads the mode on every stream pass, so storing it applies it. */
+static void display_mode_change(int step) {
+  context.config.display_mode =
+      wrap_index(context.config.display_mode, step, VITA_DISPLAY_MODE_COUNT);
+  ui_settings_persist_config();
+}
+
 static const SettingDef DISPLAY_ROWS[] = {
+    {"Display Mode", UI_SETTING_CHOICE,
+     "How pictures reach the screen. Current: as VitaRPS5. Smooth: every picture, one per refresh. "
+     "Lowest Latency: the newest picture at once. Also in the stream menu (L+R+Start).",
+     NULL, display_mode_text, display_mode_change},
     {"Show Latency", UI_SETTING_TOGGLE, "Show the frame rate in the stream overlay.",
      show_latency_is_on, NULL, show_latency_change},
     {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
@@ -373,7 +395,50 @@ static void logging_change(int step) {
       context.config.logging.enabled ? VITA_LOG_PROFILE_FULL : VITA_LOG_PROFILE_ERRORS);
 }
 
+/* VitaPlay beta 1 */
+
+static bool long_queue_is_on(void) {
+  return context.config.long_decode_queue;
+}
+
+static void long_queue_change(int step) {
+  (void)step;
+  context.config.long_decode_queue = !context.config.long_decode_queue;
+  ui_settings_persist_config();
+}
+
+static bool spaced_calls_is_on(void) {
+  return context.config.spaced_decoder_calls;
+}
+
+static void spaced_calls_change(int step) {
+  (void)step;
+  context.config.spaced_decoder_calls = !context.config.spaced_decoder_calls;
+  ui_settings_persist_config();
+}
+
+static bool frame_records_is_on(void) {
+  return context.config.frame_records;
+}
+
+static void frame_records_change(int step) {
+  (void)step;
+  context.config.frame_records = !context.config.frame_records;
+  ui_settings_persist_config();
+}
+
 static const SettingDef ADVANCED_ROWS[] = {
+    {"Long Decode Queue", UI_SETTING_TOGGLE,
+     "Let up to 1 s of frames wait for the decoder, so the frames of a Wi-Fi freeze are not thrown "
+     "away. Applies from the next stream.",
+     long_queue_is_on, NULL, long_queue_change},
+    {"Spaced Decoder Calls", UI_SETTING_TOGGLE,
+     "Feed the decoder at least 10 ms apart unless 3 frames wait. The decoder then keeps fewer "
+     "pictures back.",
+     spaced_calls_is_on, NULL, spaced_calls_change},
+    {"Frame Records", UI_SETTING_TOGGLE,
+     "Write one line per frame in the session log. Turn off to measure what the log costs.",
+     frame_records_is_on, NULL, frame_records_change},
     {"Clamp Soft Restart Bitrate", UI_SETTING_TOGGLE,
      "Limit the bitrate when the stream restarts after packet loss.", clamp_restart_is_on, NULL,
      clamp_restart_change},
