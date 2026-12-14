@@ -12,6 +12,12 @@
 
 void *host_input_thread_func(void *user);
 void host_request_stream_stop_from_input(const char *reason);
+/**
+ * host_input_quick_menu() - VitaPlay beta 1: true while the stream menu is open, with the selected
+ * row and whether Quit waits for its second press. Published by the input thread after each
+ * sample; read by the UI thread to draw the menu.
+ */
+bool host_input_quick_menu(int *selected, bool *confirm_quit);
 
 /* GH #275: ends the live session as a user stop would, marked as a resync so host_quit.c
  * reconnects at once. Used by the debug widget and by the 1080p decoder-backlog safety net (#473).

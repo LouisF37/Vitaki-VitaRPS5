@@ -24,3 +24,16 @@
  */
 void ui_stream_stats_format(uint32_t incoming_fps, uint32_t target_fps, uint32_t negotiated_fps,
                             char *fps, size_t fps_size);
+
+/**
+ * ui_stream_stats_delay() - VitaPlay: the Vita delay value, "72 ms", or "N/A" for 0 (no sample).
+ */
+void ui_stream_stats_delay(uint32_t delay_ms, char *out, size_t out_size);
+
+/**
+ * ui_stream_stats_bitrate() - VitaPlay: "received / console target Mbps" with one decimal,
+ * rounded ("4.6 / 5.8 Mbps"); "received Mbps" when the target is not known (0); "N/A" when
+ * nothing is received.
+ */
+void ui_stream_stats_bitrate(uint32_t received_kbps, uint32_t target_kbps, char *out,
+                             size_t out_size);

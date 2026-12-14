@@ -270,12 +270,14 @@ static const SettingDef DISPLAY_ROWS[] = {
      "How pictures reach the screen. Current: as VitaRPS5. Smooth: every picture, one per refresh. "
      "Lowest Latency: the newest picture at once. Also in the stream menu (L+R+Start).",
      NULL, display_mode_text, display_mode_change},
-    {"Show Latency", UI_SETTING_TOGGLE, "Show the frame rate in the stream overlay.",
+    {"Show Latency", UI_SETTING_TOGGLE,
+     "Show pictures shown per second, the Vita-side delay and the bitrate during the stream.",
      show_latency_is_on, NULL, show_latency_change},
     {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
      network_alerts_is_on, NULL, network_alerts_change},
-    {"Show Exit Shortcut Hint", UI_SETTING_TOGGLE, "Show how to leave the stream when it starts.",
-     exit_hint_is_on, NULL, exit_hint_change},
+    {"Show Exit Shortcut Hint", UI_SETTING_TOGGLE,
+     "Show how to open the stream menu (L + R + Start) when the stream starts.", exit_hint_is_on,
+     NULL, exit_hint_change},
     {"Show Button Hints", UI_SETTING_TOGGLE, "Show the button hints along the bottom of menus.",
      button_hints_is_on, NULL, button_hints_change},
 };

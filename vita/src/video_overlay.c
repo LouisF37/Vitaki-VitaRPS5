@@ -2,6 +2,8 @@
 
 #include "context.h"
 #include "debug_tools.h"
+#include "host_input.h"
+#include "quick_menu.h"
 #include "ui.h"
 #include "ui/ui_component.h"
 #include "ui/ui_draw_stats.h"
@@ -68,12 +70,8 @@ static void draw_indicators(void) {
 
 /** Parts of the exit hint pill: "Back to menu: Hold [L] + [R] + [Start]". */
 static UiPillPart exit_hint_parts[] = {
-    {.text = "Back to menu: Hold "},
-    {.glyph = UI_BTN_L},
-    {.text = " + "},
-    {.glyph = UI_BTN_R},
-    {.text = " + "},
-    {.glyph = UI_BTN_FILTER},
+    {.text = "Stream menu: "}, {.glyph = UI_BTN_L}, {.text = " + "},
+    {.glyph = UI_BTN_R},       {.text = " + "},     {.glyph = UI_BTN_FILTER},
 };
 #define EXIT_HINT_PART_COUNT ((int)(sizeof(exit_hint_parts) / sizeof(exit_hint_parts[0])))
 
@@ -140,7 +138,7 @@ static void draw_stream_hints(void) {
 
 /** Row labels of the stats panel, top to bottom; the value strings in StatsCache follow this order.
  */
-static const char *const stats_labels[UI_STATS_ROWS] = {"FPS"};
+static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Vita delay", "Bitrate"};
 static const char *const stats_title = "Stream Stats";
 
 /**
@@ -181,9 +179,17 @@ static void stats_cache_measure(void) {
 static void stats_cache_update(uint64_t now_us) {
   if (stats_cache.valid && now_us - stats_cache.built_us < UI_STATS_REBUILD_US)
     return;
-  ui_stream_stats_format(context.stream.measured_incoming_fps, context.stream.target_fps,
+  /* VitaPlay beta 1: pictures shown (not received), the Vita-side delay (first packet to screen,
+   * median of the last second) and the bitrate received against the console's target. */
+  ui_stream_stats_format(context.stream.display_fps, context.stream.target_fps,
                          context.stream.negotiated_fps, stats_cache.values[0],
                          sizeof(stats_cache.values[0]));
+  ui_stream_stats_delay(context.stream.latency_p50_ms, stats_cache.values[1],
+                        sizeof(stats_cache.values[1]));
+  float mbps = context.stream.windowed_bitrate_mbps;
+  uint32_t received_kbps = mbps > 0.0f ? (uint32_t)(mbps * 1000.0f) : 0;
+  ui_stream_stats_bitrate(received_kbps, context.stream.console_target_kbps, stats_cache.values[2],
+                          sizeof(stats_cache.values[2]));
   stats_cache.built_us = now_us;
   stats_cache.valid = true;
   stats_cache_measure();
@@ -224,11 +230,83 @@ static void draw_stream_stats_panel(void) {
   }
 }
 
+/* VitaPlay beta 1: the stream menu (quick_menu.h), drawn from the copy the input thread
+ * publishes. No text is measured: values sit in a fixed column. */
+static const char *quick_menu_label(int row, bool confirm_quit) {
+  switch (row) {
+    case QM_RESUME:
+      return "Resume";
+    case QM_STATS:
+      return "Statistics";
+    case QM_DISPLAY:
+      return "Display";
+    case QM_SPACING:
+      return "Spaced decoder calls";
+    case QM_RELAUNCH:
+      return "Auto relaunch (test)";
+    case QM_QUIT:
+      return confirm_quit ? "Press again to quit" : "Quit stream";
+    default:
+      return "";
+  }
+}
+
+static const char *quick_menu_value(int row) {
+  switch (row) {
+    case QM_STATS:
+      return context.config.show_latency ? "On" : "Off";
+    case QM_DISPLAY:
+      if (context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH)
+        return "Smooth";
+      if (context.config.display_mode == VITA_DISPLAY_MODE_LOWEST)
+        return "Lowest latency";
+      return "Current";
+    case QM_SPACING:
+      return context.config.spaced_decoder_calls ? "On" : "Off";
+    case QM_RELAUNCH:
+      return context.config.auto_relaunch ? "On" : "Off";
+    default:
+      return NULL;
+  }
+}
+
+#define QM_TEXT_X (QM_X + 24)
+#define QM_VALUE_X (QM_X + 268)
+
+static void draw_quick_menu(void) {
+  int selected = 0;
+  bool confirm_quit = false;
+  if (!host_input_quick_menu(&selected, &confirm_quit))
+    return;
+  UiRect panel = {QM_X, QM_Y, QM_W, QM_H};
+  ui_shape9_draw(UI_SHAPE9_MD, panel, UI_PANEL);
+  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X, QM_Y, QM_HEAD, UI_TEXT, "Stream menu");
+  for (int row = 0; row < QM_COUNT; row++) {
+    int y = QM_Y + QM_HEAD + row * QM_ROW_H;
+    bool focus = row == selected;
+    if (focus) {
+      UiRect bar = {QM_X + 8, y + 2, QM_W - 16, QM_ROW_H - 4};
+      ui_shape9_draw(UI_SHAPE9_SM, bar, UI_ACCENT);
+    }
+    unsigned int label_colour = (row == QM_QUIT && confirm_quit) ? UI_WARN : UI_TEXT;
+    ui_text_draw_face_centered_v(UI_FACE_T16, QM_TEXT_X, y, QM_ROW_H, label_colour,
+                                 quick_menu_label(row, confirm_quit));
+    const char *value = quick_menu_value(row);
+    if (value)
+      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_X, y, QM_ROW_H,
+                                   focus ? UI_TEXT : UI_TEXT_2, value);
+  }
+  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X, QM_Y + QM_HEAD + QM_COUNT * QM_ROW_H,
+                               QM_FOOT, UI_TEXT_3,
+                               "Close: L + R + Start, three fingers, or a tap outside");
+}
+
 void vitavideo_overlay_render(void) {
   UI_DRAW_STATS_FRAME_BEGIN();
   draw_stream_hints();
   draw_stream_stats_panel();
   draw_indicators();
+  draw_quick_menu();
   ui_mic_draw();
 #if VITARPS5_DEBUG_TOOLS
   debug_tools_draw_widget();

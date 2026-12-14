@@ -2,6 +2,7 @@
 #include "debug_tools.h"
 #include "front_touch_zone.h"
 #include "host_input.h"
+#include "quick_menu.h"
 #include "input_combos.h"
 #include "mic.h"
 #include "mic_touch.h"
@@ -421,6 +422,74 @@ static void debug_publish_input_snapshot(const ChiakiControllerState *sent,
 }
 #endif
 
+/* VitaPlay beta 1: the stream menu's state as the UI thread draws it (quick_menu.h). Written
+ * only by the input thread. */
+static volatile bool qm_pub_open = false;
+static volatile int qm_pub_selected = 0;
+static volatile bool qm_pub_confirm_quit = false;
+
+bool host_input_quick_menu(int *selected, bool *confirm_quit) {
+  if (!qm_pub_open)
+    return false;
+  if (selected)
+    *selected = qm_pub_selected;
+  if (confirm_quit)
+    *confirm_quit = qm_pub_confirm_quit;
+  return true;
+}
+
+static void quick_menu_publish(const QuickMenu *m) {
+  qm_pub_selected = m->selected;
+  qm_pub_confirm_quit = m->confirm_quit;
+  qm_pub_open = m->open;
+}
+
+/* A setting changed from the menu: logged as an H record so the session log says from when it
+ * applied, and saved once the stream ends (the UI loop saves only outside a stream). */
+static void quick_menu_note_setting(const char *name, int value) {
+  LOGD("MENU/SET %s=%d", name, value);
+  char rec[128];
+  int n = sceClibSnprintf(rec, sizeof(rec), "H|%ju|kind=menu_set|%s=%d\n",
+                          (uintmax_t)sceKernelGetProcessTimeWide(), name, value);
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  context.config_persist_pending = true;
+}
+
+/* Carry out a stream menu action. Input thread. */
+static void quick_menu_apply(QmAction act) {
+  switch (act) {
+    case QM_ACT_OPEN:
+      LOGD("MENU/OPEN");
+      break;
+    case QM_ACT_CLOSE:
+      LOGD("MENU/CLOSE");
+      break;
+    case QM_ACT_TOGGLE_STATS:
+      context.config.show_latency = !context.config.show_latency;
+      quick_menu_note_setting("show_latency", context.config.show_latency ? 1 : 0);
+      break;
+    case QM_ACT_CYCLE_DISPLAY:
+      context.config.display_mode = (context.config.display_mode + 1) % VITA_DISPLAY_MODE_COUNT;
+      quick_menu_note_setting("display_mode", context.config.display_mode);
+      break;
+    case QM_ACT_TOGGLE_SPACING:
+      context.config.spaced_decoder_calls = !context.config.spaced_decoder_calls;
+      quick_menu_note_setting("spaced_calls", context.config.spaced_decoder_calls ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_RELAUNCH:
+      context.config.auto_relaunch = !context.config.auto_relaunch;
+      quick_menu_note_setting("auto_relaunch", context.config.auto_relaunch ? 1 : 0);
+      break;
+    case QM_ACT_QUIT:
+      LOGD("MENU/QUIT");
+      host_request_stream_stop_from_input("stream menu");
+      break;
+    default:
+      break;
+  }
+}
+
 void *host_input_thread_func(void *user) {
   sceKernelChangeThreadPriority(SCE_KERNEL_THREAD_ID_SELF, VITA_INPUT_THREAD_PRIORITY);
   sceKernelChangeThreadCpuAffinityMask(SCE_KERNEL_THREAD_ID_SELF, 0);
@@ -495,8 +564,15 @@ void *host_input_thread_func(void *user) {
   uint32_t panel_combo_held_ms = 0;
 #endif
 
-  static int exit_combo_hold = 0;
-  const int EXIT_COMBO_THRESHOLD = 500;
+  /* VitaPlay beta 1: the stream menu replaces the old hold-L+R+Start exit (Quit is in the menu). */
+  QuickMenu qm;
+  qm_init(&qm);
+  quick_menu_publish(&qm);
+  bool qm_idle_sent = false;
+  const uint32_t qm_confirm = context.config.circle_btn_confirm ? SCE_CTRL_CIRCLE : SCE_CTRL_CROSS;
+  const uint32_t qm_cancel = context.config.circle_btn_confirm ? SCE_CTRL_CROSS : SCE_CTRL_CIRCLE;
+  const QmButtons qm_buttons_map = {SCE_CTRL_UP,       SCE_CTRL_DOWN,     qm_confirm,    qm_cancel,
+                                    SCE_CTRL_LTRIGGER, SCE_CTRL_RTRIGGER, SCE_CTRL_START};
   static uint32_t controller_seq_counter = 0;
   const uint64_t INPUT_STALL_THRESHOLD_US = 300000;
   const uint64_t INPUT_STALL_LOG_INTERVAL_US = 1000000;
@@ -536,19 +612,6 @@ void *host_input_thread_func(void *user) {
 
       sceCtrlPeekBufferPositive(0, &ctrl, 1);
 
-      bool exit_combo = (ctrl.buttons & SCE_CTRL_LTRIGGER) && (ctrl.buttons & SCE_CTRL_RTRIGGER) &&
-                        (ctrl.buttons & SCE_CTRL_START);
-      if (exit_combo && stream->session_init && !stream->stop_requested) {
-        exit_combo_hold++;
-        if (exit_combo_hold >= EXIT_COMBO_THRESHOLD) {
-          host_request_stream_stop_from_input("L+R+Start");
-          exit_combo_hold = 0;
-          continue;
-        }
-      } else {
-        exit_combo_hold = 0;
-      }
-
       // The mute combo (L + R + Select) is watched only while the mic is live or muted; the debug
       // panel combo (L + R + Triangle) only in testing builds. A held combo is hidden from the
       // game.
@@ -572,6 +635,45 @@ void *host_input_thread_func(void *user) {
 
       for (int port = 0; port < SCE_TOUCH_PORT_MAX_NUM; port++) {
         sceTouchPeek(port, &touch[port], 1);
+      }
+
+      /* VitaPlay beta 1: the stream menu. While it is open, and until everything is released after
+       * it closes, the game gets an idle controller: no button, centred sticks, no touch. */
+      {
+        const int fingers = touch[SCE_TOUCH_PORT_FRONT].reportNum;
+        const int fx = fingers > 0 ? touch[SCE_TOUCH_PORT_FRONT].report[0].x / 2 : 0;
+        const int fy = fingers > 0 ? touch[SCE_TOUCH_PORT_FRONT].report[0].y / 2 : 0;
+        const uint32_t buttons = ctrl.buttons & 0x0000FFFFu;
+        QmAction act =
+            stream->session_init ? qm_buttons(&qm, buttons, &qm_buttons_map) : QM_ACT_NONE;
+        QmAction touch_act = stream->session_init ? qm_touch(&qm, fingers, fx, fy) : QM_ACT_NONE;
+        if (act == QM_ACT_NONE)
+          act = touch_act;
+        quick_menu_apply(act);
+        quick_menu_publish(&qm);
+        if (qm_blocks(&qm, buttons, fingers)) {
+          if (!qm_idle_sent) {
+            for (int slot_i = 0; slot_i < CHIAKI_CONTROLLER_TOUCHES_MAX; slot_i++) {
+              mapped_touch_slots[slot_i].active = false;
+              mapped_touch_slots[slot_i].vita_touch_id = 0;
+              mapped_touch_slots[slot_i].chiaki_touch_id = -1;
+              mapped_touch_slots[slot_i].moved = false;
+            }
+            front_touch_zone_init(&front_touch_zones);
+            touchpad_gesture_init(&touchpad_gesture);
+            chiaki_controller_state_set_idle(&stream->controller_state);
+            qm_idle_sent = true;
+          }
+          chiaki_session_set_controller_state_ts(&stream->session, &stream->controller_state,
+                                                 start_time_us);
+          context.stream.last_input_packet_us = sceKernelGetProcessTimeWide();
+          uint64_t spent_us = sceKernelGetProcessTimeWide() - start_time_us;
+          uint64_t budget_us = (uint64_t)ms_per_loop * 1000ULL;
+          if (spent_us < budget_us)
+            usleep((useconds_t)(budget_us - spent_us));
+          continue;
+        }
+        qm_idle_sent = false;
       }
 
       sceMotionGetState(&motion);
@@ -897,5 +999,7 @@ void *host_input_thread_func(void *user) {
     }
   }
 
+  qm_init(&qm);
+  quick_menu_publish(&qm);
   return 0;
 }

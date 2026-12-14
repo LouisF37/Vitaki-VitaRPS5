@@ -20,3 +20,34 @@ void ui_stream_stats_format(uint32_t incoming_fps, uint32_t target_fps, uint32_t
   else
     snprintf(fps, fps_size, "%s", UI_STREAM_STATS_NA);
 }
+
+void ui_stream_stats_delay(uint32_t delay_ms, char *out, size_t out_size) {
+  if (!out || out_size == 0)
+    return;
+  if (delay_ms == 0)
+    snprintf(out, out_size, "%s", UI_STREAM_STATS_NA);
+  else
+    snprintf(out, out_size, "%u ms", (unsigned)delay_ms);
+}
+
+/* Tenths of a Mbps, rounded to the nearest. */
+static unsigned tenths_of_mbps(uint32_t kbps) {
+  return (unsigned)((kbps + 50u) / 100u);
+}
+
+void ui_stream_stats_bitrate(uint32_t received_kbps, uint32_t target_kbps, char *out,
+                             size_t out_size) {
+  if (!out || out_size == 0)
+    return;
+  if (received_kbps == 0) {
+    snprintf(out, out_size, "%s", UI_STREAM_STATS_NA);
+    return;
+  }
+  unsigned r = tenths_of_mbps(received_kbps);
+  if (target_kbps == 0) {
+    snprintf(out, out_size, "%u.%u Mbps", r / 10u, r % 10u);
+    return;
+  }
+  unsigned t = tenths_of_mbps(target_kbps);
+  snprintf(out, out_size, "%u.%u / %u.%u Mbps", r / 10u, r % 10u, t / 10u, t % 10u);
+}

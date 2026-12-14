@@ -648,3 +648,15 @@ target_include_directories(decode_ring_tests PRIVATE
 )
 
 add_test(NAME vitaplay_decode_ring_tests COMMAND decode_ring_tests)
+
+# quick_menu_tests.c checks the VitaPlay stream menu's state machine (vita/include/quick_menu.h):
+# opening by L + R + Start or three fingers, rows, taps, the two-press quit, input blocking.
+add_executable(quick_menu_tests
+    quick_menu_tests.c
+)
+
+target_include_directories(quick_menu_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_quick_menu_tests COMMAND quick_menu_tests)

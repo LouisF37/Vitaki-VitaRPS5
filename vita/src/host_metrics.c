@@ -274,6 +274,7 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.latency_window_dropped_count = 0;  // per-window; see stream_state.h
   context.stream.latency_dropped_total_count = 0;   // session-cumulative twin
   context.stream.latency_p50_ms = 0;
+  context.stream.console_target_kbps = 0;
   context.stream.latency_p95_ms = 0;
   context.stream.latency_max_ms = 0;
   context.stream.latency_sample_n = 0;
@@ -463,6 +464,9 @@ static void host_metrics_report_console(ChiakiStreamConnection *stream_connectio
   console_format_u64(target_s, sizeof(target_s),
                      cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE,
                      cur.target_bitrate);
+  /* VitaPlay beta 1: kept for the stats panel and the auto relaunch. */
+  if (cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE)
+    context.stream.console_target_kbps = (uint32_t)(cur.target_bitrate / 1000);
   console_format_u64(upstream_s, sizeof(upstream_s),
                      cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_UPSTREAM_BITRATE,
                      cur.upstream_bitrate);

@@ -33,7 +33,27 @@ static void test_fps_is_na_without_incoming_frames(void) {
   assert(strcmp(fps, "N/A") == 0);
 }
 
+/** VitaPlay: the delay row, and the bitrate row with and without the console's target. */
+static void test_delay_and_bitrate_rows(void) {
+  char v[32];
+  ui_stream_stats_delay(72, v, sizeof(v));
+  assert(strcmp(v, "72 ms") == 0);
+  ui_stream_stats_delay(0, v, sizeof(v));
+  assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
+  ui_stream_stats_bitrate(4623, 5825, v, sizeof(v));
+  assert(strcmp(v, "4.6 / 5.8 Mbps") == 0);
+  ui_stream_stats_bitrate(2840, 0, v, sizeof(v));
+  assert(strcmp(v, "2.8 Mbps") == 0);
+  ui_stream_stats_bitrate(49, 6000, v, sizeof(v)); /* rounds to 0.0 but is not nothing */
+  assert(strcmp(v, "0.0 / 6.0 Mbps") == 0);
+  ui_stream_stats_bitrate(0, 6000, v, sizeof(v));
+  assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
+  ui_stream_stats_bitrate(10050, 9708, v, sizeof(v));
+  assert(strcmp(v, "10.1 / 9.7 Mbps") == 0);
+}
+
 int main(void) {
+  test_delay_and_bitrate_rows();
   test_fps_shows_incoming_against_target();
   test_fps_is_na_without_incoming_frames();
   printf("ui_stream_stats_tests: ok\n");
