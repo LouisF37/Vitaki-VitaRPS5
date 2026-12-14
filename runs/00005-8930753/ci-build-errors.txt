@@ -1,0 +1,10 @@
+846:#10 2.917 -- Looking for strerror
+847:#10 2.990 -- Looking for strerror - found
+896:#10 7.576 [ 80%] Building C object CMakeFiles/json-c.dir/strerror_override.c.obj
+929:#12 [7/9] RUN cd /tmp &&     wget https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_3.tar.gz &&     echo "8cf2c833b3e76fc4893ff29c2a376e3394962449e5970e373c0a91421724d222  miniupnpc_2_3_3.tar.gz" | sha256sum -c --status &&     tar -xzf miniupnpc_2_3_3.tar.gz &&     cd miniupnp-miniupnpc_2_3_3/miniupnpc &&     sed -i '/set(CMAKE_POSITION_INDEPENDENT_CODE ON)/d' CMakeLists.txt &&     mkdir build && cd build &&     cmake ..         -DCMAKE_INSTALL_PREFIX=/usr/local/vitasdk/arm-vita-eabi         -DCMAKE_TOOLCHAIN_FILE=/usr/local/vitasdk/share/vita.toolchain.cmake         -DUPNPC_BUILD_STATIC=ON         -DUPNPC_BUILD_SHARED=OFF         -DUPNPC_BUILD_TESTS=OFF         -DUPNPC_BUILD_SAMPLE=OFF         -DNO_GETADDRINFO=ON         -DCMAKE_POSITION_INDEPENDENT_CODE=OFF         -DCMAKE_C_FLAGS="-fno-pic -I/tmp/vita-stubs -Wno-error -DNEED_STRUCT_IP_MREQN"         -DCMAKE_BUILD_TYPE=Release &&     make &&     make install &&     rm -rf /tmp/miniupnpc_2_3_3.tar.gz /tmp/miniupnp-miniupnpc_2_3_3*
+979:#12 3.906 [ 66%] Building C object CMakeFiles/libminiupnpc-static.dir/src/upnperrors.c.obj
+998:#12 4.395 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/upnperrors.h
+1262:-- Looking for strerror_r
+1263:-- Looking for strerror_r - found
+1470:/build/git/third-party/curl/lib/doh.c: In function 'doh_strerror':
+1552:[ 41%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strerror.c.obj
