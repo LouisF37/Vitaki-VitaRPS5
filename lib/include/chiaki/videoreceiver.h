@@ -41,6 +41,14 @@ typedef struct chiaki_video_receiver_t
 	ChiakiPacketStats *packet_stats;
 
 	int32_t frames_lost;
+	// VitaPlay patch 10 (#259): the last frame already counted in frames_lost
+	// (see chiaki_video_lost_uncounted() in lib/src/videoreceiver_gap.h).
+	bool lost_mark_valid;
+	uint16_t lost_mark_last;
+	// VitaPlay patch 15 (#212): chiaki_frame_processor_alloc_frame() failed for
+	// frame_index_cur; its units are dropped and it is never flushed.
+	bool cur_frame_alloc_failed;
+	uint32_t alloc_fail_count;
 	int32_t reference_frames[CHIAKI_VIDEO_RECEIVER_REF_SLOTS];
 	ChiakiBitstream bitstream;
 	bool gap_report_pending;

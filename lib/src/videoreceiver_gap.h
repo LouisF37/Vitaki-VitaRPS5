@@ -71,6 +71,42 @@ static inline uint32_t chiaki_seq16_forward_delta(ChiakiSeqNum16 prev, ChiakiSeq
 	return chiaki_seq16_span(prev, cur) - 1U;
 }
 
+// --- VitaPlay patch 10 (GH #259): count each lost frame once ---------------
+// The FEC-failure branch of chiaki_video_receiver_flush_frame() counts the span
+// from the frame after the last complete one up to the failed frame. During a
+// stall that start does not move, so every further failure counted the whole
+// span again (100 complete, then 101..109 failing one after another counted
+// 1 + 2 + ... + 9 = 45 instead of 9; #259 saw 1 819 against about 113). The
+// receiver now keeps the last frame already counted; a span starts after it
+// when it lies inside the span. A mark outside [start, end] is stale (an
+// earlier stall, or 16-bit wraparound) and is ignored. Returns how many frames
+// of [start, end] were not counted yet and moves the mark to end.
+typedef struct chiaki_video_lost_mark_t
+{
+	bool valid;
+	ChiakiSeqNum16 last_counted;
+} ChiakiVideoLostMark;
+
+static inline uint32_t chiaki_video_lost_uncounted(ChiakiVideoLostMark *mark, ChiakiSeqNum16 start, ChiakiSeqNum16 end)
+{
+	ChiakiSeqNum16 from = start;
+	bool all_counted = false;
+	if(mark->valid
+		&& chiaki_seq16_inclusive_ge(mark->last_counted, start)
+		&& chiaki_seq16_inclusive_ge(end, mark->last_counted))
+	{
+		if(mark->last_counted == end)
+			all_counted = true;
+		else
+			from = (ChiakiSeqNum16)(mark->last_counted + 1);
+	}
+	mark->valid = true;
+	mark->last_counted = end;
+	if(all_counted || chiaki_seq_num_16_gt(start, end))
+		return 0U;
+	return chiaki_seq16_span(from, end);
+}
+
 // --- D5: console->Vita video delivery-pattern probe (GH #251) --------------
 // Inter-frame gap histogram edges, ms, upper-exclusive. Deliberately ABSOLUTE
 // rather than fps-scaled: the behaviours under test (console-side byte pacing,

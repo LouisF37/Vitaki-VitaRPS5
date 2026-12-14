@@ -77,6 +77,8 @@ static void *congestion_control_thread_func(void *user)
 		 * not just in the per-tick CHIAKI_LOGV "(capped from ...)" line. */
 		control->log_accum_received += received;
 		control->log_accum_raw_lost += lost;
+		control->total_received += (uint32_t)received;
+		control->total_lost += (uint32_t)lost;
 		control->log_accum_recovered += recovered;
 		control->log_accum_reported_lost_precap += raw_reported_lost;
 		control->log_accum_reported_lost += reported_lost;
@@ -121,6 +123,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionCo
 	control->log_accum_reported_lost_precap = 0;
 	control->log_accum_reported_lost = 0;
 	control->log_accum_ticks = 0;
+	control->total_received = 0;
+	control->total_lost = 0;
 
 	ChiakiErrorCode err = chiaki_bool_pred_cond_init(&control->stop_cond);
 	if(err != CHIAKI_ERR_SUCCESS)

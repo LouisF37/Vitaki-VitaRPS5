@@ -6,6 +6,8 @@
 #include "audio.h"
 #include "video.h"
 #include "sps_probe.h"
+#include "auto_relaunch.h"
+#include "host_input.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -151,6 +153,22 @@ static void reduce_display_stage_ring(uint32_t *samples, uint32_t *count, uint32
   *dropped_count = 0;
 }
 
+/* VitaPlay beta 1, patch 17: the automatic relaunch (vita/include/auto_relaunch.h, streaming.md
+ * 11.6). UI thread only. The decision state survives streams (the 5-minute gap); the packet totals
+ * of the congestion control restart at 0 with each stream, so their last values are kept here and
+ * re-anchored when a stream starts or the totals go backwards. */
+static AutoRelaunch s_auto_relaunch;
+static bool s_ar_totals_valid = false;
+static uint32_t s_ar_prev_received = 0;
+static uint32_t s_ar_prev_lost = 0;
+static bool s_ar_cooldown_logged = false;
+
+static void auto_relaunch_stream_reset(void) {
+  auto_relaunch_new_stream(&s_auto_relaunch);
+  s_ar_totals_valid = false;
+  s_ar_cooldown_logged = false;
+}
+
 void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.measured_bitrate_mbps = 0.0f;
   context.stream.last_rtt_refresh_us = 0;
@@ -275,6 +293,7 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.latency_dropped_total_count = 0;   // session-cumulative twin
   context.stream.latency_p50_ms = 0;
   context.stream.console_target_kbps = 0;
+  auto_relaunch_stream_reset();
   context.stream.latency_p95_ms = 0;
   context.stream.latency_max_ms = 0;
   context.stream.latency_sample_n = 0;
@@ -631,6 +650,112 @@ static void host_metrics_session_record(uint64_t now_us) {
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
 
+/* The console's latest target in kbps (0 if none yet), read with the console_info seqlock as
+ * host_metrics_report_console() does. */
+static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connection) {
+  for (int attempt = 0; attempt < CONSOLE_READ_ATTEMPTS; attempt++) {
+    uint32_t lock_before = stream_connection->console_info_lock;
+    if (lock_before & 1)
+      continue;
+    __sync_synchronize();
+    uint32_t seen = stream_connection->console_info.quality_seen;
+    uint32_t target = stream_connection->console_info.target_bitrate;
+    __sync_synchronize();
+    if (stream_connection->console_info_lock != lock_before)
+      continue;
+    return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? target / 1000u : 0;
+  }
+  return context.stream.console_target_kbps; /* no consistent copy: the last one */
+}
+
+/* Once a second while a stream runs (UI thread). Keeps console_target_kbps current whatever the
+ * logging, and runs the automatic relaunch when the setting is on. */
+static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64_t now_us) {
+  uint32_t target_kbps = read_console_target_kbps(stream_connection);
+  if (target_kbps)
+    context.stream.console_target_kbps = target_kbps;
+
+  uint32_t total_received = stream_connection->congestion_control.total_received;
+  uint32_t total_lost = stream_connection->congestion_control.total_lost;
+  uint32_t d_received = 0;
+  uint32_t d_lost = 0;
+  if (s_ar_totals_valid && total_received >= s_ar_prev_received && total_lost >= s_ar_prev_lost) {
+    d_received = total_received - s_ar_prev_received;
+    d_lost = total_lost - s_ar_prev_lost;
+  }
+  s_ar_totals_valid = true;
+  s_ar_prev_received = total_received;
+  s_ar_prev_lost = total_lost;
+
+  if (!context.config.auto_relaunch) {
+    /* Off (or switched off from the stream menu): forget any run, keep the stream's first target
+     * so switching it on later in the stream still compares with the right start. */
+    auto_relaunch_end_run(&s_auto_relaunch);
+    if (s_auto_relaunch.start_kbps == 0 && target_kbps)
+      s_auto_relaunch.start_kbps = target_kbps;
+    return;
+  }
+  if (context.stream.stop_requested || context.stream.fast_restart_active)
+    return;
+
+  int rssi = (int)context.stream.wifi_rssi;
+  AutoRelaunch before = s_auto_relaunch;
+  AutoRelaunchEvent ev =
+      auto_relaunch_second(&s_auto_relaunch, target_kbps, rssi, d_received, d_lost, now_us);
+  switch (ev) {
+    case AUTO_RELAUNCH_START_SEEN:
+      LOGD("AUTO/RELAUNCH start target=%u kbps (relaunch below %u kbps for %u s)", target_kbps,
+           (unsigned)((uint64_t)target_kbps * AUTO_RELAUNCH_LOW_PCT / 100u),
+           AUTO_RELAUNCH_LOW_SECONDS);
+      break;
+    case AUTO_RELAUNCH_WATCHING:
+      if (s_auto_relaunch.low_seconds == 1)
+        LOGD("AUTO/RELAUNCH watching target=%u start=%u rssi=%d", target_kbps,
+             s_auto_relaunch.start_kbps, rssi);
+      break;
+    case AUTO_RELAUNCH_RUN_ENDED:
+      LOGD("AUTO/RELAUNCH run ended after %u s target=%u start=%u rssi=%d", before.low_seconds,
+           target_kbps, s_auto_relaunch.start_kbps, rssi);
+      break;
+    case AUTO_RELAUNCH_RUN_LOSSY:
+      LOGD("AUTO/RELAUNCH run restarted: loss %u of %u packets over %u s is not under 0.5%%",
+           before.run_lost + d_lost, before.run_received + d_received + before.run_lost + d_lost,
+           before.low_seconds + 1);
+      break;
+    case AUTO_RELAUNCH_COOLDOWN:
+      if (!s_ar_cooldown_logged) {
+        s_ar_cooldown_logged = true;
+        LOGD("AUTO/RELAUNCH waiting: last relaunch %llu s ago (at most one per %llu s)",
+             (unsigned long long)((now_us - s_auto_relaunch.last_fire_us) / 1000000ull),
+             (unsigned long long)(AUTO_RELAUNCH_GAP_US / 1000000ull));
+      }
+      break;
+    case AUTO_RELAUNCH_FIRE: {
+      uint32_t run_lost = before.run_lost + d_lost;
+      uint32_t run_total = before.run_received + d_received + run_lost;
+      LOGW(
+          "AUTO/RELAUNCH reconnecting: target %u kbps under %u%% of start %u kbps for %u s, loss "
+          "%u of %u packets, rssi %d",
+          target_kbps, AUTO_RELAUNCH_LOW_PCT, s_auto_relaunch.start_kbps, before.low_seconds + 1,
+          run_lost, run_total, rssi);
+      char rec[256];
+      int n = sceClibSnprintf(rec, sizeof(rec),
+                              "H|%ju|kind=auto_relaunch|target_kbps=%u|start_kbps=%u|seconds=%u|"
+                              "lost=%u|packets=%u|rssi=%d\n",
+                              (uintmax_t)now_us, target_kbps, s_auto_relaunch.start_kbps,
+                              before.low_seconds + 1, run_lost, run_total, rssi);
+      if (n > 0)
+        vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+      if (!host_request_stream_resync())
+        LOGW("AUTO/RELAUNCH reconnect refused (a stop is already under way)");
+      break;
+    }
+    case AUTO_RELAUNCH_NONE:
+    default:
+      break;
+  }
+}
+
 void host_metrics_update_latency(void) {
   static const uint64_t RTT_REFRESH_INTERVAL_US = 1000000ULL;
 
@@ -847,6 +972,7 @@ void host_metrics_update_latency(void) {
       context.stream.wifi_rssi = (rssi_ret >= 0) ? (int32_t)rssi_info.rssi_percentage : -1;
       rssi_probe_us_last = (uint32_t)(sceKernelGetProcessTimeWide() - probe_start_us);
     }
+    auto_relaunch_tick(stream_connection, now_us);
 
     // Count low-fps health once per metrics window (about 1 second), not per frame.
     if (low_fps_window) {

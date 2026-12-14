@@ -10,6 +10,7 @@
 #define RECEIVER_REF_SLOTS CHIAKI_VIDEO_RECEIVER_REF_SLOTS
 
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver);
+static void drop_unallocated_frame(ChiakiVideoReceiver *video_receiver, uint64_t now_ms);
 
 // Hold tiny gap reports briefly so out-of-order packets can fill them first.
 #define VIDEO_GAP_REPORT_HOLD_MS 24
@@ -130,6 +131,29 @@ static uint32_t saturating_add_u32(uint32_t lhs, uint32_t rhs)
 	if(lhs > UINT32_MAX - rhs)
 		return UINT32_MAX;
 	return lhs + rhs;
+}
+
+// VitaPlay patch 10 (#259): every frame from the one after the last complete
+// frame up to frame_index_cur is lost, and each is counted once, whichever
+// branch notices it (FEC failure, missing reference, cascade skip, failed frame
+// set-up). Before, the FEC branch counted the whole span again on every failure
+// of a stall. A span of 1000 frames or more is not counted, as before.
+static void count_lost_through_cur(ChiakiVideoReceiver *video_receiver)
+{
+	ChiakiSeqNum16 start = (ChiakiSeqNum16)(video_receiver->frame_index_prev_complete + 1);
+	ChiakiSeqNum16 end = (ChiakiSeqNum16)video_receiver->frame_index_cur;
+	ChiakiVideoLostMark mark = { video_receiver->lost_mark_valid, (ChiakiSeqNum16)video_receiver->lost_mark_last };
+	uint32_t lost = chiaki_video_lost_uncounted(&mark, start, end);
+	video_receiver->lost_mark_valid = mark.valid;
+	video_receiver->lost_mark_last = (uint16_t)mark.last_counted;
+	if(lost == 0)
+		return;
+	if(lost < 1000U)
+		video_receiver->frames_lost = saturating_add_u32(video_receiver->frames_lost, lost);
+	else
+		CHIAKI_LOGW(video_receiver->log,
+			"Ignoring suspicious frame-loss span %u (%d-%d)",
+			(unsigned int)lost, (int)start, (int)end);
 }
 
 // max_fps comes from the negotiated profile (chiaki/session.h:54) and is 0 on
@@ -299,6 +323,10 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 	video_receiver->packet_stats = packet_stats;
 
 	video_receiver->frames_lost = 0;
+	video_receiver->lost_mark_valid = false;
+	video_receiver->lost_mark_last = 0;
+	video_receiver->cur_frame_alloc_failed = false;
+	video_receiver->alloc_fail_count = 0;
 	memset(video_receiver->reference_frames, -1, sizeof(video_receiver->reference_frames));
 	chiaki_bitstream_init(&video_receiver->bitstream, video_receiver->log, video_receiver->session->connect_info.video_profile.codec);
 	video_receiver->gap_report_pending = false;
@@ -466,7 +494,10 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
 		// last frame not flushed yet?
 		if(video_receiver->frame_index_cur >= 0 && video_receiver->frame_index_prev != video_receiver->frame_index_cur)
 		{
-			chiaki_video_receiver_flush_frame(video_receiver);
+			if(video_receiver->cur_frame_alloc_failed)
+				drop_unallocated_frame(video_receiver, now_ms);
+			else
+				chiaki_video_receiver_flush_frame(video_receiver);
 		}
 
 		ChiakiSeqNum16 next_frame_expected = (ChiakiSeqNum16)(video_receiver->frame_index_prev_complete + 1);
@@ -622,8 +653,23 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
 		}
 		video_receiver->prev_frame_first_packet_ms = video_receiver->cur_frame_first_packet_ms;
 
-		chiaki_frame_processor_alloc_frame(&video_receiver->frame_processor, packet);
+		// VitaPlay patch 15 (#212): the result was ignored, so after a failed
+		// set-up the units went into the previous frame's slots, or into no
+		// buffer at all after a failed allocation. The frame is now dropped:
+		// its units are ignored and it is counted lost when the next one starts.
+		ChiakiErrorCode alloc_err = chiaki_frame_processor_alloc_frame(&video_receiver->frame_processor, packet);
+		video_receiver->cur_frame_alloc_failed = alloc_err != CHIAKI_ERR_SUCCESS;
+		if(video_receiver->cur_frame_alloc_failed)
+		{
+			video_receiver->alloc_fail_count++;
+			if(video_receiver->alloc_fail_count <= 20U)
+				CHIAKI_LOGE(video_receiver->log, "Video Receiver: frame %d dropped, frame set-up failed: %s (count=%u)",
+					(int)frame_index, chiaki_error_string(alloc_err), (unsigned int)video_receiver->alloc_fail_count);
+		}
 	}
+
+	if(video_receiver->cur_frame_alloc_failed)
+		return;
 
 	chiaki_frame_processor_put_unit(&video_receiver->frame_processor, packet);
 	if(packet->units_in_frame_total > 0 &&
@@ -638,6 +684,19 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
 		if(chiaki_frame_processor_flush_possible(&video_receiver->frame_processor))
 			chiaki_video_receiver_flush_frame(video_receiver);
 	}
+}
+
+// VitaPlay patch 15 (#212): a frame whose set-up failed is never flushed; it
+// is counted lost and a key frame is asked for, as for a failed flush.
+static void drop_unallocated_frame(ChiakiVideoReceiver *video_receiver, uint64_t now_ms)
+{
+	count_lost_through_cur(video_receiver);
+	video_receiver->stage_window_drops++;
+	video_receiver_maybe_request_idr(video_receiver, now_ms, "alloc_failed");
+	video_receiver->frame_index_prev = video_receiver->frame_index_cur;
+	video_receiver->cur_frame_first_packet_ms = 0;
+	video_receiver->cur_frame_seen_last_unit = false;
+	video_receiver->cur_frame_alloc_failed = false;
 }
 
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver)
@@ -657,7 +716,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 	// reference chain). Still count as lost and maintain IDR pressure.
 	if(video_receiver->consecutive_missing_ref >= CASCADE_SKIP_THRESHOLD)
 	{
-		video_receiver->frames_lost = saturating_add_u32(video_receiver->frames_lost, 1U);
+		count_lost_through_cur(video_receiver);
 		video_receiver->stage_window_drops++;
 		video_receiver->cascade_skip_count++;
 
@@ -736,15 +795,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			// "retiring_start") is what guarantees this range's tail still gets
 			// reported once the stall ends and this start value is retired.
 			report_corrupt_frame_range(video_receiver, next_frame_expected, (ChiakiSeqNum16)video_receiver->frame_index_cur, "fec_failed", flush_start_ms, false /* bypass_cooldown */);
-			uint32_t lost = chiaki_seq16_span(next_frame_expected, (ChiakiSeqNum16)video_receiver->frame_index_cur);
-			if(lost > 0 && lost < 1000U)
-				video_receiver->frames_lost = saturating_add_u32(video_receiver->frames_lost, lost);
-			else
-				CHIAKI_LOGW(video_receiver->log,
-					"Ignoring suspicious frame-loss span %u (%d-%d)",
-					(unsigned int)lost,
-					(int)next_frame_expected,
-					(int)video_receiver->frame_index_cur);
+			count_lost_through_cur(video_receiver);
 		}
 		video_receiver->frame_index_prev = video_receiver->frame_index_cur;
 		CHIAKI_LOGW(video_receiver->log, "Failed to complete frame %d", (int)video_receiver->frame_index_cur);
@@ -851,7 +902,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 					else
 					{
 						succ = false;
-						video_receiver->frames_lost = saturating_add_u32(video_receiver->frames_lost, 1U);
+						count_lost_through_cur(video_receiver);
 						video_receiver->consecutive_missing_ref++;
 						CHIAKI_LOGW(video_receiver->log, "Missing reference frame %d for decoding frame %d (cascade=%u)",
 							(int)ref_frame_index, (int)video_receiver->frame_index_cur,

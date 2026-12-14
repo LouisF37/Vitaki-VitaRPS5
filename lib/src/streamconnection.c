@@ -237,18 +237,30 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 		goto quit_label; \
 	} } while(0)
 
+	// VitaPlay patch 14 (#226): the three failures below returned with
+	// state_mutex still held (and leaked takion_info.sa), so the next lock of it
+	// (a stop, or the next run) waited forever. RECEIVER_SETUP_FAILED() releases
+	// both before leaving; the normal path releases them further down.
+#define RECEIVER_SETUP_FAILED() do { \
+	chiaki_mutex_unlock(&stream_connection->state_mutex); \
+	if(!socket) \
+		free(takion_info.sa); \
+	err = CHIAKI_ERR_UNKNOWN; \
+} while(0)
+
 	stream_connection->audio_receiver = chiaki_audio_receiver_new(session, &stream_connection->packet_stats);
 	if(!stream_connection->audio_receiver)
 	{
 		CHIAKI_LOGE(session->log, "StreamConnection failed to initialize Audio Receiver");
-		return CHIAKI_ERR_UNKNOWN;
+		RECEIVER_SETUP_FAILED();
+		return err;
 	}
 
 	stream_connection->haptics_receiver = chiaki_audio_receiver_new(session, NULL);
 	if(!stream_connection->haptics_receiver)
 	{
 		CHIAKI_LOGE(session->log, "StreamConnection failed to initialize Haptics Receiver");
-		err = CHIAKI_ERR_UNKNOWN;
+		RECEIVER_SETUP_FAILED();
 		goto err_audio_receiver;
 	}
 
@@ -256,9 +268,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	if(!stream_connection->video_receiver)
 	{
 		CHIAKI_LOGE(session->log, "StreamConnection failed to initialize Video Receiver");
-		err = CHIAKI_ERR_UNKNOWN;
+		RECEIVER_SETUP_FAILED();
 		goto err_haptics_receiver;
 	}
+#undef RECEIVER_SETUP_FAILED
 
 	stream_connection->state = STATE_TAKION_CONNECT;
 	stream_connection->state_finished = false;

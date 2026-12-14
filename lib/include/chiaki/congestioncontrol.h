@@ -29,6 +29,14 @@ typedef struct chiaki_congestion_control_t
 	uint64_t log_accum_reported_lost_precap; // post-FEC-discount, pre-10%-cap
 	uint64_t log_accum_reported_lost;        // what was actually sent to the console
 	unsigned int log_accum_ticks;
+
+	// VitaPlay patch 17: packets received and lost (raw, before the FEC discount
+	// and the cap) since chiaki_congestion_control_start(), for the automatic
+	// relaunch's loss check. Written by the control thread only; the Vita UI
+	// thread reads them once a second and works with differences, so a 32-bit
+	// wrap is harmless and each read is a single aligned word.
+	volatile uint32_t total_received;
+	volatile uint32_t total_lost;
 } ChiakiCongestionControl;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionControl *control, ChiakiTakion *takion, ChiakiPacketStats *stats, ChiakiLog *log);

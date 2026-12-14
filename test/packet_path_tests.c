@@ -95,8 +95,8 @@ static void test_gap_update_set_and_extend(void) {
   assert(state.end == 12);
   assert(state.deadline_ms == 112);
 
-  a = chiaki_video_gap_report_update(
-      &state, (ChiakiSeqNum16)10, (ChiakiSeqNum16)14, 101, 12, &flush_start, &flush_end);
+  a = chiaki_video_gap_report_update(&state, (ChiakiSeqNum16)10, (ChiakiSeqNum16)14, 101, 12,
+                                     &flush_start, &flush_end);
   assert(a == CHIAKI_VIDEO_GAP_UPDATE_EXTEND_PENDING);
   assert(state.start == 10);
   assert(state.end == 14);
@@ -141,8 +141,7 @@ static void test_gap_update_none_for_stale_end_and_null_state(void) {
   assert(state.deadline_ms == 900);
 
   // Null state is a safe no-op.
-  a = chiaki_video_gap_report_update(
-      NULL, (ChiakiSeqNum16)1, (ChiakiSeqNum16)2, 0, 0, NULL, NULL);
+  a = chiaki_video_gap_report_update(NULL, (ChiakiSeqNum16)1, (ChiakiSeqNum16)2, 0, 0, NULL, NULL);
   assert(a == CHIAKI_VIDEO_GAP_UPDATE_NONE);
 }
 
@@ -157,8 +156,8 @@ static void test_gap_update_wraparound_extend(void) {
   assert(state.end == (ChiakiSeqNum16)65535);
 
   // Across wraparound, 0 is newer than 65535 and should extend.
-  a = chiaki_video_gap_report_update(
-      &state, (ChiakiSeqNum16)65534, (ChiakiSeqNum16)0, 1001, 12, NULL, NULL);
+  a = chiaki_video_gap_report_update(&state, (ChiakiSeqNum16)65534, (ChiakiSeqNum16)0, 1001, 12,
+                                     NULL, NULL);
   assert(a == CHIAKI_VIDEO_GAP_UPDATE_EXTEND_PENDING);
   assert(state.end == (ChiakiSeqNum16)0);
 }
@@ -174,8 +173,7 @@ static void test_corrupt_report_classify_new_burst_always_emits(void) {
   // immediately after an unrelated report -- it's what drives PS5-side
   // recovery for a fresh gap.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)10, (ChiakiSeqNum16)12, 1000,
-      (ChiakiSeqNum16)50, (ChiakiSeqNum16)52, 1001,
+      (ChiakiSeqNum16)10, (ChiakiSeqNum16)12, 1000, (ChiakiSeqNum16)50, (ChiakiSeqNum16)52, 1001,
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 }
@@ -184,16 +182,14 @@ static void test_corrupt_report_classify_obsolete_when_fully_covered(void) {
   // Same start, new end already covered by the last reported end -> nothing
   // new to send.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1000,
-      (ChiakiSeqNum16)10, (ChiakiSeqNum16)15, 1100,
+      (ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1000, (ChiakiSeqNum16)10, (ChiakiSeqNum16)15, 1100,
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_OBSOLETE);
 
   // Exact repeat of the same range is also obsolete.
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1000,
-      (ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1100,
-      false, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1000,
+                                           (ChiakiSeqNum16)10, (ChiakiSeqNum16)20, 1100, false, 500,
+                                           32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_OBSOLETE);
 }
 
@@ -201,9 +197,8 @@ static void test_corrupt_report_classify_minimal_growth_boundary(void) {
   // end == last_end + 1 is the smallest possible expansion (growth == 1).
   // Well under the bypass threshold and only 1ms into the cooldown -> defer.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)179, 1001,
-      false, 500, 32, 4096);
+      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000, (ChiakiSeqNum16)175, (ChiakiSeqNum16)179,
+      1001, false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_DEFER);
 }
 
@@ -213,8 +208,8 @@ static void test_corrupt_report_classify_expansion_inside_cooldown_defers(void) 
   // 24402261711_vitarps5-testing.log lines 1719-1853, e.g. "175 to 178" then
   // "175 to 179" a few ms later).
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)181, 1100, // 100ms elapsed of 500ms cooldown
+      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000, (ChiakiSeqNum16)175, (ChiakiSeqNum16)181,
+      1100,  // 100ms elapsed of 500ms cooldown
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_DEFER);
 }
@@ -224,8 +219,8 @@ static void test_corrupt_report_classify_expansion_after_cooldown_emits(void) {
   // this is the periodic refresh that keeps the console's view of an
   // ongoing burst current without spamming it every frame advance.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)181, 1500, // elapsed_ms == cooldown_ms
+      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000, (ChiakiSeqNum16)175, (ChiakiSeqNum16)181,
+      1500,  // elapsed_ms == cooldown_ms
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 }
@@ -235,16 +230,16 @@ static void test_corrupt_report_classify_growth_bypass_threshold(void) {
   // even though only 50ms of the 500ms cooldown has elapsed -- a single
   // large jump must not wait out the full cooldown.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)210, 1050, // growth = 210 - 178 = 32
+      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000, (ChiakiSeqNum16)175, (ChiakiSeqNum16)210,
+      1050,  // growth = 210 - 178 = 32
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 
   // One frame short of the threshold, same elapsed time, stays deferred.
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)209, 1050, // growth = 209 - 178 = 31
-      false, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
+                                           (ChiakiSeqNum16)175, (ChiakiSeqNum16)209,
+                                           1050,  // growth = 209 - 178 = 31
+                                           false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_DEFER);
 }
 
@@ -254,16 +249,15 @@ static void test_corrupt_report_classify_wraparound_growth(void) {
   // this as a huge or negative value that would spuriously bypass the
   // cooldown.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)65530, (ChiakiSeqNum16)65530, 1000,
-      (ChiakiSeqNum16)65530, (ChiakiSeqNum16)5, 1050, // growth=11 < 32, 50ms elapsed
+      (ChiakiSeqNum16)65530, (ChiakiSeqNum16)65530, 1000, (ChiakiSeqNum16)65530, (ChiakiSeqNum16)5,
+      1050,  // growth=11 < 32, 50ms elapsed
       false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_DEFER);
 
   // Same wrapped range after the cooldown elapses -> emits.
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)65530, (ChiakiSeqNum16)65530, 1000,
-      (ChiakiSeqNum16)65530, (ChiakiSeqNum16)5, 1600,
-      false, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)65530, (ChiakiSeqNum16)65530, 1000,
+                                           (ChiakiSeqNum16)65530, (ChiakiSeqNum16)5, 1600, false,
+                                           500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 }
 
@@ -276,18 +270,17 @@ static void test_corrupt_report_classify_bypass_cooldown_for_retirement(void) {
   // cooldown-deferred range whose start is about to become unreachable
   // would be silently dropped forever instead of merely delayed.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)179, 1001, // 1ms elapsed, growth=1
+      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000, (ChiakiSeqNum16)175, (ChiakiSeqNum16)179,
+      1001,  // 1ms elapsed, growth=1
       true /* bypass_cooldown */, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 
   // But bypass_cooldown must not resurrect information that's genuinely
   // obsolete (already fully covered by the last report) -- OBSOLETE still
   // wins, since there's nothing new to tell the console.
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
-      (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1001,
-      true /* bypass_cooldown */, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1000,
+                                           (ChiakiSeqNum16)175, (ChiakiSeqNum16)178, 1001,
+                                           true /* bypass_cooldown */, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_OBSOLETE);
 }
 
@@ -301,28 +294,27 @@ static void test_corrupt_report_classify_pathological_span_is_obsolete_even_with
   // frame_index_prev_complete=1000, frame_index_cur=6000 ->
   // retiring_start=1001, retiring_end=5999, span=4999.
   ChiakiVideoCorruptReportDisposition d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,          // no prior report at all
-      (ChiakiSeqNum16)1001, (ChiakiSeqNum16)5999, 1000, // span = 4999 > 4096
+      (ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,           // no prior report at all
+      (ChiakiSeqNum16)1001, (ChiakiSeqNum16)5999, 1000,  // span = 4999 > 4096
       true /* bypass_cooldown */, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_OBSOLETE);
 
   // Same pathological span without bypass_cooldown is also obsolete -- the
   // guard is checked first, ahead of every other branch, so it applies
   // whether or not the caller is retiring the range.
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,
-      (ChiakiSeqNum16)1001, (ChiakiSeqNum16)5999, 1000,
-      false, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,
+                                           (ChiakiSeqNum16)1001, (ChiakiSeqNum16)5999, 1000, false,
+                                           500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_OBSOLETE);
 
   // A span exactly AT the sanity threshold (not exceeding it) is not
   // suppressed by this guard -- span_sanity_max is a ceiling, not a typical
   // operating value -- and falls through to normal classification (a new
   // start here, so EMIT). Proves the boundary is ">", not ">=".
-  d = chiaki_video_corrupt_report_classify(
-      (ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,
-      (ChiakiSeqNum16)1, (ChiakiSeqNum16)4096, 1000, // span == 4096, not > 4096
-      false, 500, 32, 4096);
+  d = chiaki_video_corrupt_report_classify((ChiakiSeqNum16)0, (ChiakiSeqNum16)0, 0,
+                                           (ChiakiSeqNum16)1, (ChiakiSeqNum16)4096,
+                                           1000,  // span == 4096, not > 4096
+                                           false, 500, 32, 4096);
   assert(d == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT);
 }
 
@@ -399,8 +391,8 @@ static void test_packet_stats_seq_received_exceeds_span_reports_zero_lost(void) 
   assert(chiaki_packet_stats_init(&stats) == CHIAKI_ERR_SUCCESS);
 
   stats.seq_min = 0;
-  stats.seq_max = 10;    // expected span = 10
-  stats.seq_received = 15; // more received than the span implies
+  stats.seq_max = 10;       // expected span = 10
+  stats.seq_received = 15;  // more received than the span implies
 
   uint64_t received = 0;
   uint64_t lost = 0;
@@ -421,8 +413,8 @@ static void test_packet_stats_seq_16bit_wrap(void) {
   assert(chiaki_packet_stats_init(&stats) == CHIAKI_ERR_SUCCESS);
 
   stats.seq_min = (ChiakiSeqNum16)65530;
-  stats.seq_max = (ChiakiSeqNum16)5; // wrapped: true span is (65536 - 65530) + 5 = 11
-  stats.seq_received = 8;            // 8 of the 11 expected arrived -> 3 lost
+  stats.seq_max = (ChiakiSeqNum16)5;  // wrapped: true span is (65536 - 65530) + 5 = 11
+  stats.seq_received = 8;             // 8 of the 11 expected arrived -> 3 lost
 
   uint64_t received = 0;
   uint64_t lost = 0;
@@ -430,7 +422,7 @@ static void test_packet_stats_seq_16bit_wrap(void) {
   chiaki_packet_stats_get(&stats, true, &received, &lost, &recovered);
 
   assert(received == 8);
-  assert(lost == 3); // would be an enormous value without the (uint16_t) truncation fix
+  assert(lost == 3);  // would be an enormous value without the (uint16_t) truncation fix
 
   chiaki_packet_stats_fini(&stats);
 }
@@ -464,6 +456,49 @@ static void test_packet_stats_push_generation_aggregation(void) {
   chiaki_packet_stats_fini(&stats);
 }
 
+/* VitaPlay patch 10 (#259). The receiver calls chiaki_video_lost_uncounted()
+ * with start = last complete frame + 1 and end = the failing frame. */
+static void test_lost_mark_stall_counts_each_frame_once(void) {
+  // 100 complete, then 101..109 fail one after another, then 110 completes:
+  // 9 frames, where the old span count gave 1 + 2 + ... + 9 = 45.
+  ChiakiVideoLostMark mark = {false, 0};
+  uint32_t total = 0;
+  for (ChiakiSeqNum16 f = 101; f <= 109; f++)
+    total += chiaki_video_lost_uncounted(&mark, 101, f);
+  assert(total == 9);
+}
+
+static void test_lost_mark_hole_then_failure(void) {
+  // 100 complete, 101..104 never arrive, 105 fails: 5; 106 fails: 1 more.
+  ChiakiVideoLostMark mark = {false, 0};
+  assert(chiaki_video_lost_uncounted(&mark, 101, 105) == 5);
+  assert(chiaki_video_lost_uncounted(&mark, 101, 106) == 1);
+  // The same frame reported twice (missing reference after a counted span): 0.
+  assert(chiaki_video_lost_uncounted(&mark, 101, 106) == 0);
+}
+
+static void test_lost_mark_new_stall_after_completion(void) {
+  ChiakiVideoLostMark mark = {false, 0};
+  assert(chiaki_video_lost_uncounted(&mark, 101, 103) == 3);
+  // 104 completes (start moves to 105); 105..106 fail later: the mark (103) is
+  // before the new span and is ignored.
+  assert(chiaki_video_lost_uncounted(&mark, 105, 106) == 2);
+}
+
+static void test_lost_mark_stale_mark_is_ignored(void) {
+  // A mark from about 40 000 frames ago looks "ahead" in 16-bit space; it must
+  // not swallow the new span.
+  ChiakiVideoLostMark mark = {true, 100};
+  assert(chiaki_video_lost_uncounted(&mark, 40000, 40001) == 2);
+}
+
+static void test_lost_mark_wraparound(void) {
+  ChiakiVideoLostMark mark = {false, 0};
+  assert(chiaki_video_lost_uncounted(&mark, 65534, 65535) == 2);
+  assert(chiaki_video_lost_uncounted(&mark, 65534, 1) == 2);  // 0 and 1
+  assert(mark.last_counted == 1);
+}
+
 void run_packet_path_tests(void) {
   test_reorder_find_first_set_after_skip_and_drop();
   test_reorder_wraparound_progression();
@@ -491,4 +526,9 @@ void run_packet_path_tests(void) {
   test_packet_stats_seq_received_exceeds_span_reports_zero_lost();
   test_packet_stats_seq_16bit_wrap();
   test_packet_stats_push_generation_aggregation();
+  test_lost_mark_stall_counts_each_frame_once();
+  test_lost_mark_hole_then_failure();
+  test_lost_mark_new_stall_after_completion();
+  test_lost_mark_stale_mark_is_ignored();
+  test_lost_mark_wraparound();
 }

@@ -660,3 +660,15 @@ target_include_directories(quick_menu_tests PRIVATE
 )
 
 add_test(NAME vitaplay_quick_menu_tests COMMAND quick_menu_tests)
+
+# auto_relaunch_tests.c checks the VitaPlay automatic relaunch decision (vita/include/auto_relaunch.h,
+# patch 17): the collapsed-target run, the signal and loss conditions, the 5-minute gap.
+add_executable(auto_relaunch_tests
+    auto_relaunch_tests.c
+)
+
+target_include_directories(auto_relaunch_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_auto_relaunch_tests COMMAND auto_relaunch_tests)

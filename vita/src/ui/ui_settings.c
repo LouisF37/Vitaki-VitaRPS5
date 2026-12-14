@@ -429,6 +429,16 @@ static void two_step_change(int step) {
   ui_settings_persist_config();
 }
 
+static bool auto_relaunch_is_on(void) {
+  return context.config.auto_relaunch;
+}
+
+static void auto_relaunch_change(int step) {
+  (void)step;
+  context.config.auto_relaunch = !context.config.auto_relaunch;
+  ui_settings_persist_config();
+}
+
 static bool frame_records_is_on(void) {
   return context.config.frame_records;
 }
@@ -452,6 +462,10 @@ static const SettingDef ADVANCED_ROWS[] = {
      "At 720p and below, take each picture out as soon as it is ready. Falls back to the usual "
      "decoder if refused. From the next stream; restart VitaPlay after turning it off.",
      two_step_is_on, NULL, two_step_change},
+    {"Auto Relaunch (Test)", UI_SETTING_TOGGLE,
+     "Reconnect when the console has cut its bitrate below half for 60 s on a good link (strong "
+     "signal, under 0.5 % loss). At most once every 5 minutes; costs a few seconds.",
+     auto_relaunch_is_on, NULL, auto_relaunch_change},
     {"Frame Records", UI_SETTING_TOGGLE,
      "Write one line per frame in the session log. Turn off to measure what the log costs.",
      frame_records_is_on, NULL, frame_records_change},
