@@ -157,6 +157,37 @@ static vita2d_texture *volatile last_good_texture = NULL;
 static volatile uint32_t frame_texture_seq = 0;
 static volatile uint32_t last_good_texture_seq = 0;
 
+/* VitaPlay beta 1, Smooth display (docs/design/streaming.md 11.4). A decoded picture the UI has not
+ * claimed yet moves to this FIFO when the next decode starts, instead of being overwritten, and the
+ * decoder writes into a spare texture; the UI shows the FIFO oldest first, one picture per screen
+ * refresh. Two spares are allocated at 720p and below; at 1080p there are none and Smooth behaves
+ * as Current. Textures circulate between frame_texture, last_good_texture, the FIFO and the spares;
+ * every field below is read and written under `mtx` (ready_n is also read lock-free as a hint). */
+#define SMOOTH_SPARES 2
+#define SMOOTH_READY_MAX 2
+typedef struct {
+  vita2d_texture *tex;
+  uint32_t seq;
+  bool corrupt;
+  uint64_t first_packet_ms;
+  uint64_t decode_done_us;
+} ReadyPicture;
+static ReadyPicture ready_fifo[SMOOTH_READY_MAX];
+static volatile int ready_n = 0;
+static vita2d_texture *spare_textures[SMOOTH_SPARES];
+static int spare_n = 0;
+/* Every texture allocated for the stream, whatever its role now; video_cleanup_framebuffer() frees
+ * these and nothing else. */
+static vita2d_texture *owned_textures[2 + SMOOTH_SPARES];
+static int owned_n = 0;
+/* Session counters, logged at stream stop: pictures that went through the FIFO, and FIFO pictures
+ * dropped unseen (a switch away from Smooth). */
+static uint32_t smooth_queued = 0;
+static uint32_t smooth_skipped = 0;
+/* Lowest Latency: draws in the current screen refresh (UI thread only). */
+static uint32_t lowest_vcount = 0;
+static uint32_t lowest_draws = 0;
+
 /* Set inside decode_frame_now() on the dedicated decode thread, under `mtx`,
  * after a successful sceAvcdecDecode. Read by vita_video_render_latest_frame() on
  * the UI thread. Single-writer/single-reader on Vita Cortex-A9 — volatile sufficient. */
@@ -919,14 +950,18 @@ static void video_cleanup_avc_lib(void) {
 static void video_cleanup_framebuffer(void) {
   if (video_status != INIT_FRAMEBUFFER)
     return;
-  if (frame_texture != NULL) {
-    vita2d_free_texture(frame_texture);
-    frame_texture = NULL;
+  /* VitaPlay beta 1: the textures change roles during a Smooth stream, so free what was
+   * allocated, not what each role points at. */
+  for (int i = 0; i < owned_n; i++) {
+    if (owned_textures[i] != NULL)
+      vita2d_free_texture(owned_textures[i]);
+    owned_textures[i] = NULL;
   }
-  if (last_good_texture != NULL) {
-    vita2d_free_texture(last_good_texture);
-    last_good_texture = NULL;
-  }
+  owned_n = 0;
+  frame_texture = NULL;
+  last_good_texture = NULL;
+  ready_n = 0;
+  spare_n = 0;
   video_status--;
 }
 
@@ -965,6 +1000,10 @@ static int video_setup_framebuffer(int width, int height) {
     vita2d_texture_set_filters(frame_texture, SCE_GXM_TEXTURE_FILTER_LINEAR,
                                SCE_GXM_TEXTURE_FILTER_LINEAR);
   picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
+  owned_n = 0;
+  owned_textures[owned_n++] = frame_texture;
+  ready_n = 0;
+  spare_n = 0;
 
   /* Allocate the twin "last good frame" texture. Same format and dimensions as
    * frame_texture. No copying happens between them (GH #245) -- clean frames are
@@ -984,6 +1023,28 @@ static int video_setup_framebuffer(int width, int height) {
     vita2d_texture_set_filters(last_good_texture, SCE_GXM_TEXTURE_FILTER_LINEAR,
                                SCE_GXM_TEXTURE_FILTER_LINEAR);
   }
+  if (last_good_texture != NULL)
+    owned_textures[owned_n++] = last_good_texture;
+
+  /* VitaPlay beta 1: the Smooth display's spares, at 720p and below (about 2 MB each at 540p,
+   * 3.7 MB at 720p). Allocated whatever the mode, so the mode can change during the stream. */
+  const bool smooth_size = image_scaling.texture_width * image_scaling.texture_height <= 1280 * 720;
+  if (last_good_texture != NULL && smooth_size) {
+    for (int i = 0; i < SMOOTH_SPARES; i++) {
+      vita2d_texture *t = vita2d_create_empty_texture_format(image_scaling.texture_width,
+                                                             image_scaling.texture_height,
+                                                             SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
+      if (t == NULL) {
+        LOGE("DECODE/SETUP smooth spare %d alloc FAILED (Smooth uses %d spare(s))", i, spare_n);
+        break;
+      }
+      if (downscale_linear)
+        vita2d_texture_set_filters(t, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
+      owned_textures[owned_n++] = t;
+      spare_textures[spare_n++] = t;
+    }
+  }
+  LOGD("DISPLAY/SETUP mode=%d smooth_spares=%d", context.config.display_mode, spare_n);
 
   return VITA_VIDEO_INIT_OK;
 }
@@ -1642,6 +1703,21 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
    * correctness, and frame_texture's own declaration comment for why this
    * cross-thread read needs no additional synchronization beyond the volatile
    * qualifier already on that pointer. */
+  /* VitaPlay beta 1, Smooth: a picture the UI has not claimed yet moves to the FIFO and the decoder
+   * writes into a spare texture, so the picture is shown later instead of being overwritten. */
+  if (context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH && frame_ready_for_display &&
+      last_good_texture != NULL && spare_n > 0 && ready_n < SMOOTH_READY_MAX) {
+    ReadyPicture *r = &ready_fifo[ready_n];
+    r->tex = frame_texture;
+    r->seq = frame_texture_seq;
+    r->corrupt = incoming_frame_corrupt;
+    r->first_packet_ms = incoming_frame_first_packet_ms;
+    r->decode_done_us = incoming_frame_decode_done_us;
+    ready_n = ready_n + 1;
+    frame_texture = spare_textures[--spare_n];
+    frame_ready_for_display = false;
+    smooth_queued++;
+  }
   picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
   /* PIPE/DECHOLD: the frame's running number rides through the decoder as the presentation
    * timestamp, and the output timestamp is primed with the sentinel so a decoder that does not
@@ -2137,10 +2213,26 @@ bool vita_video_render_latest_frame(void) {
     ui_render_in_progress = false;
     return false;
   }
-  if (!frame_ready_for_display) {
+  /* VitaPlay beta 1: the display mode is read once per pass (it can change from the menu). */
+  const int display_mode = context.config.display_mode;
+  if (!frame_ready_for_display && ready_n == 0) {
     present_window.misses++;
     ui_render_in_progress = false;
     return false;
+  }
+  /* Lowest Latency draws a picture as soon as it is decoded, but at most twice per screen refresh:
+   * a third swap in the same refresh would only replace one that is never seen. */
+  if (display_mode == VITA_DISPLAY_MODE_LOWEST) {
+    uint32_t vc = (uint32_t)sceDisplayGetVcount();
+    if (vc != lowest_vcount) {
+      lowest_vcount = vc;
+      lowest_draws = 0;
+    }
+    if (lowest_draws >= 2) {
+      present_window.misses++;
+      ui_render_in_progress = false;
+      return false;
+    }
   }
 
   /* PIPE/DISPLAY: the render-entry clock read, taken before the claim lock below so the
@@ -2161,21 +2253,62 @@ bool vita_video_render_latest_frame(void) {
    * in here blocks, logs, allocates or reads a clock, and `mtx` is taken once and released once
    * per pass. */
   chiaki_mutex_lock(&mtx);
-  if (!frame_ready_for_display) {
+  /* VitaPlay beta 1: a picture can also wait in the Smooth FIFO. In Smooth the oldest is shown
+   * first. In the other modes (after a switch away from Smooth) the FIFO is old: its newest picture
+   * is kept only when nothing newer waits in frame_texture, the rest go back to the spares. */
+  bool from_fifo = false;
+  ReadyPicture fifo_pic = {0};
+  vita2d_texture *fifo_release_after_draw = NULL;
+  if (ready_n > 0) {
+    if (display_mode == VITA_DISPLAY_MODE_SMOOTH) {
+      fifo_pic = ready_fifo[0];
+      for (int i = 1; i < ready_n; i++)
+        ready_fifo[i - 1] = ready_fifo[i];
+      ready_n = ready_n - 1;
+      from_fifo = true;
+    } else {
+      int keep = frame_ready_for_display ? -1 : ready_n - 1;
+      for (int i = 0; i < ready_n; i++) {
+        if (i == keep)
+          continue;
+        spare_textures[spare_n++] = ready_fifo[i].tex;
+        smooth_skipped++;
+      }
+      if (keep >= 0) {
+        fifo_pic = ready_fifo[keep];
+        from_fifo = true;
+      }
+      ready_n = 0;
+    }
+  }
+  if (!from_fifo && !frame_ready_for_display) {
     chiaki_mutex_unlock(&mtx);
     present_window.misses++;
     ui_render_in_progress = false;
     return false;
   }
-  frame_ready_for_display = false;
   /* Latency investigation (item 1): snapshot the frame's timestamps once, before the draw.
    * PIPE/DISPLAY: the decode-done stamp is snapshotted together with it. */
-  uint64_t frame_first_packet_ms_snapshot = incoming_frame_first_packet_ms;
-  uint64_t decode_done_us_snapshot = incoming_frame_decode_done_us;
-  bool corrupt = incoming_frame_corrupt;
-  /* PIPE/PRESENT: the number of the picture just claimed (it sits in frame_texture until the swap).
-   */
-  uint32_t claimed_seq = frame_texture_seq;
+  uint64_t frame_first_packet_ms_snapshot;
+  uint64_t decode_done_us_snapshot;
+  bool corrupt;
+  /* PIPE/PRESENT: the number of the picture just claimed (it sits in frame_texture until the swap,
+   * or in the FIFO entry). */
+  uint32_t claimed_seq;
+  if (from_fifo) {
+    frame_first_packet_ms_snapshot = fifo_pic.first_packet_ms;
+    decode_done_us_snapshot = fifo_pic.decode_done_us;
+    corrupt = fifo_pic.corrupt;
+    claimed_seq = fifo_pic.seq;
+  } else {
+    frame_ready_for_display = false;
+    frame_first_packet_ms_snapshot = incoming_frame_first_packet_ms;
+    decode_done_us_snapshot = incoming_frame_decode_done_us;
+    corrupt = incoming_frame_corrupt;
+    claimed_seq = frame_texture_seq;
+  }
+  if (display_mode == VITA_DISPLAY_MODE_LOWEST)
+    lowest_draws++;
 
   /* PIPE/PRESS: only while a jump is waiting to be shown, take the (frame number, decode-done
    * time) pair of the claimed frame. Written under `mtx` by the decode thread, so it is
@@ -2185,7 +2318,12 @@ bool vita_video_render_latest_frame(void) {
   bool press_pub_ok = false;
   uint32_t press_pub_frame_seq = 0;
   uint64_t press_pub_decode_done = 0;
-  if (press_pending) {
+  if (press_pending && from_fifo) {
+    /* The FIFO entry carries its own number and decode-done time. */
+    press_pub_ok = true;
+    press_pub_frame_seq = fifo_pic.seq;
+    press_pub_decode_done = fifo_pic.decode_done_us;
+  } else if (press_pending) {
     for (int attempt = 0; attempt < PRESS_SEQLOCK_READ_ATTEMPTS && !press_pub_ok; attempt++) {
       uint32_t lock_before = press_pub_lock;
       if (lock_before & 1)
@@ -2198,8 +2336,24 @@ bool vita_video_render_latest_frame(void) {
     }
   }
 
-  /* A swap is due exactly when the frame is clean. */
-  vita2d_texture *clean_texture = corrupt ? NULL : promote_decoded_frame_to_last_good();
+  /* A swap is due exactly when the frame is clean. A FIFO picture becomes last-good the same way,
+   * the old last-good going back to the spares; a corrupt one that is frozen over goes back at
+   * once, and one shown at the freeze cap goes back after its draw. */
+  vita2d_texture *clean_texture = NULL;
+  if (from_fifo) {
+    if (!corrupt) {
+      spare_textures[spare_n++] = last_good_texture;
+      last_good_texture = fifo_pic.tex;
+      last_good_texture_seq = fifo_pic.seq;
+      clean_texture = last_good_texture;
+    } else if (last_good_texture != NULL && frozen_frame_streak < FREEZE_MAX_STREAK) {
+      spare_textures[spare_n++] = fifo_pic.tex;
+    } else {
+      fifo_release_after_draw = fifo_pic.tex;
+    }
+  } else {
+    clean_texture = corrupt ? NULL : promote_decoded_frame_to_last_good();
+  }
   chiaki_mutex_unlock(&mtx);
 
   /* PIPE/DISPLAY: pickup span, from the decode-done stamp to this pass's entry clock read.
@@ -2255,7 +2409,7 @@ bool vita_video_render_latest_frame(void) {
     if (frozen_frame_streak >= FREEZE_MAX_STREAK)
       LOGD("PIPE/FREEZE cap-released streak=%d", frozen_frame_streak);
     frozen_frame_streak = 0;
-    present_texture = frame_texture;
+    present_texture = from_fifo ? fifo_release_after_draw : frame_texture;
   }
 
   /* PIPE/DISPLAY: read here, right after the if/else chain above, NOT inside any one
@@ -2279,6 +2433,12 @@ bool vita_video_render_latest_frame(void) {
   uint64_t after_draw_us = sceKernelGetProcessTimeWide();
 
   vita2d_wait_rendering_done();
+  /* VitaPlay beta 1: the GPU is done with a FIFO picture drawn at the freeze cap. */
+  if (fifo_release_after_draw != NULL) {
+    chiaki_mutex_lock(&mtx);
+    spare_textures[spare_n++] = fifo_release_after_draw;
+    chiaki_mutex_unlock(&mtx);
+  }
   /* VitaPlay (patch 4): split the GPU wait (rendering, including the 4x MSAA resolve) from the
    * swap itself for the V record. */
   uint64_t after_gpu_wait_us = sceKernelGetProcessTimeWide();
@@ -2489,6 +2649,10 @@ void vita_h264_start() {
   dechold_reset_session();
   present_reset_session();
   frozen_frame_streak = 0;
+  smooth_queued = 0;
+  smooth_skipped = 0;
+  lowest_vcount = 0;
+  lowest_draws = 0;
   /* GH #245 code review round 2: no render call is in flight at session start --
    * matches the same "reset to the idle value" treatment as frame_ready_for_display
    * above. See the declaration comment for the cross-thread invariant this flag
@@ -2623,6 +2787,8 @@ void vita_h264_stop() {
   decode_prev_start_us = 0;
 
   /* VitaPlay beta 1: what the queue and T9 did this stream. */
+  LOGD("DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u",
+       context.config.display_mode, smooth_queued, smooth_skipped);
   LOGD(
       "DECODE/QUEUE totals drops=%u overflows=%u resync_pending=%d spacing_waits=%u "
       "spacing_wait_ms=%u",

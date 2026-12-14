@@ -789,8 +789,13 @@ void draw_ui() {
     }
 
     // Always read controller input - input thread uses Ext2 variant to access controller
-    // independently
-    if (!sceCtrlReadBufferPositive(0, &ctrl, 1)) {
+    // independently. VitaPlay beta 1: in Smooth and Lowest Latency the stream pass must not wait
+    // for the next controller sample (up to a refresh, patch 1): the stream reads it without
+    // waiting. Current keeps the waiting read of VitaRPS5 4.2.2, which paces this loop.
+    const bool stream_no_wait =
+        context.stream.is_streaming && context.config.display_mode != VITA_DISPLAY_MODE_CURRENT;
+    if (!(stream_no_wait ? sceCtrlPeekBufferPositive(0, &ctrl, 1)
+                         : sceCtrlReadBufferPositive(0, &ctrl, 1))) {
       // Try again...
       LOGE("Failed to get controller state");
       continue;
@@ -954,8 +959,11 @@ void draw_ui() {
       // This decouples GPU display from the Takion network receive thread,
       // freeing ~15-20ms per frame on the decode path.
       // The stream picture is the only thing shown without the vblank wait (lowest latency).
-      if (ui_vblank_wait_is_on())
-        ui_set_vblank_wait(false);
+      // VitaPlay beta 1: except in Smooth, which shows one picture per refresh: its swap waits for
+      // the vertical blank, and that wait paces the loop.
+      const bool stream_vblank = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH;
+      if (ui_vblank_wait_is_on() != stream_vblank)
+        ui_set_vblank_wait(stream_vblank);
       if (!vita_video_render_latest_frame()) {
         sceKernelDelayThread(1000);  // 1ms sleep to avoid busy-spin
       }
