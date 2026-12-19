@@ -271,7 +271,8 @@ static const SettingDef DISPLAY_ROWS[] = {
      "Lowest Latency: the newest picture at once. Also in the stream menu (L+R+Start).",
      NULL, display_mode_text, display_mode_change},
     {"Show Latency", UI_SETTING_TOGGLE,
-     "Show pictures shown per second, the Vita-side delay and the bitrate during the stream.",
+     "Show pictures shown per second, the real delay (a picture's first packet to the screen) "
+     "and the bitrate during the stream.",
      show_latency_is_on, NULL, show_latency_change},
     {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
      network_alerts_is_on, NULL, network_alerts_change},

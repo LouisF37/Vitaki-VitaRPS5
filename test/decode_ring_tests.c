@@ -152,15 +152,19 @@ static void test_key_frames(void) {
 }
 
 static void test_spacing(void) {
-  assert(decode_spacing_wait_us(0, 0) == 0);          /* first feed of the stream */
-  assert(decode_spacing_wait_us(4000, 0) == 6000);    /* 4 ms after: wait the rest */
-  assert(decode_spacing_wait_us(4000, 2) == 6000);
-  assert(decode_spacing_wait_us(4000, 3) == 0);       /* 3 frames waiting: no wait */
-  assert(decode_spacing_wait_us(9999, 0) == 1);
-  assert(decode_spacing_wait_us(10000, 0) == 0);
-  assert(decode_spacing_wait_us(25000, 0) == 0);
+  assert(decode_spacing_wait_us(0, 0, 64) == 0);        /* first feed of the stream */
+  assert(decode_spacing_wait_us(4000, 0, 64) == 6000);  /* 4 ms after: wait the rest */
+  assert(decode_spacing_wait_us(4000, 2, 64) == 6000);
+  assert(decode_spacing_wait_us(4000, 3, 64) == 0);     /* 3 frames waiting: no wait */
+  assert(decode_spacing_wait_us(9999, 0, 64) == 1);
+  assert(decode_spacing_wait_us(10000, 0, 64) == 0);
+  assert(decode_spacing_wait_us(25000, 0, 64) == 0);
   /* The wait never exceeds the spacing itself. */
-  assert(decode_spacing_wait_us(1, 0) <= DECODE_SPACING_MIN_US);
+  assert(decode_spacing_wait_us(1, 0, 64) <= DECODE_SPACING_MIN_US);
+  /* VitaPlay beta 2: the short queue of 3 is full with 2 behind the head: no wait. */
+  assert(decode_spacing_wait_us(4000, 2, 3) == 0);
+  assert(decode_spacing_wait_us(4000, 1, 3) == 6000);
+  assert(decode_spacing_wait_us(4000, 0, 0) == 6000);   /* unknown capacity: as before */
 }
 
 int main(void) {

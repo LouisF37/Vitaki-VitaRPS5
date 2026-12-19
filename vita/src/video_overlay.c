@@ -138,7 +138,9 @@ static void draw_stream_hints(void) {
 
 /** Row labels of the stats panel, top to bottom; the value strings in StatsCache follow this order.
  */
-static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Vita delay", "Bitrate"};
+/* VitaPlay beta 2: "Real delay" is the shown picture's own first packet to its swap (streaming.md
+ * 12.8); beta 1's "Vita delay" took the newest frame fed and read 9 to 23 ms for 27 to 94. */
+static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Real delay", "Bitrate"};
 static const char *const stats_title = "Stream Stats";
 
 /**

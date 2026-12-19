@@ -199,6 +199,37 @@ static int owned_n = 0;
  * dropped unseen (a switch away from Smooth). */
 static uint32_t smooth_queued = 0;
 static uint32_t smooth_skipped = 0;
+/* VitaPlay beta 2, Smooth Catch-up (streaming.md 12.3), after VitaMoon's base Smooth rule: when two
+ * pictures or more have waited at every one of SMOOTH_BACKLOG_LIMIT claims in a row (one claim
+ * per screen refresh in Smooth), the oldest is dropped unseen. UI thread only; the drop itself is
+ * under `mtx` with the claim. */
+#define SMOOTH_BACKLOG_LIMIT 20
+static uint32_t smooth_backlog_passes = 0;
+static uint32_t smooth_catchup_drops = 0;
+
+/* VitaPlay beta 2, real delay (streaming.md 12.8): the first-packet time of the last frames fed,
+ * by frame number. The decoder hands a picture out several feeds later (2 with T12, 4 to 6
+ * otherwise), so the delay must use the shown picture's own time, not the newest frame's (which
+ * made the beta 1 panel read 9 to 23 ms against a real 27 to 94). Decode thread, under `mtx`. */
+#define FIRST_PACKET_RING 64u
+static uint32_t first_packet_ring_seq[FIRST_PACKET_RING];
+static uint64_t first_packet_ring_ms[FIRST_PACKET_RING];
+static uint32_t first_packet_ring_misses = 0;
+
+static void first_packet_note(uint32_t frame_seq, uint64_t first_packet_ms) {
+  first_packet_ring_seq[frame_seq % FIRST_PACKET_RING] = frame_seq;
+  first_packet_ring_ms[frame_seq % FIRST_PACKET_RING] = first_packet_ms;
+}
+
+/* The first-packet time of picture `seq`, or `fallback` (the frame just fed) when it is no longer
+ * in the ring or the decoder did not echo the number. */
+static uint64_t first_packet_of(uint32_t seq, uint64_t fallback) {
+  if (first_packet_ring_seq[seq % FIRST_PACKET_RING] == seq &&
+      first_packet_ring_ms[seq % FIRST_PACKET_RING] != 0)
+    return first_packet_ring_ms[seq % FIRST_PACKET_RING];
+  first_packet_ring_misses++;
+  return fallback;
+}
 /* Lowest Latency: draws in the current screen refresh (UI thread only). */
 static uint32_t lowest_vcount = 0;
 static uint32_t lowest_draws = 0;
@@ -662,6 +693,8 @@ void update_scaling_settings(int width, int height) {
  * while a multi-ms sceAvcdecDecode is in flight. */
 static DecodeRing decode_ring;
 static DecodeRingEntry decode_ring_entries[DECODE_QUEUE_LONG_ENTRIES];
+/* Entries of the ring set up for this stream (T9 skips its wait when the ring is full). */
+static uint32_t decode_ring_capacity = DECODE_QUEUE_LONG_ENTRIES;
 static uint8_t *decode_ring_storage = NULL;
 /* Overflow (patch 7, VitaPlay): the frame that does not fit is dropped and so is every frame after
  * it until a key frame arrives, while the console is asked for one. Receive thread only. */
@@ -1785,6 +1818,7 @@ static void log_decode_record(uint32_t frame_seq, uint64_t start_us, uint32_t du
 static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
                             uint64_t frame_first_packet_ms, uint32_t frame_seq) {
   chiaki_mutex_lock(&mtx);
+  first_packet_note(frame_seq, frame_first_packet_ms);
 
   /* The Internal decoder gets the same cap (wiliwili's ffmpeg.patch calls this on a decoder made
    * by sceAvcdecCreateDecoderInternal and feeds nothing larger). An error from it (negative) means
@@ -1939,7 +1973,7 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
      * thread in vita_video_render_latest_frame() so the decode thread is never
      * stalled by it. */
     incoming_frame_corrupt = frame_corrupt;
-    incoming_frame_first_packet_ms = frame_first_packet_ms;
+    incoming_frame_first_packet_ms = first_packet_of(published_seq, frame_first_packet_ms);
     // PIPE/DISPLAY: stamp decode-done for the pickup_us span (see field comment above).
     // PIPE/PRESS: the frame number and the same decode-done time are published as one
     // seqlock-guarded pair (see press_pub_lock); the clock is read once, not twice.
@@ -2333,6 +2367,7 @@ bool vita_video_render_latest_frame(void) {
   const int display_mode = context.config.display_mode;
   if (!frame_ready_for_display && ready_n == 0) {
     present_window.misses++;
+    smooth_backlog_passes = 0;
     ui_render_in_progress = false;
     return false;
   }
@@ -2375,14 +2410,33 @@ bool vita_video_render_latest_frame(void) {
   bool from_fifo = false;
   ReadyPicture fifo_pic = {0};
   vita2d_texture *fifo_release_after_draw = NULL;
+  if (ready_n == 0)
+    smooth_backlog_passes = 0;  // at most one picture waits: no backlog
   if (ready_n > 0) {
     if (display_mode == VITA_DISPLAY_MODE_SMOOTH) {
+      /* VitaPlay beta 2, Smooth Catch-up: a backlog of two that lasts SMOOTH_BACKLOG_LIMIT
+       * refreshes loses its oldest picture, so Smooth stops showing everything one refresh late. */
+      if (context.config.smooth_catchup && ready_n + (frame_ready_for_display ? 1 : 0) >= 2) {
+        if (++smooth_backlog_passes >= SMOOTH_BACKLOG_LIMIT) {
+          spare_textures[spare_n++] = ready_fifo[0].tex;
+          for (int i = 1; i < ready_n; i++)
+            ready_fifo[i - 1] = ready_fifo[i];
+          ready_n = ready_n - 1;
+          smooth_skipped++;
+          smooth_catchup_drops++;
+          smooth_backlog_passes = 0;
+        }
+      } else {
+        smooth_backlog_passes = 0;
+      }
+    }
+    if (display_mode == VITA_DISPLAY_MODE_SMOOTH && ready_n > 0) {
       fifo_pic = ready_fifo[0];
       for (int i = 1; i < ready_n; i++)
         ready_fifo[i - 1] = ready_fifo[i];
       ready_n = ready_n - 1;
       from_fifo = true;
-    } else {
+    } else if (display_mode != VITA_DISPLAY_MODE_SMOOTH) {
       int keep = frame_ready_for_display ? -1 : ready_n - 1;
       for (int i = 0; i < ready_n; i++) {
         if (i == keep)
@@ -2635,9 +2689,10 @@ bool vita_video_render_latest_frame(void) {
   if (frame_records_on()) {
     char rec[160];
     int n = sceClibSnprintf(
-        rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u\n", present_seq, (uintmax_t)now_us,
+        rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u|%u\n", present_seq, (uintmax_t)now_us,
         showing_decoded_frame ? 1 : 0, (uint32_t)(after_draw_us - after_snapshot_us),
-        (uint32_t)(after_gpu_wait_us - after_draw_us), (uint32_t)(now_us - after_gpu_wait_us));
+        (uint32_t)(after_gpu_wait_us - after_draw_us), (uint32_t)(now_us - after_gpu_wait_us),
+        (uint32_t)sceDisplayGetVcount());
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
@@ -2709,8 +2764,8 @@ static void *decode_thread_func(void *user) {
      * decoder. Wait for the rest of the 10 ms unless 3 frames or more wait behind this one. */
     if (context.config.spaced_decoder_calls && decode_prev_start_us != 0) {
       uint64_t since = sceKernelGetProcessTimeWide() - decode_prev_start_us;
-      uint32_t wait_us =
-          decode_spacing_wait_us(since > UINT32_MAX ? UINT32_MAX : (uint32_t)since, waiting_behind);
+      uint32_t wait_us = decode_spacing_wait_us(since > UINT32_MAX ? UINT32_MAX : (uint32_t)since,
+                                                waiting_behind, decode_ring_capacity);
       if (wait_us > 0) {
         sceKernelDelayThread(wait_us);
         spacing_waits++;
@@ -2767,6 +2822,11 @@ void vita_h264_start() {
   frozen_frame_streak = 0;
   smooth_queued = 0;
   smooth_skipped = 0;
+  smooth_backlog_passes = 0;
+  smooth_catchup_drops = 0;
+  first_packet_ring_misses = 0;
+  memset(first_packet_ring_seq, 0, sizeof(first_packet_ring_seq));
+  memset(first_packet_ring_ms, 0, sizeof(first_packet_ring_ms));
   t12_at_once = t12_polled = t12_none = t12_stopped = t12_polls = 0;
   lowest_vcount = 0;
   lowest_draws = 0;
@@ -2811,6 +2871,7 @@ void vita_h264_start() {
   bool long_queue = context.config.long_decode_queue;
   uint32_t ring_bytes = long_queue ? DECODE_QUEUE_LONG_BYTES : DECODE_QUEUE_SHORT_BYTES;
   uint32_t ring_entries = long_queue ? DECODE_QUEUE_LONG_ENTRIES : DECODE_QUEUE_SHORT_ENTRIES;
+  decode_ring_capacity = ring_entries;
   decode_ring_storage = malloc(ring_bytes);
   bool slots_ok =
       decode_ring_storage != NULL && decode_ring_init(&decode_ring, decode_ring_storage, ring_bytes,
@@ -2908,8 +2969,11 @@ void vita_h264_stop() {
   if (t12_active)
     LOGD("DECODE/T12 totals at_once=%u polled=%u none=%u stopped=%u polls=%u", t12_at_once,
          t12_polled, t12_none, t12_stopped, t12_polls);
-  LOGD("DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u",
-       context.config.display_mode, smooth_queued, smooth_skipped);
+  LOGD(
+      "DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u catchup_drops=%u "
+      "first_packet_misses=%u",
+      context.config.display_mode, smooth_queued, smooth_skipped, smooth_catchup_drops,
+      first_packet_ring_misses);
   LOGD(
       "DECODE/QUEUE totals drops=%u overflows=%u resync_pending=%d spacing_waits=%u "
       "spacing_wait_ms=%u",

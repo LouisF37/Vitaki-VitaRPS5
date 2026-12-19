@@ -80,11 +80,13 @@ bool h264_frame_is_key(const uint8_t *buf, size_t size);
  * decode_spacing_wait_us() - T9, spaced decoder calls (VitaMoon 1.7.0-beta.1): how long the decode
  * thread waits before feeding the next frame. @since_prev_us is the time since the previous feed
  * started (0 when there was none), @waiting the frames queued behind this one. No wait for the
- * first feed, when @waiting >= DECODE_SPACING_SKIP_QUEUE or when the gap is already
+ * first feed, when @waiting >= DECODE_SPACING_SKIP_QUEUE, when the queue of @capacity entries is
+ * full (@waiting + 1 >= @capacity: with the short queue of 3, VitaPlay beta 2 fix, 3 could never
+ * wait behind and every feed waited while the producer dropped frames), or when the gap is already
  * DECODE_SPACING_MIN_US; otherwise the rest of DECODE_SPACING_MIN_US.
  */
 #define DECODE_SPACING_MIN_US 10000u
 #define DECODE_SPACING_SKIP_QUEUE 3u
-uint32_t decode_spacing_wait_us(uint32_t since_prev_us, uint32_t waiting);
+uint32_t decode_spacing_wait_us(uint32_t since_prev_us, uint32_t waiting, uint32_t capacity);
 
 #endif /* VITAPLAY_DECODE_RING_H */

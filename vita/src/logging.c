@@ -217,7 +217,7 @@ static bool log_open_next_part(void) {
   char header[1536];
   int n = sceClibSnprintf(
       header, sizeof(header),
-      "# VitaPlay session log, format 1, part %u\n"
+      "# VitaPlay session log, format 2, part %u\n"
       "# app=VitaPlay version=%s commit=%s branch=%s dirty=%d built=%s title=%s\n"
       "# launched=%04u-%02u-%02u %02u:%02u:%02u (Vita local time). Times are the process clock "
       "in microseconds.\n"
@@ -225,14 +225,14 @@ static bool log_open_next_part(void) {
       "text.\n"
       "# Public IP addresses are replaced by pub4-N / pub6-N, the same number for the same "
       "address in this launch.\n"
-      "# H|<us>|key=value|...  facts (launch, stream start, stream end)\n"
+      "# H|<us>|key=value|...  facts (launch, stream start, stream end, menu changes)\n"
       "# S|<us>|key=value|...  once per second\n"
       "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>  "
       "frame handed to the decode queue (receive thread)\n"
       "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
       "decoder call (decode thread)\n"
-      "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>  picture put on screen (UI "
-      "thread)\n"
+      "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>|<vcount>  picture put on screen "
+      "(UI thread; vcount = screen refresh number at the swap, since format 2)\n"
       "# PS5/MSG lines: control messages from the console that the app does not use, raw.\n",
       part, VITAKI_FORK_VERSION_STRING, VITARPS5_BUILD_GIT_COMMIT, VITARPS5_BUILD_GIT_BRANCH,
       VITARPS5_BUILD_GIT_DIRTY, VITARPS5_BUILD_TIMESTAMP, VITAPLAY_TITLE_ID, launch_time.year,

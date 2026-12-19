@@ -195,8 +195,9 @@ bool h264_frame_is_key(const uint8_t *buf, size_t size) {
   return false;
 }
 
-uint32_t decode_spacing_wait_us(uint32_t since_prev_us, uint32_t waiting) {
-  if (since_prev_us == 0 || waiting >= DECODE_SPACING_SKIP_QUEUE ||
+uint32_t decode_spacing_wait_us(uint32_t since_prev_us, uint32_t waiting, uint32_t capacity) {
+  bool full = capacity > 0 && waiting + 1u >= capacity;
+  if (since_prev_us == 0 || waiting >= DECODE_SPACING_SKIP_QUEUE || full ||
       since_prev_us >= DECODE_SPACING_MIN_US)
     return 0;
   return DECODE_SPACING_MIN_US - since_prev_us;
