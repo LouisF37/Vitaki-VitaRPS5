@@ -753,9 +753,9 @@ static const char *console_confirm_verb(UiConsoleStatus status) {
  * Options column: Confirm Select, Cancel Back. Consoles with a console focused: Confirm with the
  * console's verb, Options, then L R Category (low priority). Cooldown shows "Please wait"
  * dimmed. The Pair new device item: Confirm Pair, L R Category. The Filter row: Confirm Filter,
- * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the Quit entry). When the
- * row directly above the focus is the item, which has faded out, D-pad up "Pair new device" is
- * added last, so the row drops it first.
+ * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the
+ * Quit entry). When the row directly above the focus is the item, which has faded out, D-pad up
+ * "Pair new device" is added last, so the row drops it first.
  */
 static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   if (ui_pair_popup_is_open())
