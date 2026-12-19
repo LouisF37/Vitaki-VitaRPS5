@@ -74,9 +74,12 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->faster_input = false;
   cfg->report_zero_loss = false;
   cfg->auto_relaunch_pct = 50;
+  cfg->last_session_date = 0;
+  cfg->last_session_minutes = 0;
+  cfg->last_session_delay_ms = 0;
+  cfg->last_session_height = 0;
+  cfg->last_session_fps = 0;
   cfg->background = VITA_BACKGROUND_WAVES;
-  cfg->background_blur = VITA_BACKGROUND_BLUR_NONE;
-  cfg->background_blur_glyphs = VITA_BACKGROUND_BLUR_NONE;
   cfg->theme = VITA_THEME_OCEAN;
   cfg->show_button_hints = true;
   cfg->room_icons.count = 0;
@@ -407,6 +410,29 @@ static void parse_basic_settings(VitaChiakiConfig *cfg, toml_table_t *settings,
   datum = toml_int_in(settings, "auto_relaunch_pct");
   if (datum.ok && (datum.u.i == 50 || datum.u.i == 60 || datum.u.i == 70))
     cfg->auto_relaunch_pct = (int)datum.u.i;
+
+  /* VitaPlay beta 2: Home's "Last session"; a value out of its range drops the whole summary. */
+  struct {
+    const char *key;
+    int *out;
+    long long max;
+  } last[] = {{"last_session_date", &cfg->last_session_date, 99991231},
+              {"last_session_minutes", &cfg->last_session_minutes, 100000},
+              {"last_session_delay_ms", &cfg->last_session_delay_ms, 10000},
+              {"last_session_height", &cfg->last_session_height, 4320},
+              {"last_session_fps", &cfg->last_session_fps, 240}};
+  bool last_ok = true;
+  for (size_t i = 0; i < sizeof(last) / sizeof(last[0]); i++) {
+    datum = toml_int_in(settings, last[i].key);
+    if (!datum.ok)
+      continue;
+    if (datum.u.i < 0 || datum.u.i > last[i].max)
+      last_ok = false;
+    else
+      *last[i].out = (int)datum.u.i;
+  }
+  if (!last_ok)
+    cfg->last_session_date = 0;
 }
 
 /*
@@ -447,46 +473,12 @@ static void parse_background(VitaChiakiConfig *cfg, toml_table_t *settings) {
   cfg->background = (VitaChiakiBackground)datum.u.i;
 }
 
-/*
- * parse_blur_key — Reads one blur level stored under @p key into @p out. A missing key keeps the
- * default already in @p out; a value outside the VitaChiakiBackgroundBlur range is not trusted and
- * resets to None.
- */
-static void parse_blur_key(VitaChiakiBackgroundBlur *out, toml_table_t *settings, const char *key) {
-  toml_datum_t datum = toml_int_in(settings, key);
-  if (!datum.ok)
-    return;
-  if (datum.u.i < 0 || datum.u.i >= VITA_BACKGROUND_BLUR_COUNT) {
-    CHIAKI_LOGW(&(context.log), "Ignoring out-of-range %s %lld; using %d", key,
-                (long long)datum.u.i, VITA_BACKGROUND_BLUR_NONE);
-    *out = VITA_BACKGROUND_BLUR_NONE;
-    return;
-  }
-  *out = (VitaChiakiBackgroundBlur)datum.u.i;
-}
-
-/* parse_background_blur — Reads the blur of each background (settings.background_blur is Waves). */
-static void parse_background_blur(VitaChiakiConfig *cfg, toml_table_t *settings) {
-  if (!settings)
-    return;
-  parse_blur_key(&cfg->background_blur, settings, "background_blur");
-  parse_blur_key(&cfg->background_blur_glyphs, settings, "background_blur_glyphs");
-}
-
+/* VitaPlay beta 2: Background Blur is gone (Louis, 19/12/2026). A config written before keeps its
+ * two blur keys until the next save, which drops them; they are never read. The menus are always
+ * drawn sharp, so the renderer's blur chain is never used. */
 VitaChiakiBackgroundBlur config_background_blur(const VitaChiakiConfig *cfg) {
-  if (!cfg)
-    return VITA_BACKGROUND_BLUR_NONE;
-  return cfg->background == VITA_BACKGROUND_GLYPHS ? cfg->background_blur_glyphs
-                                                   : cfg->background_blur;
-}
-
-void config_set_background_blur(VitaChiakiConfig *cfg, VitaChiakiBackgroundBlur blur) {
-  if (!cfg || (int)blur < 0 || blur >= VITA_BACKGROUND_BLUR_COUNT)
-    return;
-  if (cfg->background == VITA_BACKGROUND_GLYPHS)
-    cfg->background_blur_glyphs = blur;
-  else
-    cfg->background_blur = blur;
+  (void)cfg;
+  return VITA_BACKGROUND_BLUR_NONE;
 }
 
 static void normalize_controller_map_id(VitaChiakiConfig *cfg) {
@@ -700,7 +692,6 @@ void config_parse(VitaChiakiConfig *cfg) {
                                     &migrated_root_settings);
   migrate_latency_mode(cfg, &migrated_latency_mode);
   parse_background(cfg, settings);
-  parse_background_blur(cfg, settings);
   parse_theme(cfg, settings);
 
   // Security: runtime logging overrides are compile-time gated.
@@ -881,6 +872,13 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   fprintf(fp, "controller_map_id = %d\n", cfg->controller_map_id);
   fprintf(fp, "display_mode = %d\n", cfg->display_mode);
   fprintf(fp, "auto_relaunch_pct = %d\n", cfg->auto_relaunch_pct);
+  if (cfg->last_session_date > 0) {
+    fprintf(fp, "last_session_date = %d\n", cfg->last_session_date);
+    fprintf(fp, "last_session_minutes = %d\n", cfg->last_session_minutes);
+    fprintf(fp, "last_session_delay_ms = %d\n", cfg->last_session_delay_ms);
+    fprintf(fp, "last_session_height = %d\n", cfg->last_session_height);
+    fprintf(fp, "last_session_fps = %d\n", cfg->last_session_fps);
+  }
   BoolSerializeSpec bool_settings[] = {
       {"circle_btn_confirm", cfg->circle_btn_confirm},
       {"microphone", cfg->microphone},
@@ -910,8 +908,6 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   serialize_bool_settings(fp, bool_settings, sizeof(bool_settings) / sizeof(bool_settings[0]));
   fprintf(fp, "latency_mode = \"%s\"\n", serialize_latency_mode(cfg->latency_mode));
   fprintf(fp, "background = %d\n", (int)cfg->background);
-  fprintf(fp, "background_blur = %d\n", (int)cfg->background_blur);
-  fprintf(fp, "background_blur_glyphs = %d\n", (int)cfg->background_blur_glyphs);
   fprintf(fp, "theme = %d\n", (int)cfg->theme);
 
   // Save 3 custom map slots

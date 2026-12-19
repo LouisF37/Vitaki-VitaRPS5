@@ -21,6 +21,7 @@ typedef enum ui_home_detail_source_t {
   UI_HOME_DETAIL_SETTINGS,
   UI_HOME_DETAIL_CONTROLLER,
   UI_HOME_DETAIL_PROFILE,
+  UI_HOME_DETAIL_QUIT, /* VitaPlay beta 2 */
 } UiHomeDetailSource;
 
 /**

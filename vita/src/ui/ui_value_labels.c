@@ -41,37 +41,23 @@ const char *ui_label_fps(ChiakiVideoFPSPreset preset) {
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
   switch (mode) {
     case VITA_LATENCY_MODE_ULTRA_LOW:
-      return "Ultra Low (≈1.5 Mbps)";
+      return "Ultra Low (~1.5 Mbps)";
     case VITA_LATENCY_MODE_LOW:
-      return "Low (≈2.5 Mbps)";
+      return "Low (~2.5 Mbps)";
     case VITA_LATENCY_MODE_HIGH:
-      return "High (≈4.5 Mbps)";
+      return "High (~4.5 Mbps)";
     case VITA_LATENCY_MODE_MAX:
-      return "Max (≈6 Mbps)";
+      return "Max (~6 Mbps)";
     case VITA_LATENCY_MODE_EXTREME:
-      return "Extreme (≈10 Mbps)";
+      return "Extreme (~10 Mbps)";
     case VITA_LATENCY_MODE_BALANCED:
     default:
-      return "Balanced (≈3.5 Mbps)";
+      return "Balanced (~3.5 Mbps)";
   }
 }
 
 const char *ui_label_on_off(bool on) {
   return on ? "On" : "Off";
-}
-
-const char *ui_label_background_blur(VitaChiakiBackgroundBlur blur) {
-  switch (blur) {
-    case VITA_BACKGROUND_BLUR_SOFT:
-      return "Soft";
-    case VITA_BACKGROUND_BLUR_STRONG:
-      return "Strong";
-    case VITA_BACKGROUND_BLUR_DARK:
-      return "Dark";
-    case VITA_BACKGROUND_BLUR_NONE:
-    default:
-      return "None";
-  }
 }
 
 const char *ui_label_background(VitaChiakiBackground background) {

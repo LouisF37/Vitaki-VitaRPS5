@@ -34,8 +34,8 @@
 
 /**
  * ui_text_init() - Store font pointers and arm the deferred prewarm pass.
- * @regular: Proportional font loaded by init_ui() (Roboto-Regular.ttf).
- * @light:   Light font loaded by init_ui() (Roboto-Light.ttf), used by the SPEC
+ * @regular: Proportional font loaded by init_ui() (Inter-Regular.otf).
+ * @light:   Title font loaded by init_ui() (Poppins-Regular.ttf), used by the SPEC
  *           faces T20/T28/T40.  May be NULL: those faces then draw in Regular.
  *
  * Must be called after fonts are loaded and before ui_text_prewarm_step().

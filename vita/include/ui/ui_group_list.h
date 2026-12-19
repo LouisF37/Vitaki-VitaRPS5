@@ -16,6 +16,8 @@
 
 #include <stdbool.h>
 
+#include <vita2d.h>
+
 #include "ui/ui_component.h"
 #include "ui/ui_theme.h"
 
@@ -27,7 +29,13 @@ typedef struct ui_group_list_t {
   UiRect visible[UI_GROUP_MAX];
   UiRect hit[UI_GROUP_MAX];
   int focus_label_w[UI_GROUP_MAX];  ///< width of each label in the focused (T28) face
+  /** VitaPlay beta 2: optional icon per group, drawn left of the label (NULL: none). */
+  vita2d_texture *icons[UI_GROUP_MAX];
 } UiGroupList;
+
+/** ui_group_list_set_icons() - VitaPlay beta 2: one borrowed icon per group (NULL entries draw
+ * none), as VitaMoon's settings categories. */
+void ui_group_list_set_icons(UiGroupList *list, vita2d_texture *const *icons, int count);
 
 /** ui_group_list_init() - Set up @count groups (capped at UI_GROUP_MAX) with group 0 current. */
 void ui_group_list_init(UiGroupList *list, const char *const *names, int count);

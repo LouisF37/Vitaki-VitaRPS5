@@ -1,3 +1,14 @@
+# VitaPlay beta 2 design (validated by Louis on 19/12/2026)
+
+This section overrides the rest of this spec where they differ; the rest describes the XMB look VitaPlay inherited from VitaRPS5 4.2.2. The mock-ups are the design canvas "VitaPlay – proposition de design" (Home, Settings, stream menu, Connecting, themes and backgrounds, identity and icons).
+
+- **Look.** VitaMoon's: a side menu on the left of Home, Settings categories with icons on rounded highlights, Poppins for titles and focused names (the faces called Light) and Inter for text (the faces called Regular), Font Awesome and Material Design glyphs for icons (from VitaMoon's Nerd Font), outlined button symbols in VitaMoon's colours (Cross 9FD0FF, Circle FFA9C0, Triangle 8FE8B4, Square F2B8E8). The assets are drawn by `tools/design/make_assets.py`.
+- **Kept.** The Waves and Glyphs backgrounds and the five themes (Ocean, Ember, Orchid, Moss, Graphite), unchanged.
+- **Removed.** Background Blur (the setting and its two config keys; the menus are always sharp). The 1.4 Background Blur table and the `GLASS_*` veils below no longer apply.
+- **Home.** Side menu at x 32, rows of 44 px from y 82, 172 wide: Consoles, Settings, Controller, Profile, and Quit apart at y 432; a 1 px rule at x 218. The list and the info panel sit to its right (list from x 236, focused row at y 136, panel at y 136). L, R, Left, Right, a tap and a horizontal swipe change the entry, as the category bar did; Up and Down move in the list. Quit has one item, Quit VitaPlay, which closes the app. A console's info panel ends with Last session (date and length), Real delay (median) and Stream (resolution and frame rate) once a stream of 30 s or more has ended.
+- **Identity.** The VitaPlay mark: a rounded Play triangle crossed by a Waves ribbon, the part below the ribbon in the theme accent; the top bar draws it at 28 px beside "VitaPlay" in Poppins 20. The splash art, the bubble (icon0) and the LiveArea show the mark. No Sony logo: the PS5 and PS4 wordmarks are set in Poppins.
+- **Not in this beta.** The mock-up's large console card with a Play button and the row of console cards: Home keeps its list, which carries pairing, the filter, Options and long lists. The stream menu keeps its rows (ten in beta 2) on the left of the screen.
+
 # VitaRPS5 XMB build spec (issue #271, round 8)
 
 Baseline for engineers. The HTML mock in this folder is the visual reference (`xmb.html`, deep links in section 3); this file is the contract. Where they disagree, fix the mock. Native 960x544, one 8 px grid. Nothing here is built yet.

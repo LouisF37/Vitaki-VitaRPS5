@@ -18,14 +18,11 @@ const char *ui_label_resolution(ChiakiVideoResolutionPreset preset);
 /** ui_label_fps() - "30 FPS" or "60 FPS". */
 const char *ui_label_fps(ChiakiVideoFPSPreset preset);
 
-/** ui_label_latency_mode() - The mode name with its bitrate, e.g. "Balanced (≈3.5 Mbps)". */
+/** ui_label_latency_mode() - The mode name with its bitrate, e.g. "Balanced (~3.5 Mbps)". */
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode);
 
 /** ui_label_on_off() - "On" or "Off". */
 const char *ui_label_on_off(bool on);
-
-/** ui_label_background_blur() - "None", "Soft", "Strong" or "Dark". */
-const char *ui_label_background_blur(VitaChiakiBackgroundBlur blur);
 
 /** ui_label_background() - "Waves" or "Glyphs" (Waves when out of range). */
 const char *ui_label_background(VitaChiakiBackground background);

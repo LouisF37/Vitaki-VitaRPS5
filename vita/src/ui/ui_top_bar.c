@@ -39,6 +39,10 @@ static const char CLOCK_WIDEST[] = "00:00";
 static vita2d_texture *s_wifi_level[UI_WIFI_LEVEL_MAX + 1];
 static vita2d_texture *s_wifi_off = NULL;
 static vita2d_texture *s_battery = NULL;
+/* VitaPlay beta 2: the mark, as two masks tinted at draw time (text colour above the ribbon, the
+ * theme accent below it), next to the name in Poppins, as VitaMoon's top bar. */
+static vita2d_texture *s_mark_top = NULL;
+static vita2d_texture *s_mark_bottom = NULL;
 
 /** Cached system state, refreshed every UI_TOPBAR_POLL_MS. */
 static struct {
@@ -68,6 +72,8 @@ void ui_top_bar_init(void) {
   s_wifi_level[3] = ui_load_png_linear(GLYPH_DIR "wifi.png");
   s_wifi_off = ui_load_png_linear(GLYPH_DIR "wifi_off.png");
   s_battery = ui_load_png_linear(GLYPH_DIR "battery.png");
+  s_mark_top = ui_load_png_linear("app0:/assets/mark_top.png");
+  s_mark_bottom = ui_load_png_linear("app0:/assets/mark_bottom.png");
   s_sys.next_poll_us = 0;
   s_sys.wifi_level = UI_WIFI_LEVEL_NONE;
   s_banner.valid = false;
@@ -125,14 +131,20 @@ static void build_banner(const char *reason, int slot_w) {
   s_banner.valid = true;
 }
 
-/** Draw the logo scaled to UI_TOPBAR_H high; returns its drawn width (0 without a logo). */
+/** Draw the mark and the name; returns their drawn width. */
 static int draw_logo(void) {
-  if (!vita_rps5_logo)
-    return 0;
-  const float scale = (float)UI_TOPBAR_H / (float)vita2d_texture_get_height(vita_rps5_logo);
-  vita2d_draw_texture_tint_scale(vita_rps5_logo, (float)UI_MARGIN_X, (float)UI_TOP_Y, scale, scale,
-                                 ui_layer_color(UI_TEXT));
-  return (int)((float)vita2d_texture_get_width(vita_rps5_logo) * scale + 0.5f);
+  int x = UI_MARGIN_X;
+  if (s_mark_top && s_mark_bottom) {
+    const float scale = (float)UI_TOPBAR_MARK / (float)vita2d_texture_get_height(s_mark_top);
+    const float y = (float)(UI_TOP_Y + (UI_TOPBAR_H - UI_TOPBAR_MARK) / 2);
+    vita2d_draw_texture_tint_scale(s_mark_top, (float)x, y, scale, scale, ui_layer_color(UI_TEXT));
+    vita2d_draw_texture_tint_scale(s_mark_bottom, (float)x, y, scale, scale,
+                                   ui_layer_color(UI_ACCENT));
+    x += UI_TOPBAR_MARK + UI_TOPBAR_MARK_GAP;
+  }
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT, UI_APP_NAME);
+  x += ui_text_face_width(UI_FACE_T20, UI_APP_NAME);
+  return x - UI_MARGIN_X;
 }
 
 /** Draw Wi-Fi, battery icon and percent, right-aligned so the group ends at @right. */

@@ -60,6 +60,7 @@ typedef enum home_category_t {
   HOME_CAT_SETTINGS,
   HOME_CAT_CONTROLLER,
   HOME_CAT_PROFILE,
+  HOME_CAT_QUIT, /* VitaPlay beta 2: the side menu's last entry, as VitaMoon's */
 } HomeCategory;
 
 /** Item icons, in the order of HOME_ICON_FILES. */
@@ -78,14 +79,15 @@ typedef enum home_icon_t {
   HOME_ICON_SLOT3,
   HOME_ICON_SEARCH,
   HOME_ICON_PLUS,
+  HOME_ICON_QUIT,
   HOME_ICON_COUNT,
 } HomeIcon;
 
 #define HOME_ICON_DIR "app0:/assets/icons/"
 
 static const char *const HOME_ICON_FILES[HOME_ICON_COUNT] = {
-    "video",      "network", "display", "appearance", "controls", "advanced", "account",
-    "connection", "psn",     "slot1",   "slot2",      "slot3",    "search",   "plus",
+    "video", "network", "display", "appearance", "controls", "advanced", "account", "connection",
+    "psn",   "slot1",   "slot2",   "slot3",      "search",   "plus",     "quit",
 };
 
 /** A non-console row: name, optional second line, icon. */
@@ -113,11 +115,16 @@ static const HomeEntry PROFILE_ENTRIES[] = {
     {"PlayStation Network", NULL, HOME_ICON_PSN},
 };
 
+static const HomeEntry QUIT_ENTRIES[] = {
+    {"Quit VitaPlay", "Close the app", HOME_ICON_QUIT},
+};
+
 /* The detail panel reads the list rows in this order (ui_home_detail.h). */
 _Static_assert(HOME_CAT_CONSOLES == (int)UI_HOME_DETAIL_CONSOLES &&
                    HOME_CAT_SETTINGS == (int)UI_HOME_DETAIL_SETTINGS &&
                    HOME_CAT_CONTROLLER == (int)UI_HOME_DETAIL_CONTROLLER &&
-                   HOME_CAT_PROFILE == (int)UI_HOME_DETAIL_PROFILE,
+                   HOME_CAT_PROFILE == (int)UI_HOME_DETAIL_PROFILE &&
+                   HOME_CAT_QUIT == (int)UI_HOME_DETAIL_QUIT,
                "Home categories and detail sources must share one order");
 _Static_assert(sizeof(SETTINGS_ENTRIES) / sizeof(SETTINGS_ENTRIES[0]) == UI_SETTINGS_GROUP_COUNT,
                "Settings list and detail groups must match");
@@ -128,13 +135,13 @@ _Static_assert(sizeof(PROFILE_ENTRIES) / sizeof(PROFILE_ENTRIES[0]) == UI_PROFIL
                "Profile list and detail groups must match");
 
 static const char *const CATEGORY_LABELS[UI_CAT_COUNT] = {"Consoles", "Settings", "Controller",
-                                                          "Profile"};
+                                                          "Profile", "Quit"};
 
 /** The screen that Confirm opens for each category's items (Settings, Controller and Profile open
  * XMB pages). */
 static const UIScreenType CATEGORY_SCREENS[UI_CAT_COUNT] = {
-    UI_SCREEN_TYPE_MAIN, UI_SCREEN_TYPE_SETTINGS, UI_SCREEN_TYPE_CONTROLLER,
-    UI_SCREEN_TYPE_PROFILE};
+    UI_SCREEN_TYPE_MAIN, UI_SCREEN_TYPE_SETTINGS, UI_SCREEN_TYPE_CONTROLLER, UI_SCREEN_TYPE_PROFILE,
+    UI_SCREEN_TYPE_MAIN};
 
 /* Copy */
 static const char ROUTE_INTERNET[] = "\xC2\xB7 Internet";
@@ -217,7 +224,8 @@ void ui_home_init(void) {
 
   vita2d_texture *controller = ui_load_png_linear(HOME_ICON_DIR "controller.png");
   vita2d_texture *profile = ui_load_png_linear(HOME_ICON_DIR "profile.png");
-  vita2d_texture *category_icons[UI_CAT_COUNT] = {icon_play, icon_settings, controller, profile};
+  vita2d_texture *category_icons[UI_CAT_COUNT] = {icon_play, icon_settings, controller, profile,
+                                                  s_item_icons[HOME_ICON_QUIT]};
 
   ui_category_bar_init(&s_bar, category_icons, CATEGORY_LABELS);
   ui_xmb_list_init(&s_list);
@@ -418,6 +426,10 @@ static void refresh_items(const VitaChiakiHost *cooldown_host) {
     case HOME_CAT_PROFILE:
       s_item_count = fill_static_items(PROFILE_ENTRIES,
                                        (int)(sizeof(PROFILE_ENTRIES) / sizeof(PROFILE_ENTRIES[0])));
+      break;
+    case HOME_CAT_QUIT:
+      s_item_count =
+          fill_static_items(QUIT_ENTRIES, (int)(sizeof(QUIT_ENTRIES) / sizeof(QUIT_ENTRIES[0])));
       break;
     default:
       refresh_console_rows(cooldown_host);
@@ -638,6 +650,8 @@ static UIScreenType update_list(const UiInput *in) {
       open_pair_popup();
     } else if (filter_row_focused()) {
       ui_cards_edit_filter();
+    } else if (s_bar.focus == HOME_CAT_QUIT) {
+      context.quit_requested = true;
     } else if (s_bar.focus != HOME_CAT_CONSOLES) {
       next = open_category_screen();
     } else if (focused_card()) {

@@ -22,11 +22,13 @@
 #include <vita2d.h>
 
 /** The splash logo: first in the preload list, and the one image init_ui() takes itself. */
-#define UI_ASSET_LOGO_PATH "app0:/assets/Vita_RPS5_Logo.png"
+#define UI_ASSET_LOGO_PATH "app0:/assets/VitaPlay_logo.png"
 
-/** The two Roboto TTFs. The worker reads them whole (no decode) for vita2d_load_font_mem(). */
-#define UI_ASSET_FONT_REGULAR_PATH "app0:/assets/fonts/Roboto-Regular.ttf"
-#define UI_ASSET_FONT_LIGHT_PATH "app0:/assets/fonts/Roboto-Light.ttf"
+/** The two fonts (VitaPlay beta 2, as VitaMoon): Inter for text (the Regular faces) and Poppins
+ * for titles and focused names (the faces called Light). The worker reads them whole (no decode)
+ * for vita2d_load_font_mem(). Both under the SIL Open Font License, shipped next to them. */
+#define UI_ASSET_FONT_REGULAR_PATH "app0:/assets/fonts/Inter-Regular.otf"
+#define UI_ASSET_FONT_LIGHT_PATH "app0:/assets/fonts/Poppins-Regular.ttf"
 
 /** A decoded image: RGBA, 4 bytes per pixel in the order R, G, B, A, rows packed. */
 typedef struct {

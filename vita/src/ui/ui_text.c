@@ -1,6 +1,6 @@
 /**
  * @file ui_text.c
- * @brief Text rendering for the VitaRPS5 UI: the five SPEC type faces
+ * @brief Text rendering for the VitaPlay UI: the six type faces (Inter and Poppins)
  *
  * Eliminates first-frame atlas hitches and baseline jitter by:
  *  1. Pre-warming the vita2d_font glyph atlas for every type face before the
@@ -46,11 +46,11 @@ static const FaceSpec UI_FACE_TABLE[UI_FACE_COUNT] = {
  * Character set to bake into the atlas.
  *
  * ASCII printable range 0x20-0x7E followed by the non-ASCII glyphs the UI draws as text. Every one
- * must be in Roboto-Light.ttf and Roboto-Regular.ttf (Roboto has no arrows, squares, triangles or
- * circles: the callout arrow is a baked texture, see ui_arrow.c):
+ * must be in Inter-Regular.otf and Poppins-Regular.ttf (neither has arrows, squares, triangles or
+ * circles: the callout arrow is a baked texture, see ui_arrow.c; neither has U+2248, so the
+ * bitrate labels write "~"):
  *
  *   U+00B7  MIDDLE DOT  (controller page and mapping labels, Home route and filter text)
- *   U+2248  ALMOST EQUAL TO  (ui_value_labels.c bitrate labels)
  *   U+2022  BULLET  (the masked Account ID on the Profile page)
  *
  * The string literal uses UTF-8 encoding directly.
@@ -61,7 +61,6 @@ static const char UI_FONT_PREWARM_CHARSET[] =
     "`abcdefghijklmnopqrstuvwxyz{|}~"
     /* Extended glyphs (UTF-8): */
     "\xC2\xB7"     /* U+00B7  · */
-    "\xE2\x89\x88" /* U+2248  ≈ */
     "\xE2\x80\xA2" /* U+2022  • */
     ;
 
@@ -95,13 +94,14 @@ static const char UI_FONT_METRIC_PROBE[] = "Ag|";
 /*
  * Ascent approximation ratio: ascent = (line_height * NUMERATOR) / DENOMINATOR.
  *
- * Chosen empirically for Roboto where the cap-height plus a small internal
- * leading is roughly 80% (4/5) of the bounding-box height returned by
- * vita2d_font_text_height().  This is a fixed constant; if the font face
- * changes, re-measure and update both macros together.
+ * Chosen for each font from its line metrics (hhea ascender over ascender minus descender):
+ * Inter, the Regular faces, 1984 / 2478 = 0.80, the 4/5 Roboto had; Poppins, the Light faces,
+ * 1050 / 1400 = 0.75 (VitaPlay beta 2). If a font changes, re-measure and update them together.
  */
 #define UI_FONT_ASCENT_NUMERATOR 4
 #define UI_FONT_ASCENT_DENOMINATOR 5
+#define UI_FONT_LIGHT_ASCENT_NUMERATOR 3
+#define UI_FONT_LIGHT_ASCENT_DENOMINATOR 4
 
 /*
  * Stack buffer size for a single UTF-8 glyph sequence plus NUL terminator.
@@ -145,7 +145,7 @@ static uint64_t s_prewarm_first_glyph_us = 0;
 
 /**
  * compute_metrics_for_face() - Measure ascent and line-height for one face.
- * @f:    Font to probe (the regular font; Regular and Light share UPM/ascender).
+ * @f:    Font to probe: the one that draws the face.
  * @face: Face whose point size is measured and whose slot is populated.
  *
  * vita2d_font_text_height() returns the bounding-box height for the probe
@@ -175,7 +175,11 @@ static void compute_metrics_for_face(vita2d_font *f, UiFace face) {
     h = pt_size;
   }
   s_metrics[face].line_height = h;
-  s_metrics[face].ascent = (h * UI_FONT_ASCENT_NUMERATOR) / UI_FONT_ASCENT_DENOMINATOR;
+  if (UI_FACE_TABLE[face].weight == UI_WEIGHT_LIGHT && f == s_font_light)
+    s_metrics[face].ascent =
+        (h * UI_FONT_LIGHT_ASCENT_NUMERATOR) / UI_FONT_LIGHT_ASCENT_DENOMINATOR;
+  else
+    s_metrics[face].ascent = (h * UI_FONT_ASCENT_NUMERATOR) / UI_FONT_ASCENT_DENOMINATOR;
 #ifndef NDEBUG
   sceClibPrintf("[ui_text] size=%d h=%d ascent=%d line=%d (font=%p)\n", pt_size, h,
                 s_metrics[face].ascent, s_metrics[face].line_height, (const void *)f);
@@ -343,8 +347,8 @@ static vita2d_font *face_font(UiFace face, const char *caller) {
  * actually uses occupy atlas memory.  Its metrics (ascent, line-height) are
  * measured here, once, before its first glyph, rather than in ui_text_init() because some
  * FreeType/GXM code paths rasterize internally and require an active render pass.  Metrics come
- * from s_font_regular only: Roboto Regular and Roboto Light share the same UPM
- * and ascender, so a single canonical measurement per face is sufficient.
+ * from the face's own font (VitaPlay beta 2: Inter and Poppins do not share Roboto's common
+ * ascender), with that font's ascent ratio.
  *
  * Each multibyte UTF-8 sequence is drawn as a single call so vita2d's internal
  * UTF-8 decoder sees the full codepoint.  The glyphs, their order and the atlas that results are
@@ -364,7 +368,7 @@ int ui_text_prewarm_step(uint64_t budget_us, UiPrewarmReport *report) {
   vita2d_font *f = face_font(face, "ui_text_prewarm_step");
 
   if (!s_prewarm_metrics_done) {
-    compute_metrics_for_face(s_font_regular, face);
+    compute_metrics_for_face(f, face);
     s_prewarm_metrics_done = true;
     s_prewarm_metrics_us = sceKernelGetProcessTimeWide() - t0;
   }

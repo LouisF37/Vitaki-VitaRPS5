@@ -385,7 +385,22 @@ typedef enum ui_face_t {
  * C01 CategoryBar
  * ============================================================================ */
 
-#define UI_CAT_COUNT 4
+/* VitaPlay beta 2: the categories are a side menu on the left, as VitaMoon's Home (Consoles,
+ * Settings, Controller, Profile, then Quit at the bottom). The C01 slide constants below stay for
+ * the swipe. */
+#define UI_CAT_COUNT 5
+#define UI_SIDE_X 32
+#define UI_SIDE_Y 82
+#define UI_SIDE_W 172
+#define UI_SIDE_ROW_H 44
+#define UI_SIDE_GAP 8
+#define UI_SIDE_ICON 22
+#define UI_SIDE_ICON_X 14  /* from the row's left edge */
+#define UI_SIDE_TEXT_X 48  /* from the row's left edge */
+#define UI_SIDE_LAST_Y 432 /* Quit sits at the bottom, apart */
+#define UI_SIDE_DIVIDER_X 218
+#define UI_SIDE_DIVIDER_H 394
+#define UI_SIDE_FOCUS_PCT 14
 #define UI_CAT_BOX 64
 #define UI_CAT_ART 48
 #define UI_CAT_Y 104
@@ -407,18 +422,18 @@ typedef enum ui_face_t {
  * C02 XmbList
  * ============================================================================ */
 
-#define UI_LIST_X 224
-#define UI_LIST_Y 160
-#define UI_LIST_W 368
-#define UI_LIST_H 336
+#define UI_LIST_X 236
+#define UI_LIST_Y 104
+#define UI_LIST_W 356
+#define UI_LIST_H 392
 #define UI_ITEM_ICON 38
 #define UI_ROOM_ICON_GRID 48 /* Room icon in the Change-icon picker grid (SPEC C12) */
 #define UI_ROOM_ICON_RING 64 /* Room icon in the Connecting ring centre (SPEC C03) */
 #define UI_LIST_ICON_BOX 64
-#define UI_LIST_ICON_CX 256
-#define UI_LIST_TEXT_X 304
-#define UI_LIST_TEXT_W 288
-#define UI_LIST_FOCUS_Y 192
+#define UI_LIST_ICON_CX 268
+#define UI_LIST_TEXT_X 316
+#define UI_LIST_TEXT_W 276
+#define UI_LIST_FOCUS_Y 136
 #define UI_LIST_ROW_H 64
 /* A vertical swipe on Home moves the focus one row per this many px from touch-down (#331).
  * Tuned with UI_CAT_SWIPE_PX; the rationale is above it. */
@@ -637,6 +652,10 @@ typedef enum ui_face_t {
  * ============================================================================ */
 
 #define UI_TOPBAR_H 32
+/* VitaPlay beta 2: the mark (28 px, as VitaMoon's) and the gap to the name beside it. */
+#define UI_TOPBAR_MARK 28
+#define UI_TOPBAR_MARK_GAP 10
+#define UI_APP_NAME "VitaPlay"
 #define UI_TOPBAR_ICON 24
 #define UI_TOPBAR_GAP UI_S3
 #define UI_TOPBAR_ICON_GAP UI_S1
@@ -671,7 +690,7 @@ typedef enum ui_face_t {
  * ============================================================================ */
 
 #define UI_DETAIL_X 608
-#define UI_DETAIL_Y 192
+#define UI_DETAIL_Y 136
 #define UI_DETAIL_W 304
 #define UI_DETAIL_LOGO_H 48
 #define UI_DETAIL_KV_H 32
@@ -738,6 +757,12 @@ typedef enum ui_face_t {
 #define UI_GROUP_BAR_INSET UI_S2
 #define UI_GROUP_GLOW 14
 #define UI_GROUP_GLOW_PCT 20
+/* VitaPlay beta 2 (VitaMoon style): the highlight pill, the icon and the label beside it. */
+#define UI_GROUP_PILL_INSET 6
+#define UI_GROUP_ICON 20
+#define UI_GROUP_ICON_GAP 12
+#define UI_GROUP_CURRENT_PCT 10
+#define UI_GROUP_FOCUS_PCT 18
 
 /* ============================================================================
  * C08 SettingRow list, C09 Toggle, C10 ChoiceValue (ui_setting_list.c)

@@ -338,8 +338,10 @@ if(CHIAKI_IS_VITA)
         FILE res/assets/ps4.png assets/ps4.png
         FILE res/assets/controller_front.png assets/controller_front.png
         FILE res/assets/controller_back_clean.png assets/controller_back_clean.png
-        FILE res/assets/fonts/Roboto-Regular.ttf assets/fonts/Roboto-Regular.ttf
-        FILE res/assets/fonts/Roboto-Light.ttf assets/fonts/Roboto-Light.ttf
+        FILE res/assets/fonts/Inter-Regular.otf assets/fonts/Inter-Regular.otf
+        FILE res/assets/fonts/Poppins-Regular.ttf assets/fonts/Poppins-Regular.ttf
+        FILE res/assets/fonts/OFL-Inter.txt assets/fonts/OFL-Inter.txt
+        FILE res/assets/fonts/OFL-Poppins.txt assets/fonts/OFL-Poppins.txt
         # VitaRPS5 UI Assets - all consolidated in assets/ directory
         FILE assets/symbol_triangle.png assets/symbol_triangle.png
         FILE assets/symbol_circle.png assets/symbol_circle.png
@@ -365,6 +367,7 @@ if(CHIAKI_IS_VITA)
         FILE assets/icons/slot3.png assets/icons/slot3.png
         FILE assets/icons/search.png assets/icons/search.png
         FILE assets/icons/plus.png assets/icons/plus.png
+        FILE assets/icons/quit.png assets/icons/quit.png
         FILE assets/icons/wifi.png assets/icons/wifi.png
         FILE assets/icons/wifi_0.png assets/icons/wifi_0.png
         FILE assets/icons/wifi_1.png assets/icons/wifi_1.png
@@ -405,7 +408,9 @@ if(CHIAKI_IS_VITA)
         FILE assets/glyphs/hint_start.png assets/glyphs/hint_start.png
         FILE assets/glyphs/hint_select.png assets/glyphs/hint_select.png
         # Logos
-        FILE assets/Vita_RPS5_Logo.png assets/Vita_RPS5_Logo.png
+        FILE assets/VitaPlay_logo.png assets/VitaPlay_logo.png
+        FILE assets/mark_top.png assets/mark_top.png
+        FILE assets/mark_bottom.png assets/mark_bottom.png
         FILE assets/PS5_logo.png assets/PS5_logo.png
         FILE ../assets/psn-ca-bundle.pem assets/psn-ca-bundle.pem
     )

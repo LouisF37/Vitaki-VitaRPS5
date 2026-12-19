@@ -13,6 +13,7 @@
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/net/netctl.h>
 #include <psp2/power.h>
+#include <psp2/rtc.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -76,6 +77,12 @@ static ChiakiTakionRecvbufWindow recvbuf_last;
  * whether PIPE/CONSOLE_TS was already printed this session. All reset with the stream. */
 #define CONSOLE_READ_ATTEMPTS 4
 static ChiakiConsoleInfo console_prev;
+/* VitaPlay beta 2, Home's "Last session": a histogram of the stream's per-second real delay
+ * medians (1 ms buckets, the last one for 255 ms and more); reset with the stream. */
+#define LAST_SESSION_DELAY_BUCKETS 256u
+static uint16_t s_last_delay_hist[LAST_SESSION_DELAY_BUCKETS];
+static uint32_t s_last_delay_n;
+
 /* PIPE/HEARTBEAT (VitaPlay beta 2): totals at the previous line; reset with the stream. */
 static uint32_t hb_prev_rx;
 static uint32_t hb_prev_replies;
@@ -301,6 +308,10 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.console_target_kbps = 0;
   auto_relaunch_stream_reset();
   hb_prev_valid = false;
+  if (!preserve_recovery_state) {
+    memset(s_last_delay_hist, 0, sizeof(s_last_delay_hist));
+    s_last_delay_n = 0;
+  }
   context.stream.latency_p95_ms = 0;
   context.stream.latency_max_ms = 0;
   context.stream.latency_sample_n = 0;
@@ -1077,6 +1088,12 @@ void host_metrics_update_latency(void) {
         context.stream.latency_p95_ms =
             context.stream.latency_window_samples_ms[percentile_index(n, LATENCY_PERCENTILE_P95)];
         context.stream.latency_max_ms = context.stream.latency_window_samples_ms[n - 1];
+        /* VitaPlay beta 2: the session's per-second medians, for Home's "Last session". */
+        uint32_t bucket = context.stream.latency_p50_ms < LAST_SESSION_DELAY_BUCKETS - 1
+                              ? context.stream.latency_p50_ms
+                              : LAST_SESSION_DELAY_BUCKETS - 1;
+        s_last_delay_hist[bucket]++;
+        s_last_delay_n++;
       } else {
         context.stream.latency_p50_ms = 0;
         context.stream.latency_p95_ms = 0;
@@ -1463,4 +1480,36 @@ void host_metrics_update_latency(void) {
         context.stream.av_diag.sendbuf_overflow_count;
     context.stream.av_diag.last_log_us = now_us;
   }
+}
+
+/* VitaPlay beta 2: keep this stream's summary for Home's "Last session" (config, saved when the
+ * stream ends). Streams shorter than LAST_SESSION_MIN_S or without a delay sample are skipped. */
+#define LAST_SESSION_MIN_S 30u
+void host_metrics_store_last_session(uint32_t duration_s) {
+  if (duration_s < LAST_SESSION_MIN_S || s_last_delay_n == 0)
+    return;
+  uint32_t half = (s_last_delay_n + 1) / 2;
+  uint32_t seen = 0;
+  uint32_t median = 0;
+  for (uint32_t i = 0; i < LAST_SESSION_DELAY_BUCKETS; i++) {
+    seen += s_last_delay_hist[i];
+    if (seen >= half) {
+      median = i;
+      break;
+    }
+  }
+  SceDateTime now;
+  int date = 0;
+  if (sceRtcGetCurrentClockLocalTime(&now) >= 0)
+    date = now.year * 10000 + now.month * 100 + now.day;
+  const ChiakiConnectVideoProfile *profile = &context.stream.session.connect_info.video_profile;
+  context.config.last_session_date = date;
+  context.config.last_session_minutes = (int)((duration_s + 30u) / 60u);
+  context.config.last_session_delay_ms = (int)median;
+  context.config.last_session_height = (int)profile->height;
+  context.config.last_session_fps = (int)profile->max_fps;
+  context.config_persist_pending = true;
+  LOGD("HOME/LAST_SESSION date=%d minutes=%d delay_p50_ms=%u seconds=%u res=%u fps=%u", date,
+       context.config.last_session_minutes, median, s_last_delay_n, profile->height,
+       profile->max_fps);
 }

@@ -25,7 +25,8 @@
  * PSN OAuth tokens invalidated by migrate_auth_provenance() in config.c. */
 #define PSN_AUTH_PROVENANCE_CURRENT 1
 
-/// Strength of the blur / darkening drawn behind menus (SPEC C27). Stored as an int in the config.
+/// Blur levels of the background renderer (SPEC C27). VitaPlay beta 2 removed the setting: only
+/// None is ever used (config_background_blur()).
 typedef enum vita_chiaki_background_blur_t {
   VITA_BACKGROUND_BLUR_NONE = 0,
   VITA_BACKGROUND_BLUR_SOFT,
@@ -132,12 +133,16 @@ typedef struct vita_chiaki_config_t {
   bool faster_input;      // 4 ms floor between two input packets instead of 8 (12.4)
   bool report_zero_loss;  // diagnostic: tell the console nothing was lost (12.5)
   int auto_relaunch_pct;  // auto relaunch threshold, 50, 60 or 70 percent of the start target
+  /* VitaPlay beta 2: the last stream of 30 s or more, for Home ("Last session"). 0 = none. */
+  int last_session_date;      // YYYYMMDD, Vita local time
+  int last_session_minutes;   // length, rounded
+  int last_session_delay_ms;  // median of the per-second real delay
+  int last_session_height;    // 360, 540, 720 or 1080
+  int last_session_fps;       // 30 or 60
   VitaChiakiLatencyMode latency_mode;
   VitaLoggingConfig logging;
-  VitaChiakiBackground background;                  // Picture behind menus, default Waves
-  VitaChiakiBackgroundBlur background_blur;         // Blur of the Waves background, default None
-  VitaChiakiBackgroundBlur background_blur_glyphs;  // Blur of the Glyphs background, default None
-  VitaChiakiTheme theme;                            // XMB colour theme, default Ocean
+  VitaChiakiBackground background;  // Picture behind menus, default Waves
+  VitaChiakiTheme theme;            // XMB colour theme, default Ocean
   bool show_button_hints;    // Draw the button hint row on menus (not the in-stream exit hint)
   RoomIconTable room_icons;  // Per-console room icon choices, keyed by console MAC
 } VitaChiakiConfig;
@@ -149,19 +154,10 @@ void config_parse(VitaChiakiConfig *cfg);
 LegacyImportResult config_legacy_import_result(size_t *bytes_out);
 
 /**
- * config_background_blur() - The blur of the background currently selected (Waves or Glyphs).
- * @param cfg  Config to read; NULL gives None.
- * @return     The blur level to draw and to show in Settings.
+ * config_background_blur() - Always VITA_BACKGROUND_BLUR_NONE since VitaPlay beta 2, which removed
+ * Background Blur; kept for the background renderer, whose blur chain is therefore never used.
  */
 VitaChiakiBackgroundBlur config_background_blur(const VitaChiakiConfig *cfg);
-
-/**
- * config_set_background_blur() - Stores the blur of the background currently selected, leaving the
- * other background's remembered blur untouched.
- * @param cfg   Config to change; NULL is ignored.
- * @param blur  New blur level; a value outside the enum is ignored.
- */
-void config_set_background_blur(VitaChiakiConfig *cfg, VitaChiakiBackgroundBlur blur);
 
 /**
  * config_psn_account_id_in_use() - The account ID pairing and internet connect must use.

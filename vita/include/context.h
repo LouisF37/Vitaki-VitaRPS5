@@ -75,6 +75,9 @@ typedef struct vita_chiaki_context_t {
   VitaChiakiUIState ui_state;
   uint8_t num_hosts;
   volatile bool config_persist_pending;
+  /* VitaPlay beta 2: Home's Quit was chosen; draw_ui() returns after this frame and main()
+   * writes the config and the log before the app ends. UI thread only. */
+  bool quit_requested;
   VitaChiakiMessageLog *mlog;
 } VitaChiakiContext;
 

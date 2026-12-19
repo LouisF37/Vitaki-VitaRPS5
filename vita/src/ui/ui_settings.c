@@ -234,19 +234,6 @@ static void background_change(int step) {
   ui_settings_persist_config();
 }
 
-static const char *background_blur_text(void) {
-  return ui_label_background_blur(config_background_blur(&context.config));
-}
-
-/* The background draws the blur of the selected background every frame, so storing it applies it.
- */
-static void background_blur_change(int step) {
-  config_set_background_blur(&context.config, (VitaChiakiBackgroundBlur)wrap_index(
-                                                  (int)config_background_blur(&context.config),
-                                                  step, VITA_BACKGROUND_BLUR_COUNT));
-  ui_settings_persist_config();
-}
-
 static const char *display_mode_text(void) {
   switch (context.config.display_mode) {
     case VITA_DISPLAY_MODE_SMOOTH:
@@ -292,10 +279,6 @@ static const SettingDef APPEARANCE_ROWS[] = {
      NULL, background_text, background_change},
     {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
      NULL, theme_text, theme_change},
-    {"Background Blur", UI_SETTING_CHOICE,
-     "Blur the picture behind menus. Strong and Dark are softer and calmer. Remembered for each "
-     "background.",
-     NULL, background_blur_text, background_blur_change},
 };
 
 /* Controls */
@@ -700,6 +683,17 @@ static void update_description(void) {
 
 void ui_settings_init(void) {
   ui_group_list_init(&s_groups, GROUP_NAMES, UI_SETTINGS_GROUP_COUNT);
+  /* VitaPlay beta 2: each group with its icon, as VitaMoon's settings categories. */
+  static const char *const GROUP_ICON_FILES[UI_SETTINGS_GROUP_COUNT] = {
+      "app0:/assets/icons/video.png",    "app0:/assets/icons/network.png",
+      "app0:/assets/icons/display.png",  "app0:/assets/icons/appearance.png",
+      "app0:/assets/icons/controls.png", "app0:/assets/icons/advanced.png"};
+  static vita2d_texture *group_icons[UI_SETTINGS_GROUP_COUNT];
+  for (int i = 0; i < UI_SETTINGS_GROUP_COUNT; i++) {
+    if (!group_icons[i])
+      group_icons[i] = ui_load_png_linear(GROUP_ICON_FILES[i]);
+  }
+  ui_group_list_set_icons(&s_groups, group_icons, UI_SETTINGS_GROUP_COUNT);
   ui_setting_list_init(&s_pane);
   s_hints.count = 0;
   ui_settings_open(UI_SETTINGS_GROUP_VIDEO);

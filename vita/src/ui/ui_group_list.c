@@ -1,6 +1,8 @@
 /**
  * @file ui_group_list.c
- * @brief C07 GroupList (SPEC.md C07)
+ * @brief C07 GroupList (SPEC.md C07), drawn as VitaMoon's settings categories since VitaPlay beta
+ * 2: an icon and the name in Inter 16, a rounded highlight on the current group, brighter while the
+ * list has focus.
  */
 
 #include "ui/ui_group_list.h"
@@ -20,7 +22,13 @@ void ui_group_list_init(UiGroupList *list, const char *const *names, int count) 
                                 UI_PAGE_GROUP_W, UI_GROUP_ROW_H};
     list->hit[i] = ui_rect_hit_from_visible(list->visible[i], UI_TAP_MIN, UI_TAP_MIN);
     list->focus_label_w[i] = ui_text_face_width(UI_FACE_T28, names[i]);
+    list->icons[i] = NULL;
   }
+}
+
+void ui_group_list_set_icons(UiGroupList *list, vita2d_texture *const *icons, int count) {
+  for (int i = 0; i < list->count; i++)
+    list->icons[i] = i < count ? icons[i] : NULL;
 }
 
 void ui_group_list_set_current(UiGroupList *list, int index) {
@@ -33,25 +41,23 @@ void ui_group_list_draw(const UiGroupList *list) {
   for (int i = 0; i < list->count; i++) {
     const UiRect row = list->visible[i];
     const bool current = i == list->current;
-    const bool big = current && list->focused;
-    const UiFace face = big ? UI_FACE_T28 : UI_FACE_T20;
-    const int text_x = row.x + UI_GROUP_PAD;
-
-    if (big) {
-      const UiRect text = {text_x, row.y + (row.h - UI_T28_LINE) / 2, list->focus_label_w[i],
-                           UI_T28_LINE};
-      ui_glow_draw_rect(text, UI_GROUP_GLOW,
-                        ui_color_scale_alpha(UI_GLOW, (float)UI_GROUP_GLOW_PCT / 100.0f));
-      /* The one focus bar while the list has focus; the pane draws none then. */
-      ui_shape3_draw(UI_SHAPE3_BAR_56, row.x, row.y, row.w, UI_FILL_FOCUS);
-    }
+    const UiRect pill = {row.x, row.y + UI_GROUP_PILL_INSET, row.w,
+                         row.h - 2 * UI_GROUP_PILL_INSET};
     if (current) {
-      vita2d_draw_rectangle((float)row.x, (float)(row.y + UI_GROUP_BAR_INSET),
-                            (float)UI_GROUP_BAR_W, (float)(row.h - 2 * UI_GROUP_BAR_INSET),
-                            UI_TEXT);
+      ui_shape9_draw(
+          UI_SHAPE9_SM, pill,
+          ui_layer_color(UI_WHITE_PCT(list->focused ? UI_GROUP_FOCUS_PCT : UI_GROUP_CURRENT_PCT)));
     }
-    ui_text_draw_face_centered_v(face, text_x, row.y, row.h, current ? UI_TEXT : UI_TEXT_2,
-                                 list->names[i]);
+    const uint32_t colour = current ? UI_TEXT : UI_TEXT_2;
+    int text_x = row.x + UI_GROUP_PAD;
+    if (list->icons[i]) {
+      const float scale = (float)UI_GROUP_ICON / (float)vita2d_texture_get_width(list->icons[i]);
+      vita2d_draw_texture_tint_scale(list->icons[i], (float)text_x,
+                                     (float)(row.y + (row.h - UI_GROUP_ICON) / 2), scale, scale,
+                                     ui_layer_color(colour));
+      text_x += UI_GROUP_ICON + UI_GROUP_ICON_GAP;
+    }
+    ui_text_draw_face_centered_v(UI_FACE_T16, text_x, row.y, row.h, colour, list->names[i]);
   }
 }
 

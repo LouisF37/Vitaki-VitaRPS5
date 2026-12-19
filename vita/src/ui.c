@@ -488,15 +488,15 @@ static void startup_run_step(const StartupStep *step) {
 }
 
 /**
- * Roboto TTF bytes read by the preload worker. FreeType reads the font from this memory for as
- * long as the font lives, which is the whole run (fonts are never freed), so it is never freed
- * either. NULL when the font was opened from its file instead.
+ * Font bytes (Inter, Poppins) read by the preload worker. FreeType reads the font from this memory
+ * for as long as the font lives, which is the whole run (fonts are never freed), so it is never
+ * freed either. NULL when the font was opened from its file instead.
  */
 static uint8_t *s_font_data_regular = NULL;
 static uint8_t *s_font_data_light = NULL;
 
 /**
- * open_font() - Open a Roboto TTF, from the bytes the preload worker read when it has them.
+ * open_font() - Open a font file, from the bytes the preload worker read when it has them.
  * @path:     The TTF path (UI_ASSET_FONT_*_PATH).
  * @data_out: Where the owned TTF bytes are kept (see s_font_data_regular).
  *
@@ -518,7 +518,7 @@ static vita2d_font *open_font(const char *path, uint8_t **data_out) {
   return vita2d_load_font_file(path);
 }
 
-/** step_fonts() - Open the two Roboto weights and hand them to the text module. */
+/** step_fonts() - Open Inter (text) and Poppins (titles) and hand them to the text module. */
 static void step_fonts(void) {
   vita2d_font *font = open_font(UI_ASSET_FONT_REGULAR_PATH, &s_font_data_regular);
   vita2d_font *font_light = open_font(UI_ASSET_FONT_LIGHT_PATH, &s_font_data_light);
@@ -664,14 +664,15 @@ void init_ui() {
 /**
  * draw_ui() - Main UI rendering and event loop
  *
- * Infinite loop that:
+ * Loop that:
  * 1. Reads controller and touch input
  * 2. Handles global popups (error, debug menu, hints)
  * 3. Dispatches to the appropriate screen renderer
  * 4. Renders navigation overlay and global UI elements
  * 5. Swaps buffers and updates display
  *
- * This function never returns - it runs for the lifetime of the application.
+ * It returns only when the player chooses Quit on Home (VitaPlay beta 2); main() then writes
+ * the config and the log and ends the app.
  * Streaming mode bypasses all rendering to minimize latency.
  */
 void draw_ui() {
@@ -954,6 +955,15 @@ void draw_ui() {
       const uint64_t freeze_start_us = UI_WORK_START();
       ui_freeze_frame_end();
       UI_WORK_NOTE("popup_freeze", freeze_start_us);
+      /* VitaPlay beta 2: Home's Quit. Never during a stream (this branch is the menus). */
+      if (context.quit_requested) {
+        if (context.config_persist_pending) {
+          config_serialize_async(&context.config);
+          context.config_persist_pending = false;
+        }
+        LOGD("HOME/QUIT the player chose Quit");
+        return;
+      }
     } else {
       // Streaming active — render decoded frames from the UI thread.
       // This decouples GPU display from the Takion network receive thread,

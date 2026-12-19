@@ -23,6 +23,8 @@
 #include "ui/ui_theme.h"
 #include "ui/ui_value_labels.h"
 
+static const char QUIT_DESCRIPTION[] =
+    "Closes VitaPlay. Your settings are already saved and the session log is closed cleanly.";
 static const char UNKNOWN_ADDRESS[] = "Unknown";
 static const char NOT_SET[] = "Not Set";
 static const char FILTER_TITLE[] = "Filter";
@@ -100,6 +102,40 @@ static void set_console_message(const ConsoleCardInfo *card) {
   s_content.message_color = kind == UI_CONSOLE_MESSAGE_ERROR ? UI_ERR : UI_WARN;
 }
 
+/* VitaPlay beta 2: Home's "Last session" (config, written at the end of a stream of 30 s or more).
+ * The texts are rebuilt only when the stored summary changes. */
+static int s_last_built_date = -1;
+static int s_last_built_delay = -1;
+static int s_last_built_minutes = -1;
+static char s_last_when[32];
+static char s_last_delay[24];
+static char s_last_stream[24];
+
+static void add_last_session_rows(void) {
+  const VitaChiakiConfig *cfg = &context.config;
+  if (cfg->last_session_date <= 0)
+    return;
+  if (cfg->last_session_date != s_last_built_date ||
+      cfg->last_session_delay_ms != s_last_built_delay ||
+      cfg->last_session_minutes != s_last_built_minutes) {
+    static const char *const MONTHS[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const int month = (cfg->last_session_date / 100) % 100;
+    const int day = cfg->last_session_date % 100;
+    snprintf(s_last_when, sizeof(s_last_when), "%d %s, %d min", day,
+             (month >= 1 && month <= 12) ? MONTHS[month - 1] : "?", cfg->last_session_minutes);
+    snprintf(s_last_delay, sizeof(s_last_delay), "%d ms median", cfg->last_session_delay_ms);
+    snprintf(s_last_stream, sizeof(s_last_stream), "%dp, %d fps", cfg->last_session_height,
+             cfg->last_session_fps);
+    s_last_built_date = cfg->last_session_date;
+    s_last_built_delay = cfg->last_session_delay_ms;
+    s_last_built_minutes = cfg->last_session_minutes;
+  }
+  add_row("Last session", s_last_when, 0);
+  add_row("Real delay", s_last_delay, 0);
+  add_row("Stream", s_last_stream, 0);
+}
+
 /** Fill s_content for the console @card whose list row is @item. */
 static void build_console(const UiXmbItem *item, const ConsoleCardInfo *card) {
   const bool internet_ok = card->has_internet && psn_auth_token_is_valid((uint64_t)time(NULL));
@@ -121,6 +157,7 @@ static void build_console(const UiXmbItem *item, const ConsoleCardInfo *card) {
   add_row("Address", card->ip_address[0] ? card->ip_address : UNKNOWN_ADDRESS, 0);
   add_row("Route", ui_console_route_label(card->is_discovered, internet_ok), 0);
   add_row("Pairing", card->is_registered ? "Paired" : "Unpaired", 0);
+  add_last_session_rows();
 }
 
 /** The count line: "<N> consoles", or "\"<text>\": <N> found of <M>" while a filter is active. */
@@ -212,7 +249,6 @@ static void build_settings_rows(int group) {
     case UI_SETTINGS_GROUP_APPEARANCE:
       add_row("Background", ui_label_background(cfg->background), 0);
       add_row("Theme", ui_label_theme(cfg->theme), 0);
-      add_row("Background Blur", ui_label_background_blur(config_background_blur(cfg)), 0);
       break;
     case UI_SETTINGS_GROUP_CONTROLS:
       add_toggle_row("Microphone", cfg->microphone);
@@ -360,6 +396,9 @@ static void build_list_item(UiHomeDetailSource source, const UiXmbItem *item, in
       break;
     case UI_HOME_DETAIL_PROFILE:
       build_profile_rows(index);
+      break;
+    case UI_HOME_DETAIL_QUIT:
+      s_content.description = QUIT_DESCRIPTION;
       break;
     default:
       break;

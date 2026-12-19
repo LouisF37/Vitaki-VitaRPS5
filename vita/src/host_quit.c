@@ -83,6 +83,9 @@ void host_handle_quit_event(ChiakiEvent *event) {
         context.stream.freeze_engaged_count, context.stream.frame_loss_events);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+    if (had_streamed)
+      host_metrics_store_last_session(
+          (uint32_t)(start_us && end_us > start_us ? (end_us - start_us) / 1000000ULL : 0));
   }
   // Roll back session_generation for failed connections that never streamed.
   // This prevents "RP already in use" failures from inflating reconnect_gen.
