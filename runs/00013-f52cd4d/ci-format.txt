@@ -1,0 +1,12 @@
+vita/src/ui/ui_home.c:756:100: error: code should be clang-formatted [-Wclang-format-violations]
+ * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the Quit entry). When the
+                                                                                                   ^
+vita/src/ui/ui_home.c:756:122: error: code should be clang-formatted [-Wclang-format-violations]
+ * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the Quit entry). When the
+                                                                                                                         ^
+vita/src/ui/ui_home.c:757:75: error: code should be clang-formatted [-Wclang-format-violations]
+ * row directly above the focus is the item, which has faded out, D-pad up "Pair new device" is
+                                                                          ^
+vita/src/ui/ui_home.c:757:96: error: code should be clang-formatted [-Wclang-format-violations]
+ * row directly above the focus is the item, which has faded out, D-pad up "Pair new device" is
+                                                                                               ^
