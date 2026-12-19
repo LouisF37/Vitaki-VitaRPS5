@@ -17,6 +17,7 @@
 #include "ui/ui_home.h"
 #include "ui/ui_home_detail.h"
 #include "ui/ui_input.h"
+#include "ui/ui_internal.h"
 #include "ui/ui_page_frame.h"
 #include "ui/ui_scroll_indicator.h"
 #include "ui/ui_setting_list.h"
