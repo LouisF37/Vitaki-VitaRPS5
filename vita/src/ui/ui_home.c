@@ -164,6 +164,7 @@ static const char HINT_PAIR[] = "Pair";
 static const char HINT_PAIR_NEW_DEVICE[] = "Pair new device";
 static const char HINT_PLEASE_WAIT[] = "Please wait";
 static const char HINT_OPEN[] = "Open";
+static const char HINT_QUIT[] = "Quit"; /* VitaPlay beta 2: Confirm on Quit VitaPlay */
 static const char HINT_CATEGORY[] = "Category";
 static const char HINT_OPTIONS[] = "Options";
 static const char HINT_FILTER[] = "Filter";
@@ -752,7 +753,7 @@ static const char *console_confirm_verb(UiConsoleStatus status) {
  * Options column: Confirm Select, Cancel Back. Consoles with a console focused: Confirm with the
  * console's verb, Options, then L R Category (low priority). Cooldown shows "Please wait"
  * dimmed. The Pair new device item: Confirm Pair, L R Category. The Filter row: Confirm Filter,
- * Square Clear while a filter is active, L R Category. Other categories: Confirm Open. When the
+ * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the Quit entry). When the
  * row directly above the focus is the item, which has faded out, D-pad up "Pair new device" is
  * added last, so the row drops it first.
  */
@@ -776,7 +777,9 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
     const UiConsoleStatus status = consoles ? s_console_status[s_list.focus] : UI_CONSOLE_READY;
     out[n++] = (UiHintItem){
         .action = UI_BTN_CONFIRM,
-        .label = consoles ? console_confirm_verb(status) : HINT_OPEN,
+        .label = consoles                       ? console_confirm_verb(status)
+                 : s_bar.focus == HOME_CAT_QUIT ? HINT_QUIT
+                                                : HINT_OPEN,
         .dim = consoles && status == UI_CONSOLE_COOLDOWN,
     };
     if (consoles)
