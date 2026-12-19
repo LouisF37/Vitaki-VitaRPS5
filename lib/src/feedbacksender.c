@@ -13,6 +13,15 @@
 
 #define FEEDBACK_HISTORY_BUFFER_SIZE 0x10
 
+/* VitaPlay beta 2 (Faster Input): the floor in force this round. The pointer is published once by
+ * the stream connection after init; the value behind it may change at any time (stream menu). */
+static uint64_t feedback_state_min_ms(const ChiakiFeedbackSender *feedback_sender)
+{
+	const volatile uint32_t *live = feedback_sender->min_interval_ms_live;
+	uint32_t v = live ? *live : 0;
+	return v ? v : FEEDBACK_STATE_TIMEOUT_MIN_MS;
+}
+
 #ifdef __PSVITA__
 /* Thread priority hierarchy on PS Vita (lower number = higher priority).
  * Video decode (video.c), audio (audio.c), and Takion recv (takion.c) are
@@ -43,6 +52,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_feedback_sender_init(ChiakiFeedbackSender *
 	chiaki_controller_state_set_idle(&feedback_sender->controller_state);
 	feedback_sender->controller_seq_counter = 0;
 	feedback_sender->should_stop = false;
+	feedback_sender->min_interval_ms_live = NULL;
 	feedback_sender->controller_state_changed = false;
 
 	feedback_sender->state_seq_num = 0;
@@ -528,11 +538,12 @@ static void *feedback_sender_thread_func(void *user)
 		{
 			uint64_t now = chiaki_time_now_monotonic_ms();
 			uint64_t since_last_send = now - last_send_ms;
-			if(since_last_send < FEEDBACK_STATE_TIMEOUT_MIN_MS)
+			uint64_t min_ms = feedback_state_min_ms(feedback_sender);
+			if(since_last_send < min_ms)
 			{
 				floor_pending = true;
 				send_feedback_state = false;
-				next_timeout = FEEDBACK_STATE_TIMEOUT_MIN_MS - since_last_send;
+				next_timeout = min_ms - since_last_send;
 			}
 			else
 			{

@@ -439,6 +439,83 @@ static void auto_relaunch_change(int step) {
   ui_settings_persist_config();
 }
 
+/* VitaPlay beta 2 (docs/design/streaming.md, section 12). The live ones go to the running
+ * session at once; outside a stream the next stream start copies them. */
+
+static bool heartbeat_reply_is_on(void) {
+  return context.config.heartbeat_reply;
+}
+
+static void heartbeat_reply_change(int step) {
+  (void)step;
+  context.config.heartbeat_reply = !context.config.heartbeat_reply;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool fast_idr_is_on(void) {
+  return context.config.fast_idr_request;
+}
+
+static void fast_idr_change(int step) {
+  (void)step;
+  context.config.fast_idr_request = !context.config.fast_idr_request;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool smooth_catchup_is_on(void) {
+  return context.config.smooth_catchup;
+}
+
+static void smooth_catchup_change(int step) {
+  (void)step;
+  context.config.smooth_catchup = !context.config.smooth_catchup;
+  ui_settings_persist_config();
+}
+
+static bool faster_input_is_on(void) {
+  return context.config.faster_input;
+}
+
+static void faster_input_change(int step) {
+  (void)step;
+  context.config.faster_input = !context.config.faster_input;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool zero_loss_is_on(void) {
+  return context.config.report_zero_loss;
+}
+
+static void zero_loss_change(int step) {
+  (void)step;
+  context.config.report_zero_loss = !context.config.report_zero_loss;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static const char *relaunch_pct_text(void) {
+  switch (context.config.auto_relaunch_pct) {
+    case 60:
+      return "60 %";
+    case 70:
+      return "70 %";
+    default:
+      return "50 %";
+  }
+}
+
+static void relaunch_pct_change(int step) {
+  static const int PCTS[] = {50, 60, 70};
+  int i = context.config.auto_relaunch_pct == 60   ? 1
+          : context.config.auto_relaunch_pct == 70 ? 2
+                                                   : 0;
+  context.config.auto_relaunch_pct = PCTS[wrap_index(i, step, 3)];
+  ui_settings_persist_config();
+}
+
 static bool frame_records_is_on(void) {
   return context.config.frame_records;
 }
@@ -463,9 +540,32 @@ static const SettingDef ADVANCED_ROWS[] = {
      "decoder if refused. From the next stream; restart VitaPlay after turning it off.",
      two_step_is_on, NULL, two_step_change},
     {"Auto Relaunch (Test)", UI_SETTING_TOGGLE,
-     "Reconnect when the console has cut its bitrate below half for 60 s on a good link (strong "
-     "signal, under 0.5 % loss). At most once every 5 minutes; costs a few seconds.",
+     "Reconnect when the console has kept its bitrate under the threshold below for 60 s on a "
+     "good link (strong signal, under 0.5 % loss). At most once every 5 minutes.",
      auto_relaunch_is_on, NULL, auto_relaunch_change},
+    {"Auto Relaunch Threshold", UI_SETTING_CHOICE,
+     "Auto Relaunch reconnects when the console's bitrate stays under this share of its start. "
+     "60 and 70 % relaunch sooner.",
+     NULL, relaunch_pct_text, relaunch_pct_change},
+    {"Heartbeat Reply (Test)", UI_SETTING_TOGGLE,
+     "Answer the console's heartbeats at once, so it measures the real round trip. Also in the "
+     "stream menu.",
+     heartbeat_reply_is_on, NULL, heartbeat_reply_change},
+    {"Fast Key-Frame Request (Test)", UI_SETTING_TOGGLE,
+     "After a loss, ask again for a key frame after 200 ms instead of 1 s, up to 4 times. Also in "
+     "the stream menu.",
+     fast_idr_is_on, NULL, fast_idr_change},
+    {"Smooth Catch-up (Test)", UI_SETTING_TOGGLE,
+     "In Smooth, drop the oldest picture when two have waited for 20 refreshes in a row. Also in "
+     "the stream menu.",
+     smooth_catchup_is_on, NULL, smooth_catchup_change},
+    {"Faster Input (Test)", UI_SETTING_TOGGLE,
+     "Send button and stick changes 4 ms apart at least, instead of 8. Also in the stream menu.",
+     faster_input_is_on, NULL, faster_input_change},
+    {"Report Zero Loss (Diagnostic)", UI_SETTING_TOGGLE,
+     "For a measuring session only: tell the console no packet was lost. Also in the stream "
+     "menu.",
+     zero_loss_is_on, NULL, zero_loss_change},
     {"Frame Records", UI_SETTING_TOGGLE,
      "Write one line per frame in the session log. Turn off to measure what the log costs.",
      frame_records_is_on, NULL, frame_records_change},

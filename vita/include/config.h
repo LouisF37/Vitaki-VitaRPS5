@@ -124,6 +124,14 @@ typedef struct vita_chiaki_config_t {
   bool two_step_decoder;      // T12: internal two-step decoder at 540p and 720p, falls back (off)
   bool auto_relaunch;         // patch 17: restart when the console's bitrate collapses (off)
   bool frame_records;         // R, D and V records in the session log (on)
+  /* VitaPlay beta 2 (docs/design/streaming.md, section 12): tests, all off by default. Each one
+   * is in Settings > Advanced and in the stream menu, and applies live. */
+  bool heartbeat_reply;   // answer each console heartbeat at once (12.1)
+  bool fast_idr_request;  // re-request a key frame after 200 ms, at most 4 times (12.2)
+  bool smooth_catchup;    // Smooth drops the oldest picture of a lasting backlog (12.3)
+  bool faster_input;      // 4 ms floor between two input packets instead of 8 (12.4)
+  bool report_zero_loss;  // diagnostic: tell the console nothing was lost (12.5)
+  int auto_relaunch_pct;  // auto relaunch threshold, 50, 60 or 70 percent of the start target
   VitaChiakiLatencyMode latency_mode;
   VitaLoggingConfig logging;
   VitaChiakiBackground background;                  // Picture behind menus, default Waves

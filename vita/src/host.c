@@ -26,6 +26,17 @@
 #include <chiaki/session.h>
 #include <time.h>
 
+/* VitaPlay beta 2: copy the live test switches into the session (docs/design/streaming.md 12).
+ * Called after chiaki_session_init() and whenever the stream menu flips one; the core reads them
+ * live. Any thread: each is one aligned word. */
+void host_apply_live_tests(void) {
+  ChiakiSession *session = &context.stream.session;
+  session->heartbeat_reply = context.config.heartbeat_reply;
+  session->fast_idr_request = context.config.fast_idr_request;
+  session->report_zero_loss = context.config.report_zero_loss;
+  session->feedback_min_ms = context.config.faster_input ? 4u : 0u;
+}
+
 static void request_stream_stop(const char *reason);
 
 #define HINT_DURATION_LINK_WAIT_US (3 * 1000 * 1000ULL)
@@ -446,6 +457,7 @@ int host_stream(VitaChiakiHost *host) {
     }
     goto cleanup;
   }
+  host_apply_live_tests();
   if (resume_inputs && err == CHIAKI_ERR_SUCCESS) {
     context.stream.inputs_ready = true;
     context.stream.inputs_resume_pending = false;
@@ -510,13 +522,14 @@ int host_stream(VitaChiakiHost *host) {
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[512];
+    char rec[640];
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
         "latency_mode=%d|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|show_latency=%d|"
         "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
-        "frame_records=%d|clamp_soft_restart=%d\n",
+        "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|fast_idr=%d|"
+        "smooth_catchup=%d|faster_input=%d|zero_loss=%d|relaunch_pct=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
         profile.height, profile.max_fps, profile.bitrate, (int)context.config.latency_mode,
@@ -525,7 +538,10 @@ int host_stream(VitaChiakiHost *host) {
         context.config.long_decode_queue ? 1 : 0, context.config.spaced_decoder_calls ? 1 : 0,
         context.config.display_mode, context.config.two_step_decoder ? 1 : 0,
         context.config.auto_relaunch ? 1 : 0, context.config.frame_records ? 1 : 0,
-        context.config.clamp_soft_restart_bitrate ? 1 : 0);
+        context.config.clamp_soft_restart_bitrate ? 1 : 0, context.config.heartbeat_reply ? 1 : 0,
+        context.config.fast_idr_request ? 1 : 0, context.config.smooth_catchup ? 1 : 0,
+        context.config.faster_input ? 1 : 0, context.config.report_zero_loss ? 1 : 0,
+        context.config.auto_relaunch_pct);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

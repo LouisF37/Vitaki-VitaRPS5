@@ -277,6 +277,14 @@ typedef struct chiaki_session_t
 	bool stream_restart_requested;
 	bool stream_restart_profile_valid;
 	ChiakiConnectVideoProfile stream_restart_profile;
+
+	/* VitaPlay beta 2 test switches (docs/design/streaming.md, section 12). The app sets them
+	 * after chiaki_session_init() and may flip them during the stream (stream menu); the core
+	 * reads them live, so each one is a single aligned word. All off/0 after init. */
+	volatile bool heartbeat_reply;       // answer each console HEARTBEAT at once
+	volatile bool fast_idr_request;      // re-request a key frame after 200 ms, not 1 s
+	volatile bool report_zero_loss;      // diagnostic: congestion reports always say 0 lost
+	volatile uint32_t feedback_min_ms;   // floor between two input state packets, 0 = 8 ms
 } ChiakiSession;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_init(ChiakiSession *session, ChiakiConnectInfo *connect_info, ChiakiLog *log);

@@ -37,6 +37,11 @@ typedef struct chiaki_congestion_control_t
 	// wrap is harmless and each read is a single aligned word.
 	volatile uint32_t total_received;
 	volatile uint32_t total_lost;
+
+	// VitaPlay beta 2 diagnostic (docs/design/streaming.md section 12.5): when it points at true,
+	// every report says 0 lost. Set by the stream connection before start (NULL = off); the
+	// flag behind it is ChiakiSession.report_zero_loss, flipped live by the app.
+	const volatile bool *report_zero_loss;
 } ChiakiCongestionControl;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionControl *control, ChiakiTakion *takion, ChiakiPacketStats *stats, ChiakiLog *log);

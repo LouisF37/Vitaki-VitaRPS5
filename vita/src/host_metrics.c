@@ -76,6 +76,12 @@ static ChiakiTakionRecvbufWindow recvbuf_last;
  * whether PIPE/CONSOLE_TS was already printed this session. All reset with the stream. */
 #define CONSOLE_READ_ATTEMPTS 4
 static ChiakiConsoleInfo console_prev;
+/* PIPE/HEARTBEAT (VitaPlay beta 2): totals at the previous line; reset with the stream. */
+static uint32_t hb_prev_rx;
+static uint32_t hb_prev_replies;
+static uint32_t hb_prev_fail;
+static uint32_t hb_prev_own;
+static bool hb_prev_valid;
 static bool console_ts_printed;
 
 /* PIPE/SPS and PIPE/SPS_REPEAT: the probe version at the last look (a new copy is taken only when
@@ -294,6 +300,7 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.latency_p50_ms = 0;
   context.stream.console_target_kbps = 0;
   auto_relaunch_stream_reset();
+  hb_prev_valid = false;
   context.stream.latency_p95_ms = 0;
   context.stream.latency_max_ms = 0;
   context.stream.latency_sample_n = 0;
@@ -650,6 +657,58 @@ static void host_metrics_session_record(uint64_t now_us) {
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
 
+/* VitaPlay beta 2, PIPE/HEARTBEAT (docs/design/streaming.md 12.1): once a second, the arrival
+ * times of the console's heartbeats since the last line (monotonic ms, the clock of the session
+ * log's records divided by 1000), our answers, and when our own once-a-second heartbeat left.
+ * Copies the receive thread's info under its sequence lock like host_metrics_report_console(). */
+
+static void host_metrics_report_heartbeat(ChiakiStreamConnection *stream_connection) {
+  ChiakiConsoleInfo cur;
+  bool copied = false;
+  for (int attempt = 0; attempt < CONSOLE_READ_ATTEMPTS && !copied; attempt++) {
+    uint32_t lock_before = stream_connection->console_info_lock;
+    if (lock_before & 1)
+      continue;
+    __sync_synchronize();
+    cur = stream_connection->console_info;
+    __sync_synchronize();
+    copied = stream_connection->console_info_lock == lock_before;
+  }
+  if (!copied)
+    return;  // try again next second; the ring keeps the last 16 arrivals
+  uint32_t own_sent = stream_connection->hb_own_sent;
+  uint32_t own_last_ms = stream_connection->hb_own_last_ms;
+  if (!hb_prev_valid || cur.hb_rx < hb_prev_rx) {
+    hb_prev_valid = true;
+    hb_prev_rx = 0;
+    hb_prev_replies = 0;
+    hb_prev_fail = 0;
+    hb_prev_own = own_sent;
+  }
+  uint32_t rx_win = cur.hb_rx - hb_prev_rx;
+  uint32_t shown = rx_win < CHIAKI_CONSOLE_INFO_HB_RING ? rx_win : CHIAKI_CONSOLE_INFO_HB_RING;
+  char at[CHIAKI_CONSOLE_INFO_HB_RING * 12 + 8];
+  size_t len = 0;
+  at[0] = '\0';
+  for (uint32_t i = shown; i > 0; i--) {
+    uint64_t ms = cur.hb_rx_ms_ring[(cur.hb_rx - i) % CHIAKI_CONSOLE_INFO_HB_RING];
+    int n = snprintf(at + len, sizeof(at) - len, "%s%llu", len ? "," : "", (unsigned long long)ms);
+    if (n < 0 || (size_t)n >= sizeof(at) - len)
+      break;
+    len += (size_t)n;
+  }
+  LOGD(
+      "PIPE/HEARTBEAT rx_win=%u rx_total=%u rx_ms=[%s]%s replies_win=%u reply_fail_win=%u "
+      "reply=%d own_win=%u own_last_ms=%u",
+      rx_win, cur.hb_rx, at, rx_win > shown ? "..." : "", cur.hb_replies - hb_prev_replies,
+      cur.hb_reply_fail - hb_prev_fail, context.stream.session.heartbeat_reply ? 1 : 0,
+      own_sent - hb_prev_own, own_last_ms);
+  hb_prev_rx = cur.hb_rx;
+  hb_prev_replies = cur.hb_replies;
+  hb_prev_fail = cur.hb_reply_fail;
+  hb_prev_own = own_sent;
+}
+
 /* The console's latest target in kbps (0 if none yet), read with the console_info seqlock as
  * host_metrics_report_console() does. */
 static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connection) {
@@ -698,6 +757,8 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
   if (context.stream.stop_requested || context.stream.fast_restart_active)
     return;
 
+  /* VitaPlay beta 2: the threshold the player picked (50, 60 or 70), read every second. */
+  s_auto_relaunch.low_pct = (uint32_t)context.config.auto_relaunch_pct;
   int rssi = (int)context.stream.wifi_rssi;
   AutoRelaunch before = s_auto_relaunch;
   AutoRelaunchEvent ev =
@@ -705,7 +766,7 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
   switch (ev) {
     case AUTO_RELAUNCH_START_SEEN:
       LOGD("AUTO/RELAUNCH start target=%u kbps (relaunch below %u kbps for %u s)", target_kbps,
-           (unsigned)((uint64_t)target_kbps * AUTO_RELAUNCH_LOW_PCT / 100u),
+           (unsigned)((uint64_t)target_kbps * s_auto_relaunch.low_pct / 100u),
            AUTO_RELAUNCH_LOW_SECONDS);
       break;
     case AUTO_RELAUNCH_WATCHING:
@@ -736,7 +797,7 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
       LOGW(
           "AUTO/RELAUNCH reconnecting: target %u kbps under %u%% of start %u kbps for %u s, loss "
           "%u of %u packets, rssi %d",
-          target_kbps, AUTO_RELAUNCH_LOW_PCT, s_auto_relaunch.start_kbps, before.low_seconds + 1,
+          target_kbps, s_auto_relaunch.low_pct, s_auto_relaunch.start_kbps, before.low_seconds + 1,
           run_lost, run_total, rssi);
       char rec[256];
       int n = sceClibSnprintf(rec, sizeof(rec),
@@ -973,6 +1034,8 @@ void host_metrics_update_latency(void) {
       rssi_probe_us_last = (uint32_t)(sceKernelGetProcessTimeWide() - probe_start_us);
     }
     auto_relaunch_tick(stream_connection, now_us);
+    if (metrics_log_on())
+      host_metrics_report_heartbeat(stream_connection);
 
     // Count low-fps health once per metrics window (about 1 second), not per frame.
     if (low_fps_window) {

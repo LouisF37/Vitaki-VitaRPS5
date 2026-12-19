@@ -48,7 +48,7 @@ static void drop_unallocated_frame(ChiakiVideoReceiver *video_receiver, uint64_t
 // (12) so it doesn't also fire on every initial force-spanned detection.
 #define VIDEO_CORRUPT_REPORT_GROWTH_BYPASS_SPAN 32
 #define IDR_REQUEST_COOLDOWN_MS 100
-#define IDR_REQUEST_TIMEOUT_MS 1000
+#define IDR_REQUEST_TIMEOUT_MS CHIAKI_IDR_TIMEOUT_MS // VitaPlay beta 2: see chiaki_idr_request_timeout_ms()
 #define CASCADE_SKIP_THRESHOLD 3
 
 // --- D5: console->Vita video delivery-pattern probe (GH #251) --------------
@@ -265,7 +265,9 @@ static void video_receiver_maybe_request_idr(ChiakiVideoReceiver *video_receiver
 	if(video_receiver->idr_request_pending)
 	{
 		uint64_t idr_age_ms = now_ms - video_receiver->idr_request_start_ms;
-		if(idr_age_ms > IDR_REQUEST_TIMEOUT_MS)
+		bool fast = video_receiver->session->fast_idr_request;
+		uint64_t timeout_ms = chiaki_idr_request_timeout_ms(fast, video_receiver->idr_fast_repeats);
+		if(idr_age_ms > timeout_ms)
 		{
 			CHIAKI_LOGW(video_receiver->log,
 				"IDR request timed out after %llu ms (%s), clearing pending state",
@@ -273,6 +275,8 @@ static void video_receiver_maybe_request_idr(ChiakiVideoReceiver *video_receiver
 				reason ? reason : "unknown");
 			video_receiver->idr_request_pending = false;
 			video_receiver->idr_request_start_ms = 0;
+			if(timeout_ms == CHIAKI_IDR_FAST_TIMEOUT_MS)
+				video_receiver->idr_fast_repeats++;
 		}
 	}
 
@@ -349,6 +353,7 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 	video_receiver->units_expected_ewma_x8 = 0;
 	video_receiver->idr_request_pending = false;
 	video_receiver->idr_request_start_ms = 0;
+	video_receiver->idr_fast_repeats = 0;
 	video_receiver->old_frame_rejects_window = 0;
 	video_receiver->last_idr_request_ms = 0;
 	video_receiver->consecutive_missing_ref = 0;
@@ -820,6 +825,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			video_receiver->consecutive_missing_ref = 0;
 			video_receiver->drift_submit_streak = 0;
 			video_receiver->cascade_reset_attempts = 0;
+			video_receiver->idr_fast_repeats = 0;
 
 			uint64_t islice_now_ms = chiaki_time_now_monotonic_ms();
 			uint64_t idr_age_ms = (video_receiver->idr_request_pending && islice_now_ms >= video_receiver->idr_request_start_ms)

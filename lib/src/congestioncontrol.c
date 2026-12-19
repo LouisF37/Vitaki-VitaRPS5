@@ -57,6 +57,11 @@ static void *congestion_control_thread_func(void *user)
 			}
 		}
 
+		/* VitaPlay beta 2 diagnostic: tell the console nothing was lost. The CONGESTION/LOSS
+		 * line still shows what would have been sent (reported_precap) next to the 0. */
+		if(control->report_zero_loss && *control->report_zero_loss)
+			reported_lost = 0;
+
 		ChiakiTakionCongestionPacket packet = { 0 };
 		packet.received = (uint16_t)received;
 		packet.lost = (uint16_t)reported_lost;

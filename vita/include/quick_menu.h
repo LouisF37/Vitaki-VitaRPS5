@@ -18,19 +18,36 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** The rows, top to bottom. */
-enum { QM_RESUME, QM_STATS, QM_DISPLAY, QM_SPACING, QM_RELAUNCH, QM_QUIT, QM_COUNT };
+/** The rows, top to bottom. Beta 2: the five test switches join the menu so an A-B-A test runs
+ * in one stream; Spaced decoder calls stays in Settings only. */
+enum {
+  QM_RESUME,
+  QM_STATS,
+  QM_DISPLAY,
+  QM_HEARTBEAT,
+  QM_FAST_IDR,
+  QM_CATCHUP,
+  QM_FAST_INPUT,
+  QM_ZERO_LOSS,
+  QM_RELAUNCH,
+  QM_QUIT,
+  QM_COUNT
+};
 
 /** What an input asks for. */
 typedef enum {
   QM_ACT_NONE,
-  QM_ACT_OPEN,             ///< the menu just opened
-  QM_ACT_CLOSE,            ///< back to the game
-  QM_ACT_TOGGLE_STATS,     ///< statistics on screen on or off (the menu stays)
-  QM_ACT_CYCLE_DISPLAY,    ///< next display mode (the menu stays)
-  QM_ACT_TOGGLE_SPACING,   ///< spaced decoder calls on or off (the menu stays)
-  QM_ACT_TOGGLE_RELAUNCH,  ///< auto relaunch on or off (the menu stays)
-  QM_ACT_QUIT,             ///< quit the stream (second press on Quit)
+  QM_ACT_OPEN,               ///< the menu just opened
+  QM_ACT_CLOSE,              ///< back to the game
+  QM_ACT_TOGGLE_STATS,       ///< statistics on screen on or off (the menu stays)
+  QM_ACT_CYCLE_DISPLAY,      ///< next display mode (the menu stays)
+  QM_ACT_TOGGLE_HEARTBEAT,   ///< heartbeat reply on or off (the menu stays)
+  QM_ACT_TOGGLE_FAST_IDR,    ///< fast key-frame request on or off (the menu stays)
+  QM_ACT_TOGGLE_CATCHUP,     ///< Smooth catch-up on or off (the menu stays)
+  QM_ACT_TOGGLE_FAST_INPUT,  ///< faster input on or off (the menu stays)
+  QM_ACT_TOGGLE_ZERO_LOSS,   ///< zero-loss diagnostic on or off (the menu stays)
+  QM_ACT_TOGGLE_RELAUNCH,    ///< auto relaunch on or off (the menu stays)
+  QM_ACT_QUIT,               ///< quit the stream (second press on Quit)
 } QmAction;
 
 /** The button bits to read, so the logic needs no SDK header (host_input.c passes SCE_CTRL_*). */
@@ -49,13 +66,14 @@ typedef struct {
   int touch_row;     ///< row the finger went down on; -1 none, -2 outside, -3 wait for lift
 } QuickMenu;
 
-/* Layout on the 960 x 544 screen, shared by the drawing and the touch test. */
-#define QM_X 270
-#define QM_Y 88
-#define QM_W 420
-#define QM_HEAD 56
-#define QM_ROW_H 44
-#define QM_FOOT 40
+/* Layout on the 960 x 544 screen, shared by the drawing and the touch test. Beta 2: the panel
+ * sits on the left as in the design mock-ups, ten rows tall. */
+#define QM_X 48
+#define QM_Y 32
+#define QM_W 400
+#define QM_HEAD 50
+#define QM_ROW_H 38
+#define QM_FOOT 34
 #define QM_H (QM_HEAD + QM_COUNT * QM_ROW_H + QM_FOOT)
 
 /** Row under (x, y) in screen pixels: the row index, -1 inside the panel but on no row, -2 outside.
@@ -104,8 +122,16 @@ static inline QmAction qm_activate(QuickMenu *m, int row) {
       return QM_ACT_TOGGLE_STATS;
     case QM_DISPLAY:
       return QM_ACT_CYCLE_DISPLAY;
-    case QM_SPACING:
-      return QM_ACT_TOGGLE_SPACING;
+    case QM_HEARTBEAT:
+      return QM_ACT_TOGGLE_HEARTBEAT;
+    case QM_FAST_IDR:
+      return QM_ACT_TOGGLE_FAST_IDR;
+    case QM_CATCHUP:
+      return QM_ACT_TOGGLE_CATCHUP;
+    case QM_FAST_INPUT:
+      return QM_ACT_TOGGLE_FAST_INPUT;
+    case QM_ZERO_LOSS:
+      return QM_ACT_TOGGLE_ZERO_LOSS;
     case QM_RELAUNCH:
       return QM_ACT_TOGGLE_RELAUNCH;
     case QM_QUIT:

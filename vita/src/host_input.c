@@ -473,9 +473,29 @@ static void quick_menu_apply(QmAction act) {
       context.config.display_mode = (context.config.display_mode + 1) % VITA_DISPLAY_MODE_COUNT;
       quick_menu_note_setting("display_mode", context.config.display_mode);
       break;
-    case QM_ACT_TOGGLE_SPACING:
-      context.config.spaced_decoder_calls = !context.config.spaced_decoder_calls;
-      quick_menu_note_setting("spaced_calls", context.config.spaced_decoder_calls ? 1 : 0);
+    case QM_ACT_TOGGLE_HEARTBEAT:
+      context.config.heartbeat_reply = !context.config.heartbeat_reply;
+      host_apply_live_tests();
+      quick_menu_note_setting("heartbeat_reply", context.config.heartbeat_reply ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_FAST_IDR:
+      context.config.fast_idr_request = !context.config.fast_idr_request;
+      host_apply_live_tests();
+      quick_menu_note_setting("fast_idr", context.config.fast_idr_request ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_CATCHUP:
+      context.config.smooth_catchup = !context.config.smooth_catchup;
+      quick_menu_note_setting("smooth_catchup", context.config.smooth_catchup ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_FAST_INPUT:
+      context.config.faster_input = !context.config.faster_input;
+      host_apply_live_tests();
+      quick_menu_note_setting("faster_input", context.config.faster_input ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_ZERO_LOSS:
+      context.config.report_zero_loss = !context.config.report_zero_loss;
+      host_apply_live_tests();
+      quick_menu_note_setting("zero_loss", context.config.report_zero_loss ? 1 : 0);
       break;
     case QM_ACT_TOGGLE_RELAUNCH:
       context.config.auto_relaunch = !context.config.auto_relaunch;

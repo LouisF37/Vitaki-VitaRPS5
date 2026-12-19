@@ -60,8 +60,13 @@ static void test_navigation_and_actions(void) {
   assert(press(&m, CROSS) == QM_ACT_TOGGLE_STATS && m.open);
   assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_DISPLAY);
   assert(press(&m, CROSS) == QM_ACT_CYCLE_DISPLAY && m.open);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_SPACING);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_HEARTBEAT);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_FAST_IDR);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_CATCHUP);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_FAST_INPUT);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_ZERO_LOSS);
   assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_RELAUNCH);
+  assert(m.open && m.selected == QM_RELAUNCH);
   /* Up from the first row wraps to the last. */
   m.selected = QM_RESUME;
   assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_QUIT);

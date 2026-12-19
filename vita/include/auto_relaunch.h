@@ -1,12 +1,12 @@
 /* VitaPlay beta 1, patch 17: automatic relaunch when the console's target bitrate has collapsed on
  * a healthy link (docs/design/streaming.md 11.6).
  *
- * The PS5 lowers its target bitrate after packet loss and never raises it again during a session
- * (VitaRPS5 logs of 28/09 and 30/10/2026: the median change over loss-free minutes was -25 kbps);
- * only a new session starts again at the full rate (30/10: 4 384 back to 9 708 kbps after a
- * reconnect). This module decides, once a second, whether to reconnect. Pure: no Vita calls, no
- * globals; the caller (host_metrics.c) feeds it and carries out the decision. Tested natively in
- * test/auto_relaunch_tests.c. */
+ * The PS5 lowers its target bitrate after packet loss in steps far larger than it ever raises it
+ * (sessions of 15-18/12/2026: about +25 to +50 kbps a second on clean stretches, drops of hundreds
+ * of kbps), so over a session the target ratchets down; only a new session starts again at the
+ * full rate (30/10: 4 384 back to 9 708 kbps after a reconnect). This module decides, once a
+ * second, whether to reconnect. Pure: no Vita calls, no globals; the caller (host_metrics.c) feeds
+ * it and carries out the decision. Tested natively in test/auto_relaunch_tests.c. */
 #ifndef VITAPLAY_AUTO_RELAUNCH_H
 #define VITAPLAY_AUTO_RELAUNCH_H
 
@@ -14,7 +14,8 @@
 #include <stdint.h>
 #include <string.h>
 
-/* The target counts as collapsed below this share of the stream's first target. */
+/* The target counts as collapsed below this share of the stream's first target, unless the player
+ * picked 60 or 70 (Settings > Advanced, VitaPlay beta 2). */
 #define AUTO_RELAUNCH_LOW_PCT 50u
 /* Seconds in a row the target must stay collapsed on a healthy link. */
 #define AUTO_RELAUNCH_LOW_SECONDS 60u
@@ -42,10 +43,12 @@ typedef struct auto_relaunch_t {
   uint32_t run_lost;
   bool fired_before;     /* kept across streams */
   uint64_t last_fire_us; /* kept across streams */
+  uint32_t low_pct;      /* threshold in percent; the caller may change it at any second */
 } AutoRelaunch;
 
 static inline void auto_relaunch_init(AutoRelaunch *ar) {
   memset(ar, 0, sizeof(*ar));
+  ar->low_pct = AUTO_RELAUNCH_LOW_PCT;
 }
 
 static inline void auto_relaunch_end_run(AutoRelaunch *ar) {
@@ -64,9 +67,11 @@ static inline uint32_t auto_relaunch_sat_add(uint32_t a, uint32_t b) {
   return a > UINT32_MAX - b ? UINT32_MAX : a + b;
 }
 
-/* Whether `target_kbps` is under AUTO_RELAUNCH_LOW_PCT percent of `start_kbps`. */
-static inline bool auto_relaunch_is_low(uint32_t target_kbps, uint32_t start_kbps) {
-  return (uint64_t)target_kbps * 100u < (uint64_t)start_kbps * AUTO_RELAUNCH_LOW_PCT;
+/* Whether `target_kbps` is under `low_pct` percent of `start_kbps` (0 = AUTO_RELAUNCH_LOW_PCT). */
+static inline bool auto_relaunch_is_low(uint32_t target_kbps, uint32_t start_kbps,
+                                        uint32_t low_pct) {
+  uint32_t pct = low_pct ? low_pct : AUTO_RELAUNCH_LOW_PCT;
+  return (uint64_t)target_kbps * 100u < (uint64_t)start_kbps * pct;
 }
 
 /* Once a second. target_kbps: the console's latest target (0 = none yet); rssi: Wi-Fi signal
@@ -80,7 +85,8 @@ static inline AutoRelaunchEvent auto_relaunch_second(AutoRelaunch *ar, uint32_t 
     ar->start_kbps = target_kbps;
     return AUTO_RELAUNCH_START_SEEN;
   }
-  if (!auto_relaunch_is_low(target_kbps, ar->start_kbps) || rssi < AUTO_RELAUNCH_MIN_RSSI) {
+  if (!auto_relaunch_is_low(target_kbps, ar->start_kbps, ar->low_pct) ||
+      rssi < AUTO_RELAUNCH_MIN_RSSI) {
     bool had_run = ar->low_seconds > 0;
     auto_relaunch_end_run(ar);
     return had_run ? AUTO_RELAUNCH_RUN_ENDED : AUTO_RELAUNCH_NONE;

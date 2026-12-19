@@ -320,6 +320,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	stream_connection->takion.stream_connection = stream_connection;
 #endif /* VITARPS5_ENHANCED_RECOVERY */
 
+	// VitaPlay beta 2: the zero-loss diagnostic follows the session's live switch.
+	stream_connection->congestion_control.report_zero_loss = &session->report_zero_loss;
 	err = chiaki_congestion_control_start(&stream_connection->congestion_control, &stream_connection->takion, &stream_connection->packet_stats, stream_connection->log);
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
@@ -406,6 +408,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 		goto disconnect;
 	}
 	stream_connection->feedback_sender_active = true;
+	// VitaPlay beta 2: the floor between two input packets follows the session's live value.
+	stream_connection->feedback_sender.min_interval_ms_live = &session->feedback_min_ms;
 	chiaki_feedback_sender_set_controller_state(&stream_connection->feedback_sender, &session->controller_state);
 	chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
 
@@ -430,7 +434,12 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 		if(err != CHIAKI_ERR_SUCCESS)
 			CHIAKI_LOGE(stream_connection->log, "StreamConnection failed to send heartbeat");
 		else
+		{
+			// VitaPlay beta 2: when our heartbeat left, for PIPE/HEARTBEAT.
+			stream_connection->hb_own_last_ms = (uint32_t)chiaki_time_now_monotonic_ms();
+			stream_connection->hb_own_sent++;
 			CHIAKI_LOGV(stream_connection->log, "StreamConnection sent heartbeat");
+		}
 	}
 
 	err = chiaki_mutex_lock(&stream_connection->feedback_sender_mutex);
@@ -829,6 +838,38 @@ static void stream_connection_note_ignored(ChiakiStreamConnection *stream_connec
 	stream_connection->console_info_lock++;
 }
 
+/**
+ * VitaPlay beta 2: a HEARTBEAT from the console (about every 205 ms on a PS5). Until beta 1 it went
+ * to the default: case and was never answered; our own heartbeat leaves once a second. With
+ * session->heartbeat_reply on, one goes back at once, so a console that times the gap between its
+ * heartbeat and ours sees the real round trip (the hypothesis behind the bitrate ratchet,
+ * docs/design/streaming.md section 12.1). The message still counts as ignored, so PIPE/CONSOLE
+ * keeps the type-3 total it had. Takion receive thread only.
+ */
+static void stream_connection_handle_console_heartbeat(ChiakiStreamConnection *stream_connection, uint8_t *buf, size_t buf_size)
+{
+	uint64_t now_ms = chiaki_time_now_monotonic_ms();
+	bool reply = stream_connection->session && stream_connection->session->heartbeat_reply;
+	bool reply_ok = false;
+	if(reply)
+		reply_ok = stream_connection_send_heartbeat(stream_connection) == CHIAKI_ERR_SUCCESS;
+	stream_connection_note_ignored(stream_connection, tkproto_TakionMessage_PayloadType_HEARTBEAT, buf, buf_size);
+	ChiakiConsoleInfo *info = &stream_connection->console_info;
+	stream_connection->console_info_lock++;
+	__sync_synchronize();
+	info->hb_rx_ms_ring[info->hb_rx % CHIAKI_CONSOLE_INFO_HB_RING] = now_ms;
+	info->hb_rx++;
+	if(reply)
+	{
+		if(reply_ok)
+			info->hb_replies++;
+		else
+			info->hb_reply_fail++;
+	}
+	__sync_synchronize();
+	stream_connection->console_info_lock++;
+}
+
 static void stream_connection_takion_data_idle(ChiakiStreamConnection *stream_connection, uint8_t *buf, size_t buf_size)
 {
 	tkproto_TakionMessage msg;
@@ -874,6 +915,9 @@ static void stream_connection_takion_data_idle(ChiakiStreamConnection *stream_co
 		break;
 	case tkproto_TakionMessage_PayloadType_STREAMINFOACK:
 		CHIAKI_LOGV(stream_connection->log, "StreamConnection received streaminfo ack");
+		break;
+	case tkproto_TakionMessage_PayloadType_HEARTBEAT:
+		stream_connection_handle_console_heartbeat(stream_connection, buf, buf_size);
 		break;
 	default:
 		stream_connection_note_ignored(stream_connection, (int)msg.type, buf, buf_size);

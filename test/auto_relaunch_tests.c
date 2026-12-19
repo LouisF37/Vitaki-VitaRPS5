@@ -40,7 +40,7 @@ static void test_half_of_start_is_not_low(void) {
   auto_relaunch_init(&ar);
   uint64_t now = 0;
   run(&ar, &now, 1, 6000, 95, 500, 0);
-  assert(!auto_relaunch_is_low(3000, 6000));
+  assert(!auto_relaunch_is_low(3000, 6000, 50));
   assert(run(&ar, &now, 120, 3000, 95, 500, 0) == AUTO_RELAUNCH_NONE);
 }
 
@@ -112,8 +112,27 @@ static void test_no_target_changes_nothing(void) {
   assert(ar.low_seconds == 10);
 }
 
+/* VitaPlay beta 2: the threshold is 50, 60 or 70 percent of the start target. */
+static void test_threshold_60_and_70(void) {
+  assert(auto_relaunch_is_low(3500, 6000, 60));
+  assert(!auto_relaunch_is_low(3600, 6000, 60));
+  assert(auto_relaunch_is_low(4100, 6000, 70));
+  assert(!auto_relaunch_is_low(4200, 6000, 70));
+  assert(!auto_relaunch_is_low(3500, 6000, 0));  // 0 means the default 50
+  AutoRelaunch ar;
+  auto_relaunch_init(&ar);
+  assert(ar.low_pct == AUTO_RELAUNCH_LOW_PCT);
+  ar.low_pct = 70;
+  uint64_t now = 0;
+  run(&ar, &now, 1, 6000, 95, 500, 0);
+  // 4 000 kbps is 67 % of the start: low at 70 %, so a healthy minute there relaunches.
+  assert(run(&ar, &now, 59, 4000, 95, 500, 0) == AUTO_RELAUNCH_WATCHING);
+  assert(run(&ar, &now, 1, 4000, 95, 500, 0) == AUTO_RELAUNCH_FIRE);
+}
+
 int main(void) {
   test_fires_after_60_healthy_low_seconds();
+  test_threshold_60_and_70();
   test_half_of_start_is_not_low();
   test_weak_signal_ends_the_run();
   test_lossy_run_restarts();

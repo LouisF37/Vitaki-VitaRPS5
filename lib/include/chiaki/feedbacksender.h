@@ -34,6 +34,10 @@ typedef struct chiaki_feedback_sender_t
 	ChiakiFeedbackHistoryBuffer history_buf;
 
 	bool should_stop;
+	// VitaPlay beta 2: when set, the floor between two non-idle state packets in ms (0 = the
+	// default FEEDBACK_STATE_TIMEOUT_MIN_MS). Points at ChiakiSession.feedback_min_ms; set by the
+	// stream connection right after init, read by the sender thread each round (NULL = default).
+	const volatile uint32_t *min_interval_ms_live;
 	// Reference for the state-packet send decision
 	// (controller_state_equals_for_feedback_state(), sticks/motion fields
 	// only): compared against the current controller_state to suppress

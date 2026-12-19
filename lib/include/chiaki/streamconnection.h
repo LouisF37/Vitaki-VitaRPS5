@@ -34,6 +34,8 @@ typedef enum {
 #define CHIAKI_CONSOLE_INFO_FIRST_TS_CAP 64
 /** Number of latest connection-quality rtt values kept; must be a power of two. */
 #define CHIAKI_CONSOLE_INFO_RTT_RING 16
+/** Arrival times kept for the console's HEARTBEAT messages (VitaPlay beta 2, PIPE/HEARTBEAT). */
+#define CHIAKI_CONSOLE_INFO_HB_RING 16
 
 /** Bits of ChiakiConsoleInfo.quality_seen: set once the console has sent that field. */
 #define CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE (1u << 0)
@@ -70,6 +72,13 @@ typedef struct chiaki_console_info_t
 	uint64_t ts_last_ms;        // monotonic ms of the last one (receive thread only)
 	uint32_t first_ts_len;      // true length of the first PERIODICTIMESTAMP message, 0 = none yet
 	uint8_t first_ts[CHIAKI_CONSOLE_INFO_FIRST_TS_CAP];  // its first min(len, cap) bytes
+
+	// VitaPlay beta 2: the console's HEARTBEAT messages and our answers to them.
+	uint32_t hb_rx;             // HEARTBEAT messages received
+	uint32_t hb_replies;        // answers sent (session->heartbeat_reply on)
+	uint32_t hb_reply_fail;     // answers whose send failed
+	// Monotonic ms of the latest arrivals, newest at (hb_rx - 1) % CHIAKI_CONSOLE_INFO_HB_RING.
+	uint64_t hb_rx_ms_ring[CHIAKI_CONSOLE_INFO_HB_RING];
 } ChiakiConsoleInfo;
 
 typedef struct chiaki_stream_connection_t
@@ -197,6 +206,10 @@ typedef struct chiaki_stream_connection_t
 	ChiakiSeqNum16 av_last_corrupt_end;
 	volatile uint32_t console_info_lock;  // sequence lock for console_info, see ChiakiConsoleInfo
 	ChiakiConsoleInfo console_info;
+	// VitaPlay beta 2: our own once-a-second heartbeats (stream connection thread). Each is one
+	// aligned word; the UI thread reads them without a lock for the log, a torn pair is harmless.
+	volatile uint32_t hb_own_sent;
+	volatile uint32_t hb_own_last_ms;  // monotonic ms, low 32 bits
 } ChiakiStreamConnection;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnection *stream_connection, ChiakiSession *session);

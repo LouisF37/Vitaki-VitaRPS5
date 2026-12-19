@@ -240,8 +240,16 @@ static const char *quick_menu_label(int row, bool confirm_quit) {
       return "Statistics";
     case QM_DISPLAY:
       return "Display";
-    case QM_SPACING:
-      return "Spaced decoder calls";
+    case QM_HEARTBEAT:
+      return "Heartbeat reply (test)";
+    case QM_FAST_IDR:
+      return "Fast key frame (test)";
+    case QM_CATCHUP:
+      return "Smooth catch-up (test)";
+    case QM_FAST_INPUT:
+      return "Faster input (test)";
+    case QM_ZERO_LOSS:
+      return "Report zero loss (diag.)";
     case QM_RELAUNCH:
       return "Auto relaunch (test)";
     case QM_QUIT:
@@ -261,8 +269,16 @@ static const char *quick_menu_value(int row) {
       if (context.config.display_mode == VITA_DISPLAY_MODE_LOWEST)
         return "Lowest latency";
       return "Current";
-    case QM_SPACING:
-      return context.config.spaced_decoder_calls ? "On" : "Off";
+    case QM_HEARTBEAT:
+      return context.config.heartbeat_reply ? "On" : "Off";
+    case QM_FAST_IDR:
+      return context.config.fast_idr_request ? "On" : "Off";
+    case QM_CATCHUP:
+      return context.config.smooth_catchup ? "On" : "Off";
+    case QM_FAST_INPUT:
+      return context.config.faster_input ? "On" : "Off";
+    case QM_ZERO_LOSS:
+      return context.config.report_zero_loss ? "On" : "Off";
     case QM_RELAUNCH:
       return context.config.auto_relaunch ? "On" : "Off";
     default:
@@ -271,7 +287,7 @@ static const char *quick_menu_value(int row) {
 }
 
 #define QM_TEXT_X (QM_X + 24)
-#define QM_VALUE_X (QM_X + 268)
+#define QM_VALUE_X (QM_X + 270)
 
 static void draw_quick_menu(void) {
   int selected = 0;

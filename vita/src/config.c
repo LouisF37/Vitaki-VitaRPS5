@@ -60,13 +60,20 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->stretch_video = false;
   cfg->send_actual_start_bitrate = true;
   cfg->clamp_soft_restart_bitrate = true;
-  cfg->submit_on_missing_ref = false;
+  cfg->submit_on_missing_ref = true;  // Motion during loss, on since beta 2
   cfg->long_decode_queue = true;
-  cfg->spaced_decoder_calls = true;
-  cfg->display_mode = VITA_DISPLAY_MODE_CURRENT;
-  cfg->two_step_decoder = false;
+  /* VitaPlay beta 2 defaults, from the beta 1 measurements (docs/design/streaming.md 12.7). */
+  cfg->spaced_decoder_calls = false;
+  cfg->display_mode = VITA_DISPLAY_MODE_SMOOTH;
+  cfg->two_step_decoder = true;
   cfg->auto_relaunch = false;
   cfg->frame_records = true;
+  cfg->heartbeat_reply = false;
+  cfg->fast_idr_request = false;
+  cfg->smooth_catchup = false;
+  cfg->faster_input = false;
+  cfg->report_zero_loss = false;
+  cfg->auto_relaunch_pct = 50;
   cfg->background = VITA_BACKGROUND_WAVES;
   cfg->background_blur = VITA_BACKGROUND_BLUR_NONE;
   cfg->background_blur_glyphs = VITA_BACKGROUND_BLUR_NONE;
@@ -391,10 +398,15 @@ static void parse_basic_settings(VitaChiakiConfig *cfg, toml_table_t *settings,
   if (datum.ok)
     cfg->controller_map_id = datum.u.i;
 
-  /* VitaPlay beta 1: an unknown value falls back to Current. */
+  /* VitaPlay beta 1: an unknown value keeps the default. */
   datum = toml_int_in(settings, "display_mode");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DISPLAY_MODE_COUNT)
     cfg->display_mode = (int)datum.u.i;
+
+  /* VitaPlay beta 2: only 50, 60 and 70 are offered; anything else keeps 50. */
+  datum = toml_int_in(settings, "auto_relaunch_pct");
+  if (datum.ok && (datum.u.i == 50 || datum.u.i == 60 || datum.u.i == 70))
+    cfg->auto_relaunch_pct = (int)datum.u.i;
 }
 
 /*
@@ -502,12 +514,17 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"stretch_video", false, &cfg->stretch_video},
       {"send_actual_start_bitrate", true, &cfg->send_actual_start_bitrate},
       {"clamp_soft_restart_bitrate", true, &cfg->clamp_soft_restart_bitrate},
-      {"submit_on_missing_ref", false, &cfg->submit_on_missing_ref},
+      {"submit_on_missing_ref", true, &cfg->submit_on_missing_ref},
       {"long_decode_queue", true, &cfg->long_decode_queue},
-      {"spaced_decoder_calls", true, &cfg->spaced_decoder_calls},
-      {"two_step_decoder", false, &cfg->two_step_decoder},
+      {"spaced_decoder_calls", false, &cfg->spaced_decoder_calls},
+      {"two_step_decoder", true, &cfg->two_step_decoder},
       {"auto_relaunch", false, &cfg->auto_relaunch},
       {"frame_records", true, &cfg->frame_records},
+      {"heartbeat_reply", false, &cfg->heartbeat_reply},
+      {"fast_idr_request", false, &cfg->fast_idr_request},
+      {"smooth_catchup", false, &cfg->smooth_catchup},
+      {"faster_input", false, &cfg->faster_input},
+      {"report_zero_loss", false, &cfg->report_zero_loss},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"psn_remoteplay_enabled", false, &cfg->psn_remoteplay_enabled},
       {"enable_logging", false, &cfg->logging.enabled},
@@ -863,6 +880,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   fprintf(fp, "latency_mode_migration = %d\n", cfg->latency_mode_migration);
   fprintf(fp, "controller_map_id = %d\n", cfg->controller_map_id);
   fprintf(fp, "display_mode = %d\n", cfg->display_mode);
+  fprintf(fp, "auto_relaunch_pct = %d\n", cfg->auto_relaunch_pct);
   BoolSerializeSpec bool_settings[] = {
       {"circle_btn_confirm", cfg->circle_btn_confirm},
       {"microphone", cfg->microphone},
@@ -880,6 +898,11 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"two_step_decoder", cfg->two_step_decoder},
       {"auto_relaunch", cfg->auto_relaunch},
       {"frame_records", cfg->frame_records},
+      {"heartbeat_reply", cfg->heartbeat_reply},
+      {"fast_idr_request", cfg->fast_idr_request},
+      {"smooth_catchup", cfg->smooth_catchup},
+      {"faster_input", cfg->faster_input},
+      {"report_zero_loss", cfg->report_zero_loss},
       {"show_button_hints", cfg->show_button_hints},
       {"psn_remoteplay_enabled", cfg->psn_remoteplay_enabled},
       {"enable_logging", cfg->logging.enabled},
