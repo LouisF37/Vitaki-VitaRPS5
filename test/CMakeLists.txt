@@ -714,3 +714,29 @@ target_include_directories(ui_bg_scenes_tests PRIVATE
 target_link_libraries(ui_bg_scenes_tests PRIVATE m)
 
 add_test(NAME vitaplay_ui_bg_scenes_tests COMMAND ui_bg_scenes_tests)
+
+# home_nav_tests.c checks the VitaPlay Home focus model (vita/include/ui/home_nav.h): the side
+# menu goes up and down, the content remembers its element, L/R change section from anywhere.
+add_executable(home_nav_tests
+    home_nav_tests.c
+    ../vita/src/ui/home_nav.c
+)
+
+target_include_directories(home_nav_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_home_nav_tests COMMAND home_nav_tests)
+
+# session_history_tests.c checks the Sessions history file (vita/include/session_history.h): the
+# record round trip, the trim, bad lines, day counts and the 30-day summary.
+add_executable(session_history_tests
+    session_history_tests.c
+    ../vita/src/session_history.c
+)
+
+target_include_directories(session_history_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_session_history_tests COMMAND session_history_tests)

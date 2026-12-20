@@ -2628,8 +2628,10 @@ bool vita_video_render_latest_frame(void) {
     showing_decoded_frame = false;
     frozen_frame_streak++;
     context.stream.freeze_engaged_count++;
-    if (frozen_frame_streak == 1)
+    if (frozen_frame_streak == 1) {
+      context.stream.freeze_event_count++; /* VitaPlay Sessions: one per freeze, not per frame */
       LOGD("PIPE/FREEZE engaged streak=%d", frozen_frame_streak);
+    }
     present_texture = last_good_texture;
     present_seq = last_good_texture_seq;
   } else if (!corrupt) {

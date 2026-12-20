@@ -8,7 +8,9 @@
 #include "sps_probe.h"
 #include "auto_relaunch.h"
 #include "host_input.h"
+#include "app_paths.h"
 #include "net_rtt.h"
+#include "session_history.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -85,6 +87,9 @@ static ChiakiConsoleInfo console_prev;
 #define LAST_SESSION_DELAY_BUCKETS 256u
 static uint16_t s_last_delay_hist[LAST_SESSION_DELAY_BUCKETS];
 static uint32_t s_last_delay_n;
+/* VitaPlay Sessions: pictures shown per second, summed over the stream's seconds. */
+static uint64_t s_shown_fps_sum;
+static uint32_t s_shown_fps_n;
 
 /* PIPE/HEARTBEAT (VitaPlay beta 2): totals at the previous line; reset with the stream. */
 static uint32_t hb_prev_rx;
@@ -279,6 +284,7 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   // D5: Frame overwrite
   context.stream.frame_overwrite_count = 0;
   context.stream.freeze_engaged_count = 0;
+  context.stream.freeze_event_count = 0;
 
   // D6: Wi-Fi RSSI
   context.stream.wifi_rssi = -1;
@@ -316,6 +322,8 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   if (!preserve_recovery_state) {
     memset(s_last_delay_hist, 0, sizeof(s_last_delay_hist));
     s_last_delay_n = 0;
+    s_shown_fps_sum = 0;
+    s_shown_fps_n = 0;
   }
   context.stream.latency_p95_ms = 0;
   context.stream.latency_max_ms = 0;
@@ -1138,6 +1146,8 @@ void host_metrics_update_latency(void) {
                               : LAST_SESSION_DELAY_BUCKETS - 1;
         s_last_delay_hist[bucket]++;
         s_last_delay_n++;
+        s_shown_fps_sum += context.stream.display_fps;
+        s_shown_fps_n++;
       } else {
         context.stream.latency_p50_ms = 0;
         context.stream.latency_p95_ms = 0;
@@ -1556,4 +1566,25 @@ void host_metrics_store_last_session(uint32_t duration_s) {
   LOGD("HOME/LAST_SESSION date=%d minutes=%d delay_p50_ms=%u seconds=%u res=%u fps=%u", date,
        context.config.last_session_minutes, median, s_last_delay_n, profile->height,
        profile->max_fps);
+
+  /* VitaPlay: the Sessions page's history (session_history.h). */
+  SessionRecord rec;
+  memset(&rec, 0, sizeof(rec));
+  rec.date = date;
+  rec.hhmm = date ? now.hour * 100 + now.minute : 0;
+  rec.minutes = context.config.last_session_minutes;
+  rec.delay_ms = (int)median;
+  rec.shown_x10 =
+      s_shown_fps_n ? (int)((s_shown_fps_sum * 10 + s_shown_fps_n / 2) / s_shown_fps_n) : 0;
+  rec.freezes = (int)context.stream.freeze_event_count;
+  rec.height = (int)profile->height;
+  rec.fps = (int)profile->max_fps;
+  rec.rtt_ms = (int)net_rtt_percentile_ms(&s_net_rtt, 50);
+  const char *name = context.active_host && context.active_host->hostname[0]
+                         ? context.active_host->hostname
+                         : "Console";
+  snprintf(rec.console, sizeof(rec.console), "%s", name);
+  const bool saved = date != 0 && session_history_append(VITAPLAY_SESSIONS_FILE, &rec);
+  LOGD("HOME/SESSION_SAVED ok=%d shown_x10=%d freezes=%d rtt_ms=%d", saved ? 1 : 0, rec.shown_x10,
+       rec.freezes, rec.rtt_ms);
 }

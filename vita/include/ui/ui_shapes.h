@@ -32,6 +32,9 @@ typedef enum ui_shape9_t {
   UI_SHAPE9_SM = 0,    /**< R_SM 8: icon cells, QR plate, option rows */
   UI_SHAPE9_MD,        /**< R_MD 16: popups, stats panel */
   UI_SHAPE9_MD_BORDER, /**< 1 px border of the R_MD shape (centre is empty, so 8 draws) */
+  UI_SHAPE9_LG,        /**< VitaPlay: R_LG 12, cards and the console hero */
+  UI_SHAPE9_LG_BORDER, /**< VitaPlay: 1 px border of the R_LG card */
+  UI_SHAPE9_FOCUS,     /**< VitaPlay: the 2 px focus ring, R_LG + 3, drawn 3 px outside a card */
   UI_SHAPE9_COUNT
 } UiShape9;
 

@@ -48,6 +48,9 @@ static const ShapeSpec SHAPE9_SPECS[UI_SHAPE9_COUNT] = {
     [UI_SHAPE9_SM] = {0, UI_R_SM, 0},
     [UI_SHAPE9_MD] = {0, UI_R_MD, 0},
     [UI_SHAPE9_MD_BORDER] = {0, UI_R_MD, UI_LW1},
+    [UI_SHAPE9_LG] = {0, UI_R_LG, 0},
+    [UI_SHAPE9_LG_BORDER] = {0, UI_R_LG, UI_LW1},
+    [UI_SHAPE9_FOCUS] = {0, UI_R_LG + UI_FOCUS_RING_GAP, UI_FOCUS_RING_W},
 };
 
 static const Shape1Spec SHAPE1_SPECS[UI_SHAPE1_COUNT] = {

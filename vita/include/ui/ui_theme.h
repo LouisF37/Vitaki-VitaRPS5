@@ -181,6 +181,11 @@ typedef enum ui_face_t {
 
 #define UI_R_SM 8
 #define UI_R_MD 16
+/* VitaPlay: cards and the console hero (R 12), and the white focus ring around them: 2 px wide,
+ * 3 px outside the card ("contour blanc pour le focus", design of 20/12/2026). */
+#define UI_R_LG 12
+#define UI_FOCUS_RING_W 2
+#define UI_FOCUS_RING_GAP 3
 
 /** Right edge of the content area (screen width minus UI_MARGIN_X). */
 #define UI_CONTENT_RIGHT 912
