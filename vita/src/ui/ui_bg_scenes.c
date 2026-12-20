@@ -464,11 +464,71 @@ static void crest(UiBgMesh *m, const UiBgParams *p) {
   line(m, 2.0f);
 }
 
-void ui_bg_scene_build(UiBgMesh *mesh, UiBgScene scene, const UiBgParams *params) {
+void ui_bg_mesh_reset(UiBgMesh *mesh, float z) {
   mesh->nv = 0;
   mesh->nd = 0;
   mesh->overflow = false;
-  s_z = params->z;
+  s_z = z;
+}
+
+void ui_bg_stroke(UiBgMesh *mesh, const float *xs, const float *ys, int n, const uint8_t rgb[3],
+                  float alpha, float width, float glow_half, float glow_alpha) {
+  if (n < 2)
+    return;
+  s_n = n < MAX_POINTS ? n : MAX_POINTS;
+  for (int i = 0; i < s_n; i++) {
+    s_px[i] = xs[i];
+    s_py[i] = ys[i];
+  }
+  if (glow_alpha > 0.0f && glow_half > 0.0f) {
+    points_colour(col(rgb[0], rgb[1], rgb[2], glow_alpha));
+    glow(mesh, glow_half);
+  }
+  points_colour(col(rgb[0], rgb[1], rgb[2], alpha));
+  line(mesh, width);
+}
+
+void ui_bg_rect(UiBgMesh *mesh, float x, float y, float w, float h, const uint8_t rgb[3],
+                float alpha) {
+  const Col c = col(rgb[0], rgb[1], rgb[2], alpha);
+  draw_open(mesh);
+  put(mesh, x, y, c);
+  put(mesh, x + w, y, c);
+  put(mesh, x, y + h, c);
+  put(mesh, x + w, y + h, c);
+  draw_close(mesh, UI_BG_DRAW_STRIP);
+}
+
+void ui_bg_light_bar(UiBgMesh *mesh, float x, float y, float w, float h, float phase,
+                     const uint8_t rgb[3], float alpha) {
+  static const uint8_t WHITE_RGB[3] = {255, 255, 255};
+  ui_bg_rect(mesh, x, y, w, h, WHITE_RGB, 0.10f * alpha);
+  const float lw = 60.0f;
+  float sx = x - lw + (w + lw) * phase;
+  /* clip the light to the bar */
+  const float l0 = sx < x ? x : sx;
+  const float l2 = sx + lw > x + w ? x + w : sx + lw;
+  if (l2 <= l0)
+    return;
+  const float mid = sx + lw / 2.0f;
+  const Col edge = col(rgb[0], rgb[1], rgb[2], 0.0f);
+  const Col peak = col(255, 255, 255, alpha);
+  /* colour at a given x along the light: transparent accent at its ends, white in the middle */
+  float xs[3] = {l0, mid < l0 ? l0 : (mid > l2 ? l2 : mid), l2};
+  draw_open(mesh);
+  for (int i = 0; i < 3; i++) {
+    float k = 1.0f - fabsf(xs[i] - mid) / (lw / 2.0f);
+    if (k < 0.0f)
+      k = 0.0f;
+    const Col c = mix(edge, peak, k);
+    put(mesh, xs[i], y - 1.0f, c);
+    put(mesh, xs[i], y + h + 1.0f, c);
+  }
+  draw_close(mesh, UI_BG_DRAW_STRIP);
+}
+
+void ui_bg_scene_build(UiBgMesh *mesh, UiBgScene scene, const UiBgParams *params) {
+  ui_bg_mesh_reset(mesh, params->z);
   switch (scene) {
     case UI_BG_SCENE_HALO:
       halo(mesh, params);

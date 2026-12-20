@@ -1,22 +1,21 @@
 /**
  * @file ui_splash.c
- * @brief Splash screen (see ui_splash.h)
+ * @brief VitaPlay start-up splash (design of 20/12/2026; what shows when is ui_splash_anim.c)
  *
- * Timeline (SPEC.md 3.9, #398): the logo fades in over the app's own background, holds until
- * loading is done (and at least a minimum time), then dissolves into particles. The dissolve is
- * the #366 particle motion played backwards: the pure maths lives in ui_splash_particles.c (the
- * particles and the logo's opacity, fed a reversed clock) and ui_splash_timeline.c (when things
- * happen). Everything is driven by real time, never by frame counts. Particles are one triangle
- * list (two triangles per visible particle, vertex colour carrying the alpha), written into
- * vita2d's pool, which vita2d resets each frame: at most UI_SPLASH_MAX_PARTICLES * 6 *
- * sizeof(vita2d_color_vertex) = 144000 bytes of the 1 MiB default pool. The particle array is
- * allocated once in ui_splash_start() and freed when the splash ends.
+ * Over the app's own background: the VitaPlay mark is traced in white with an accent glow, filled,
+ * its accent ribbon sweeps in from the left, "VitaPlay" rises in under it and a light bar runs
+ * while the app loads. When loading is done the mark flies to the top bar while Home fades in
+ * (the timeline's "dissolve", UI_SPLASH_DISSOLVE_MS). A press once loading is done skips the
+ * wait. The mark is the top bar's two masks; the word is the right part of the splash logo image,
+ * so nothing here needs the text atlas, which is still warming up. VitaRPS5's particle splash is
+ * gone.
  */
 
 #include "ui/ui_splash.h"
 
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <psp2/ctrl.h>
 #include <psp2/gxm.h>
@@ -26,7 +25,9 @@
 
 #include "context.h"
 #include "ui/ui_constants.h"
-#include "ui/ui_splash_particles.h"
+#include "ui/ui_internal.h"
+#include "ui/ui_bg_scenes.h"
+#include "ui/ui_splash_anim.h"
 #include "ui/ui_splash_timeline.h"
 #include "ui/ui_theme.h"
 
@@ -38,8 +39,8 @@
 
 typedef struct {
   vita2d_texture *logo;
-  UiSplashParticle *particles;
-  int count;
+  vita2d_texture *mark_top;
+  vita2d_texture *mark_bottom;
   bool active;
   bool loading_done;
   bool pool_warned;
@@ -54,35 +55,6 @@ typedef struct {
 } Splash;
 
 static Splash s_splash;
-
-static const UiSplashParams s_params = {
-    .screen_w = VITA_WIDTH,
-    .screen_h = VITA_HEIGHT,
-    .logo_x = UI_SPLASH_LOGO_X,
-    .logo_y = UI_SPLASH_LOGO_Y,
-    .logo_w = UI_SPLASH_LOGO_W,
-    .logo_h = UI_SPLASH_LOGO_H,
-    .cell = UI_SPLASH_CELL,
-    .cell_fill = UI_SPLASH_CELL_FILL,
-    .alpha_min = UI_SPLASH_ALPHA_MIN,
-    .red_min = UI_SPLASH_RED_MIN,
-    .seed = UI_SPLASH_SEED,
-    .lcg_mul = UI_SPLASH_LCG_MUL,
-    .lcg_add = UI_SPLASH_LCG_ADD,
-    .lcg_range = UI_SPLASH_LCG_RANGE,
-    .margin_min = UI_SPLASH_MARGIN_MIN,
-    .margin_range = UI_SPLASH_MARGIN_RANGE,
-    .size_small = UI_SPLASH_SIZE_SMALL,
-    .size_large = UI_SPLASH_SIZE_LARGE,
-    .small_chance = UI_SPLASH_SMALL_CHANCE,
-    .bow_px = UI_SPLASH_BOW_PX,
-    .stagger_ms = UI_SPLASH_STAGGER_MS,
-    .flight_ms = UI_SPLASH_FLIGHT_MS,
-    .absorb_ms = UI_SPLASH_ABSORB_MS,
-    .alpha_start = UI_SPLASH_ALPHA_START,
-    .logo_gamma = UI_SPLASH_LOGO_GAMMA_OUT,
-    .assembly_ms = UI_SPLASH_ASSEMBLY_MS,
-};
 
 static const UiSplashTiming s_timing = {
     .logo_in_ms = UI_SPLASH_LOGO_IN_MS,
@@ -117,33 +89,17 @@ static uint32_t rgba_white(float alpha) {
   return RGBA8(COLOR_FULL, COLOR_FULL, COLOR_FULL, alpha_byte(alpha));
 }
 
-/** How long the last sampling took, for the PIPE/SPLASH_INIT line. */
-static uint64_t s_sample_us;
-
-/** Pick the particles from the logo's decoded pixels into a freshly allocated block. */
-static void sample_logo(const vita2d_texture *logo, const UiAssetPixels *pixels) {
-  if (!logo || !pixels || !pixels->rgba) {
-    LOGE("UI/SPLASH no logo texture or pixels, splash draws the background only");
-    return;
-  }
-  s_splash.particles = malloc(UI_SPLASH_MAX_PARTICLES * sizeof(UiSplashParticle));
-  if (!s_splash.particles) {
-    LOGE("UI/SPLASH particle allocation failed (%u bytes), splash draws the background only",
-         (unsigned int)(UI_SPLASH_MAX_PARTICLES * sizeof(UiSplashParticle)));
-    return;
-  }
-  /* The stride is in bytes; the pixels are 4 bytes each. */
-  s_splash.count = ui_splash_sample(pixels->rgba, pixels->width, pixels->height,
-                                    (int)(pixels->stride_bytes / sizeof(uint32_t)), &s_params,
-                                    s_splash.particles, UI_SPLASH_MAX_PARTICLES);
-  LOGD("UI/SPLASH %d particles sampled", s_splash.count);
-}
+static uint64_t s_sample_us; /* no sampling any more; kept for the start-up log line */
+static UiBgMesh s_mesh;
 
 void ui_splash_start(vita2d_texture *logo, const UiAssetPixels *pixels) {
   const uint64_t now = sceKernelGetProcessTimeWide();
-  free(s_splash.particles);
+  (void)pixels;
+  vita2d_texture *top = s_splash.mark_top, *bottom = s_splash.mark_bottom;
   s_splash = (Splash){0};
   s_splash.logo = logo;
+  s_splash.mark_top = top ? top : ui_load_png_linear("app0:/assets/mark_top.png");
+  s_splash.mark_bottom = bottom ? bottom : ui_load_png_linear("app0:/assets/mark_bottom.png");
   s_splash.active = true;
   s_splash.start_us = now;
 
@@ -154,10 +110,7 @@ void ui_splash_start(vita2d_texture *logo, const UiAssetPixels *pixels) {
   SceTouchData touch;
   if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &touch, 1) > 0)
     s_splash.prev_touching = touch.reportNum > 0;
-
-  const uint64_t sample_start_us = sceKernelGetProcessTimeWide();
-  sample_logo(logo, pixels);
-  s_sample_us = sceKernelGetProcessTimeWide() - sample_start_us;
+  s_sample_us = 0;
 }
 
 uint64_t ui_splash_sample_us(void) {
@@ -195,78 +148,98 @@ void ui_splash_poll_skip(void) {
   }
 }
 
-/** Draw the crisp logo at @alpha (0..1), @scale times its size, centred on its rectangle. */
-static void draw_logo(float alpha, float scale) {
-  if (!s_splash.logo || alpha <= 0.0f)
-    return;
-  const float w = (float)UI_SPLASH_LOGO_W * scale;
-  const float h = (float)UI_SPLASH_LOGO_H * scale;
-  const float x = (float)UI_SPLASH_LOGO_X + ((float)UI_SPLASH_LOGO_W - w) / 2.0f;
-  const float y = (float)UI_SPLASH_LOGO_Y + ((float)UI_SPLASH_LOGO_H - h) / 2.0f;
-  vita2d_draw_texture_tint_scale(
-      s_splash.logo, x, y, w / (float)vita2d_texture_get_width(s_splash.logo),
-      h / (float)vita2d_texture_get_height(s_splash.logo), rgba_white(alpha));
+/* The word "VitaPlay" in the splash logo image (its right part, in image pixels). */
+#define LOGO_WORD_X 236
+#define LOGO_WORD_Y 88
+#define LOGO_WORD_W 440
+#define LOGO_WORD_H 130
+/* The mark masks' silhouette inside their 100-unit box (mark_top + mark_bottom), and the outline
+ * path's own box (ui_splash_anim.c), to lay the outline over the masks. */
+#define MASK_X0 17.2f
+#define MASK_Y0 18.8f
+#define MASK_W 64.0f
+#define MASK_H 62.4f
+#define PATH_X0 22.0f
+#define PATH_Y0 12.0f
+#define PATH_W 67.0f
+#define PATH_H 76.0f
+
+static float lerpf(float a, float b, float k) {
+  return a + (b - a) * k;
 }
 
-/** Draw every visible particle at splash-clock time @t_ms as one triangle list. */
-static void draw_particles(float t_ms) {
-  vita2d_color_vertex *verts = vita2d_pool_memalign(
-      (unsigned int)(s_splash.count * VERTS_PER_QUAD * sizeof(vita2d_color_vertex)),
-      sizeof(vita2d_color_vertex));
-  if (!verts) {
-    if (!s_splash.pool_warned) {
-      LOGE("UI/SPLASH vita2d pool exhausted, skipping particles");
-      s_splash.pool_warned = true;
+static void draw_mesh(void) {
+  for (uint32_t i = 0; i < s_mesh.nd; i++) {
+    const UiBgDraw *d = &s_mesh.d[i];
+    const unsigned int bytes = d->count * sizeof(vita2d_color_vertex);
+    vita2d_color_vertex *v = vita2d_pool_memalign(bytes, sizeof(vita2d_color_vertex));
+    if (!v) {
+      if (!s_splash.pool_warned) {
+        LOGE("UI/SPLASH vita2d pool exhausted, skipping a draw");
+        s_splash.pool_warned = true;
+      }
+      return;
     }
-    return;
+    memcpy(v, &s_mesh.v[d->first], bytes);
+    vita2d_draw_array(d->mode == UI_BG_DRAW_STRIP ? SCE_GXM_PRIMITIVE_TRIANGLE_STRIP
+                                                  : SCE_GXM_PRIMITIVE_TRIANGLES,
+                      v, d->count);
   }
-  unsigned int used = 0;
-  for (int i = 0; i < s_splash.count; i++) {
-    UiSplashQuad q;
-    if (!ui_splash_particle_quad(&s_splash.particles[i], &s_params, t_ms, &q))
-      continue;
-    const uint32_t color = rgba_white(q.alpha);
-    const float x0 = (float)q.x;
-    const float y0 = (float)q.y;
-    const float x1 = (float)(q.x + q.size);
-    const float y1 = (float)(q.y + q.size);
-    vita2d_color_vertex *v = &verts[used];
-    v[0] = (vita2d_color_vertex){x0, y0, UI_SPLASH_Z, color};
-    v[1] = (vita2d_color_vertex){x1, y0, UI_SPLASH_Z, color};
-    v[2] = (vita2d_color_vertex){x0, y1, UI_SPLASH_Z, color};
-    v[3] = (vita2d_color_vertex){x1, y0, UI_SPLASH_Z, color};
-    v[4] = (vita2d_color_vertex){x1, y1, UI_SPLASH_Z, color};
-    v[5] = (vita2d_color_vertex){x0, y1, UI_SPLASH_Z, color};
-    used += VERTS_PER_QUAD;
-  }
-  if (used > 0)
-    vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, verts, used);
 }
 
-/**
- * Draw the splash's own layers at @now_us over what is already in the scene: before D the logo
- * fading in or holding (no particles); from D the crisp logo thinning out and the particles, both
- * from the reversed #366 clock.
- */
+/** Draw the splash at @now_us over what is already in the scene. */
 static void draw_layer(uint64_t now_us) {
   s_splash.frames++;
-  if (!dissolve_started(now_us)) {
-    const float elapsed_ms = ms_between(s_splash.start_us, now_us);
-    draw_logo(ui_splash_logo_in_alpha(&s_timing, elapsed_ms),
-              ui_splash_logo_in_scale(&s_timing, elapsed_ms));
-    return;
-  }
+  const float t = ms_between(s_splash.start_us, now_us);
+  const float fly_t = dissolve_started(now_us) ? ms_between(s_splash.dissolve_us, now_us) : -1.0f;
+  const SplashFrame f = splash_anim_at(t, fly_t);
 
-  const float since_d_ms = ms_between(s_splash.dissolve_us, now_us);
-  const float clock_ms = ui_splash_dissolve_clock_ms(&s_timing, since_d_ms);
-  const bool have_particles = s_splash.particles && s_splash.count > 0;
-  /* Without particles (a sampling failure, already logged) the logo simply fades out. */
-  const float logo_alpha =
-      have_particles ? ui_splash_logo_alpha(s_splash.particles, s_splash.count, &s_params, clock_ms)
-                     : clock_ms / UI_SPLASH_DISSOLVE_MS;
-  draw_logo(logo_alpha, 1.0f);
-  if (have_particles)
-    draw_particles(clock_ms);
+  /* The mark: from 110 px at the centre to the top bar's mark. */
+  const float size = lerpf((float)UI_SPLASH_MARK_SIZE, (float)UI_TOPBAR_MARK, f.fly);
+  const float end_x = (float)UI_MARGIN_X + UI_TOPBAR_MARK / 2.0f;
+  const float end_y = (float)(UI_TOP_Y + UI_TOPBAR_H / 2);
+  const float cx = lerpf(VITA_WIDTH / 2.0f, end_x, f.fly);
+  const float cy = lerpf((float)UI_SPLASH_MARK_CY, end_y, f.fly);
+  const float x0 = cx - size / 2.0f, y0 = cy - size / 2.0f;
+  const UiRgb acc = ui_theme_current()->accent;
+  const uint8_t accent[3] = {acc.r, acc.g, acc.b};
+  static const uint8_t WHITE[3] = {255, 255, 255};
+
+  ui_bg_mesh_reset(&s_mesh, UI_SPLASH_Z);
+  if (f.outline > 0.0f && f.trace > 0.0f) {
+    float px[SPLASH_MARK_POINTS], py[SPLASH_MARK_POINTS];
+    splash_mark_outline(px, py);
+    const int n = 1 + (int)(f.trace * (SPLASH_MARK_POINTS - 1));
+    for (int i = 0; i < n; i++) {
+      px[i] = x0 + (MASK_X0 + (px[i] - PATH_X0) * MASK_W / PATH_W) * size / 100.0f;
+      py[i] = y0 + (MASK_Y0 + (py[i] - PATH_Y0) * MASK_H / PATH_H) * size / 100.0f;
+    }
+    /* an accent glow under a white line, as the light strip of the console */
+    ui_bg_stroke(&s_mesh, px, py, n, accent, 0.0f, 2.2f, 10.0f, 0.5f * f.outline);
+    ui_bg_stroke(&s_mesh, px, py, n, WHITE, f.outline, 2.2f, 0.0f, 0.0f);
+  }
+  if (f.bar > 0.0f)
+    ui_bg_light_bar(&s_mesh, (VITA_WIDTH - UI_SPLASH_BAR_W) / 2.0f, (float)UI_SPLASH_BAR_Y,
+                    (float)UI_SPLASH_BAR_W, 2.0f, f.bar_phase, accent, f.bar);
+  draw_mesh();
+
+  if (s_splash.mark_top && s_splash.mark_bottom && f.fill > 0.0f) {
+    const float sc = size / (float)vita2d_texture_get_width(s_splash.mark_top);
+    vita2d_draw_texture_tint_scale(s_splash.mark_top, x0, y0, sc, sc, rgba_white(f.fill));
+    if (f.wave > 0.0f) {
+      const float w = (float)vita2d_texture_get_width(s_splash.mark_bottom) * f.wave;
+      vita2d_draw_texture_tint_part_scale(s_splash.mark_bottom, x0, y0, 0.0f, 0.0f, w,
+                                          (float)vita2d_texture_get_height(s_splash.mark_bottom),
+                                          sc, sc, RGBA8(acc.r, acc.g, acc.b, alpha_byte(f.fill)));
+    }
+  }
+  if (s_splash.logo && f.word > 0.0f) {
+    const float sc = (float)UI_SPLASH_WORD_H / (float)LOGO_WORD_H;
+    const float w = LOGO_WORD_W * sc;
+    vita2d_draw_texture_tint_part_scale(
+        s_splash.logo, (VITA_WIDTH - w) / 2.0f, (float)UI_SPLASH_WORD_Y + f.word_rise, LOGO_WORD_X,
+        LOGO_WORD_Y, LOGO_WORD_W, LOGO_WORD_H, sc, sc, rgba_white(f.word));
+  }
 }
 
 void ui_splash_draw(void) {
@@ -326,9 +299,6 @@ bool ui_splash_draw_exit(void) {
   if (s_splash.ui_full_us == 0 && ui_splash_timeline_home_input_enabled(&s_timing, since_d_ms))
     s_splash.ui_full_us = now;
   if (ui_splash_dissolve_done(&s_timing, since_d_ms)) {
-    free(s_splash.particles);
-    s_splash.particles = NULL;
-    s_splash.count = 0;
     s_splash.active = false;
     s_splash.end_us = now;
     log_dissolve();

@@ -334,28 +334,11 @@ target_include_directories(redact_tests PRIVATE
 
 add_test(NAME vitarps5_redact_tests COMMAND redact_tests)
 
-# ui_splash_particles_tests.c checks the splash particle sampler: targets only on bright opaque
-# logo pixels, the row stride, the output capacity. Standalone binary with its own main(); run
-# natively (see the file header).
-add_executable(ui_splash_particles_tests
-    ui_splash_particles_tests.c
-    ../vita/src/ui/ui_splash_particles.c
-)
-
-target_include_directories(ui_splash_particles_tests PRIVATE
-    ${VITARPS5_ROOT}/vita/include
-)
-
-target_link_libraries(ui_splash_particles_tests m)
-
-add_test(NAME vitarps5_ui_splash_particles_tests COMMAND ui_splash_particles_tests)
-
 # ui_splash_timeline_tests.c checks the splash timeline maths: when the dissolve starts, when Home
 # may take input, what a skip may do. Standalone binary with its own main(); run natively.
 add_executable(ui_splash_timeline_tests
     ui_splash_timeline_tests.c
     ../vita/src/ui/ui_splash_timeline.c
-    ../vita/src/ui/ui_splash_particles.c
 )
 
 target_include_directories(ui_splash_timeline_tests PRIVATE
@@ -740,3 +723,18 @@ target_include_directories(session_history_tests PRIVATE
 )
 
 add_test(NAME vitaplay_session_history_tests COMMAND session_history_tests)
+
+# ui_splash_anim_tests.c checks the VitaPlay start-up animation (vita/include/ui/ui_splash_anim.h):
+# the order of its steps, a skip completing the intro, and the mark's outline.
+add_executable(ui_splash_anim_tests
+    ui_splash_anim_tests.c
+    ../vita/src/ui/ui_splash_anim.c
+)
+
+target_include_directories(ui_splash_anim_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+target_link_libraries(ui_splash_anim_tests PRIVATE m)
+
+add_test(NAME vitaplay_ui_splash_anim_tests COMMAND ui_splash_anim_tests)

@@ -5,9 +5,16 @@
 
 #include "ui/ui_splash_timeline.h"
 
-#include "ui/ui_splash_particles.h"
+#include <math.h>
 
 /** The larger of two floats. */
+/* Ease-out cubic on 0..1 (clamped). */
+static float ui_splash_ease_out_cubic(float u) {
+  u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+  const float v = 1.0f - u;
+  return 1.0f - v * v * v;
+}
+
 static float max_f(float a, float b) {
   return a > b ? a : b;
 }

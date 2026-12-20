@@ -73,3 +73,27 @@ void ui_bg_scene_build(UiBgMesh *mesh, UiBgScene scene, const UiBgParams *params
 
 /** ui_bg_day_light() - 0 at night to 1 at 13:00 (Swell's brightness), from the hour 0..24. */
 float ui_bg_day_light(float hour);
+
+/* Primitives the animations share (the splash, the connection screen). They append to @mesh. */
+
+/** ui_bg_mesh_reset() - Empty @mesh; later vertices get depth @z. */
+void ui_bg_mesh_reset(UiBgMesh *mesh, float z);
+
+/**
+ * ui_bg_stroke() - A line through the @n points (@xs, @ys) in @rgb at @alpha, @width pixels wide,
+ * anti-aliased, with an optional soft glow @glow_half pixels each side at @glow_alpha (0: none).
+ */
+void ui_bg_stroke(UiBgMesh *mesh, const float *xs, const float *ys, int n, const uint8_t rgb[3],
+                  float alpha, float width, float glow_half, float glow_alpha);
+
+/**
+ * ui_bg_light_bar() - A @w x @h bar of 10 % white at (@x, @y) with a light 60 px wide crossing it:
+ * @phase 0..1 moves the light from just before the bar's start to its end; @rgb tints the light's
+ * edges. @alpha scales it all.
+ */
+void ui_bg_light_bar(UiBgMesh *mesh, float x, float y, float w, float h, float phase,
+                     const uint8_t rgb[3], float alpha);
+
+/** ui_bg_rect() - A plain rectangle in @rgb at @alpha. */
+void ui_bg_rect(UiBgMesh *mesh, float x, float y, float w, float h, const uint8_t rgb[3],
+                float alpha);
