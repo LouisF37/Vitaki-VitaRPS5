@@ -65,6 +65,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/video.c
     src/press_meter.c
     src/net_rtt.c
+    src/press_measure.c
     src/recv_probe.c
     src/sps_probe.c
     src/sps_rewrite.c

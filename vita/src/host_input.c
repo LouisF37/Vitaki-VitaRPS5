@@ -8,6 +8,7 @@
 #include "mic_touch.h"
 #include "motion_frame.h"
 #include "touchpad_gesture.h"
+#include "video.h"
 #include "ui/ui_mic.h"
 
 #include <psp2/ctrl.h>
@@ -500,6 +501,10 @@ static void quick_menu_apply(QmAction act) {
     case QM_ACT_TOGGLE_RELAUNCH:
       context.config.auto_relaunch = !context.config.auto_relaunch;
       quick_menu_note_setting("auto_relaunch", context.config.auto_relaunch ? 1 : 0);
+      break;
+    case QM_ACT_MEASURE_DELAY:
+      LOGD("MENU/MEASURE");
+      vita_video_press_measure_request(); /* the UI thread starts or stops the test */
       break;
     case QM_ACT_QUIT:
       LOGD("MENU/QUIT");

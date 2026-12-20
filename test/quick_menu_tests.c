@@ -67,6 +67,13 @@ static void test_navigation_and_actions(void) {
   assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_ZERO_LOSS);
   assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_RELAUNCH);
   assert(m.open && m.selected == QM_RELAUNCH);
+  /* Measure delay closes the menu: the test runs in the game. */
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_MEASURE);
+  assert(press(&m, CROSS) == QM_ACT_MEASURE_DELAY && !m.open);
+  qm_buttons(&m, 0, &B);
+  qm_buttons(&m, L | R | START, &B);
+  qm_buttons(&m, 0, &B);
+  assert(m.open);
   /* Up from the first row wraps to the last. */
   m.selected = QM_RESUME;
   assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_QUIT);

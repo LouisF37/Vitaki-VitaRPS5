@@ -13,6 +13,7 @@
 #include "ui/ui_stream_stats.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_text.h"
+#include "video.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -259,6 +260,8 @@ static const char *quick_menu_label(int row, bool confirm_quit) {
       return "Report zero loss (diag.)";
     case QM_RELAUNCH:
       return "Auto relaunch (test)";
+    case QM_MEASURE:
+      return "Measure delay";
     case QM_QUIT:
       return confirm_quit ? "Press again to quit" : "Quit stream";
     default:
@@ -288,6 +291,8 @@ static const char *quick_menu_value(int row) {
       return context.config.report_zero_loss ? "On" : "Off";
     case QM_RELAUNCH:
       return context.config.auto_relaunch ? "On" : "Off";
+    case QM_MEASURE:
+      return vita_video_press_measure_running() ? "Running" : NULL;
     default:
       return NULL;
   }
@@ -324,11 +329,91 @@ static void draw_quick_menu(void) {
                                "Close: L + R + Start, three fingers, or a tap outside");
 }
 
+/* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2): a panel at the top centre
+ * while the test runs and for PRESS_MEASURE_SHOW_US after it ends. The three lines are formatted
+ * only when the state or the sample count changes, never per frame. Hidden while the stream menu
+ * is open (the menu covers that part of the screen). */
+#define PM_PANEL_W 460
+#define PM_PANEL_Y UI_STREAM_OVERLAY_MARGIN
+#define PM_LINE_H 22
+
+static struct {
+  PressMeasureState state;
+  uint32_t n;
+  char line[3][80];
+} pm_text = {PRESS_MEASURE_IDLE, 0xffffffffu, {"", "", ""}};
+
+static void press_measure_text(const PressMeasure *pm) {
+  if (pm->state == pm_text.state && pm->n == pm_text.n)
+    return;
+  pm_text.state = pm->state;
+  pm_text.n = pm->n;
+  switch (pm->state) {
+    case PRESS_MEASURE_RUNNING:
+      snprintf(pm_text.line[0], sizeof(pm_text.line[0]), "Delay test   %u / %u", (unsigned)pm->n,
+               (unsigned)PRESS_MEASURE_TARGET);
+      snprintf(pm_text.line[1], sizeof(pm_text.line[1]),
+               "In a PS5 menu, press left or right about once a second.");
+      snprintf(pm_text.line[2], sizeof(pm_text.line[2]), "To stop: stream menu, Measure delay.");
+      break;
+    case PRESS_MEASURE_DONE: {
+      snprintf(pm_text.line[0], sizeof(pm_text.line[0]), "Press to picture: %u ms",
+               (unsigned)pm->total_ms);
+      const uint32_t rtt_ms = (context.stream.net_rtt_us + 500u) / 1000u;
+      if (rtt_ms > 0 && rtt_ms < pm->first_ms)
+        snprintf(pm_text.line[1], sizeof(pm_text.line[1]), "PS5 ~%u ms, network ~%u ms, Vita %u ms",
+                 (unsigned)(pm->first_ms - rtt_ms), (unsigned)rtt_ms, (unsigned)pm->vita_ms);
+      else
+        snprintf(pm_text.line[1], sizeof(pm_text.line[1]), "PS5 and network %u ms, Vita %u ms",
+                 (unsigned)pm->first_ms, (unsigned)pm->vita_ms);
+      snprintf(pm_text.line[2], sizeof(pm_text.line[2]),
+               "Median of %u presses, %u to %u ms. Also in the log.", (unsigned)pm->n,
+               (unsigned)pm->min_ms, (unsigned)pm->max_ms);
+      break;
+    }
+    case PRESS_MEASURE_FAILED:
+      snprintf(pm_text.line[0], sizeof(pm_text.line[0]), "Delay test stopped");
+      snprintf(pm_text.line[1], sizeof(pm_text.line[1]),
+               "Only %u clear answers in %u s (%u needed).", (unsigned)pm->n,
+               (unsigned)(PRESS_MEASURE_TIMEOUT_US / 1000000ULL), (unsigned)PRESS_MEASURE_MIN);
+      snprintf(pm_text.line[2], sizeof(pm_text.line[2]),
+               "Try again in a PS5 menu, one press a second.");
+      break;
+    default:
+      pm_text.line[0][0] = pm_text.line[1][0] = pm_text.line[2][0] = '\0';
+      break;
+  }
+}
+
+static void draw_press_measure(void) {
+  const PressMeasure *pm = vita_video_press_measure_update(sceKernelGetProcessTimeWide());
+  if (pm->state == PRESS_MEASURE_IDLE)
+    return;
+  int selected = 0;
+  bool confirm_quit = false;
+  if (host_input_quick_menu(&selected, &confirm_quit))
+    return;
+  press_measure_text(pm);
+  const int x = (SCREEN_WIDTH - PM_PANEL_W) / 2;
+  const int h = UI_STATS_PAD_Y * 2 + 3 * PM_LINE_H;
+  UiRect box = {x, PM_PANEL_Y, PM_PANEL_W, h};
+  ui_shape9_draw(UI_SHAPE9_MD, box, UI_PANEL);
+  const int tx = x + UI_STATS_PAD_X;
+  int y = PM_PANEL_Y + UI_STATS_PAD_Y;
+  const unsigned int head = pm->state == PRESS_MEASURE_FAILED ? UI_WARN : UI_TEXT;
+  ui_text_draw_face_centered_v(UI_FACE_T16, tx, y, PM_LINE_H, head, pm_text.line[0]);
+  y += PM_LINE_H;
+  ui_text_draw_face_centered_v(UI_FACE_T14, tx, y, PM_LINE_H, UI_TEXT_2, pm_text.line[1]);
+  y += PM_LINE_H;
+  ui_text_draw_face_centered_v(UI_FACE_T14, tx, y, PM_LINE_H, UI_TEXT_3, pm_text.line[2]);
+}
+
 void vitavideo_overlay_render(void) {
   UI_DRAW_STATS_FRAME_BEGIN();
   draw_stream_hints();
   draw_stream_stats_panel();
   draw_indicators();
+  draw_press_measure();
   draw_quick_menu();
   ui_mic_draw();
 #if VITARPS5_DEBUG_TOOLS

@@ -686,3 +686,16 @@ target_include_directories(net_rtt_tests PRIVATE
 )
 
 add_test(NAME vitaplay_net_rtt_tests COMMAND net_rtt_tests)
+
+# press_measure_tests.c checks the stream menu's "Measure delay" test (vita/include/press_measure.h):
+# which press samples count, the medians, the time-out and how long the result stays.
+add_executable(press_measure_tests
+    press_measure_tests.c
+    ../vita/src/press_measure.c
+)
+
+target_include_directories(press_measure_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_press_measure_tests COMMAND press_measure_tests)

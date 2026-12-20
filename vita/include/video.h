@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <math.h>
 
+#include "press_measure.h"
 #include "press_meter.h"
 
 // Vita's sceVideodecInitLibrary only accept resolution that is multiple of 16 on either dimension,
@@ -77,3 +78,11 @@ uint32_t vita_video_decode_queue_drops(void);
  * in-burst, unseen and unmatched, plus jumps dropped before being shown). Cheap, lock-free, any
  * thread. */
 void vita_video_press_meter_totals(PressCounters *counters);
+
+/* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2). The input thread asks for the
+ * test to start, or to stop when it is running; the UI thread does it at its next
+ * vita_video_press_measure_update(), which also lets time pass and returns the test's state for
+ * the overlay. vita_video_press_measure_running() is for the stream menu's row. */
+void vita_video_press_measure_request(void);
+const PressMeasure *vita_video_press_measure_update(uint64_t now_us);
+bool vita_video_press_measure_running(void);

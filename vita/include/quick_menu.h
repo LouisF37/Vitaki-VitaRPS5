@@ -30,6 +30,7 @@ enum {
   QM_FAST_INPUT,
   QM_ZERO_LOSS,
   QM_RELAUNCH,
+  QM_MEASURE, /* VitaPlay: start or stop the "Measure delay" test (press_measure.h) */
   QM_QUIT,
   QM_COUNT
 };
@@ -47,6 +48,7 @@ typedef enum {
   QM_ACT_TOGGLE_FAST_INPUT,  ///< faster input on or off (the menu stays)
   QM_ACT_TOGGLE_ZERO_LOSS,   ///< zero-loss diagnostic on or off (the menu stays)
   QM_ACT_TOGGLE_RELAUNCH,    ///< auto relaunch on or off (the menu stays)
+  QM_ACT_MEASURE_DELAY,      ///< start or stop the delay test (the menu closes)
   QM_ACT_QUIT,               ///< quit the stream (second press on Quit)
 } QmAction;
 
@@ -134,6 +136,9 @@ static inline QmAction qm_activate(QuickMenu *m, int row) {
       return QM_ACT_TOGGLE_ZERO_LOSS;
     case QM_RELAUNCH:
       return QM_ACT_TOGGLE_RELAUNCH;
+    case QM_MEASURE:
+      qm_close(m); /* the test needs the game: the player presses in a PS5 menu */
+      return QM_ACT_MEASURE_DELAY;
     case QM_QUIT:
       if (!m->confirm_quit) {
         m->confirm_quit = true;

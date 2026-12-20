@@ -2265,6 +2265,73 @@ static void record_display_stage_sample(uint32_t *samples, uint32_t *sample_coun
   }
 }
 
+/* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2). UI thread only, except
+ * press_measure_requests, which only the input thread bumps. A test belongs to one session
+ * generation: a reconnect ends it. */
+static PressMeasure press_measure;
+static volatile uint32_t press_measure_requests = 0;
+static uint32_t press_measure_requests_seen = 0;
+static uint32_t press_measure_gen = 0;
+
+void vita_video_press_measure_request(void) {
+  press_measure_requests++;
+}
+
+bool vita_video_press_measure_running(void) {
+  return press_measure.state == PRESS_MEASURE_RUNNING;
+}
+
+/* The test's result in the log: a MEASURE/PRESS line and an H record, once, when it ends. */
+static void press_measure_report(void) {
+  const PressMeasure *pm = &press_measure;
+  const bool done = pm->state == PRESS_MEASURE_DONE;
+  const uint32_t secs = (uint32_t)((pm->end_us - pm->start_us) / 1000000ULL);
+  const uint32_t rtt_ms = (context.stream.net_rtt_us + 500u) / 1000u;
+  if (done)
+    LOGD(
+        "MEASURE/PRESS done n=%u rejected=%u total_ms=%u ps5_net_ms=%u vita_ms=%u min_ms=%u "
+        "max_ms=%u rtt_ms=%u secs=%u",
+        pm->n, pm->rejected, pm->total_ms, pm->first_ms, pm->vita_ms, pm->min_ms, pm->max_ms,
+        rtt_ms, secs);
+  else
+    LOGD("MEASURE/PRESS failed n=%u rejected=%u secs=%u", pm->n, pm->rejected, secs);
+  char rec[256];
+  int n = sceClibSnprintf(
+      rec, sizeof(rec),
+      "H|%ju|kind=press_measure|result=%s|n=%u|rejected=%u|total_ms=%u|ps5_net_ms=%u|vita_ms=%u|"
+      "min_ms=%u|max_ms=%u|rtt_ms=%u|secs=%u\n",
+      (uintmax_t)pm->end_us, done ? "done" : "failed", pm->n, pm->rejected, pm->total_ms,
+      pm->first_ms, pm->vita_ms, pm->min_ms, pm->max_ms, rtt_ms, secs);
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+}
+
+const PressMeasure *vita_video_press_measure_update(uint64_t now_us) {
+  if (press_measure.state != PRESS_MEASURE_IDLE &&
+      press_measure_gen != context.stream.session_generation) {
+    LOGD("MEASURE/PRESS ended by a reconnect n=%u", press_measure.n);
+    press_measure_reset(&press_measure);
+  }
+  uint32_t requests = press_measure_requests;
+  if (requests != press_measure_requests_seen) {
+    press_measure_requests_seen = requests;
+    if (press_measure.state == PRESS_MEASURE_RUNNING) {
+      LOGD("MEASURE/PRESS stopped by the player n=%u rejected=%u", press_measure.n,
+           press_measure.rejected);
+      press_measure_reset(&press_measure);
+    } else {
+      press_measure_start(&press_measure, now_us);
+      press_measure_gen = context.stream.session_generation;
+      LOGD("MEASURE/PRESS start target=%u timeout_s=%u", PRESS_MEASURE_TARGET,
+           (unsigned)(PRESS_MEASURE_TIMEOUT_US / 1000000ULL));
+    }
+  }
+  const bool was_running = press_measure.state == PRESS_MEASURE_RUNNING;
+  if (press_measure_tick(&press_measure, now_us) && was_running)
+    press_measure_report();
+  return &press_measure;
+}
+
 /* PIPE/PRESS, UI thread: folds one finished sample into the current window
  * (context.stream.press_acc; host_metrics.c reduces and clears it, same thread). */
 static void press_window_record(const PressSample *sample) {
@@ -2279,6 +2346,9 @@ static void press_window_record(const PressSample *sample) {
   if (sample->waiting > 1)
     w->ambiguous++;
   context.stream.press_total_samples++;
+  if (press_measure.state == PRESS_MEASURE_RUNNING &&
+      press_measure_add(&press_measure, sample, sceKernelGetProcessTimeWide()))
+    press_measure_report();
 }
 
 void vita_video_press_meter_totals(PressCounters *counters) {
