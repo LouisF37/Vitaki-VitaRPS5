@@ -12,13 +12,13 @@
 #include "context.h"
 #include "logging.h"
 #include "video.h"
-#include "ui/ui_group_list.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_home.h"
 #include "ui/ui_home_detail.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
-#include "ui/ui_page_frame.h"
+#include "ui/ui_graphics.h"
+#include "ui/ui_shapes.h"
 #include "ui/ui_scroll_indicator.h"
 #include "ui/ui_setting_list.h"
 #include "ui/ui_settings_actions.h"
@@ -41,6 +41,20 @@
  * A row with @is_disabled that returns true is drawn dimmed, keeps its value and cannot be
  * changed; its description is then @disabled_description.
  */
+/* VitaPlay redesign: a choice row opens a picker of all its values (SPEC "Settings pages"). The
+ * picker reads the current value, each value's label, an optional line of detail and an optional
+ * tag, and sets value i by calling the row's change() with the step from the current value. */
+typedef enum { TAG_NONE = 0, TAG_RECOMMENDED, TAG_NOT_RECOMMENDED } PickerTag;
+
+typedef struct setting_picker_t {
+  int count;
+  int (*current)(void);
+  const char *(*label)(int i);
+  const char *const *details; /* count entries or NULL */
+  const PickerTag *tags;      /* count entries or NULL */
+  const char *note;           /* when it applies, under the picker's title */
+} SettingPicker;
+
 typedef struct setting_def_t {
   const char *label;
   UiSettingKind kind;
@@ -53,6 +67,7 @@ typedef struct setting_def_t {
   const char *lock_description;
   bool (*is_disabled)(void);
   const char *disabled_description;
+  const SettingPicker *picker;
 } SettingDef;
 
 typedef struct setting_group_t {
@@ -133,20 +148,81 @@ static void fill_screen_change(int step) {
   ui_settings_persist_config();
 }
 
+/* Pickers of the Video rows */
+static const char NOTE_NEXT_STREAM[] = "Applies to the next stream";
+static const char NOTE_AT_ONCE[] = "Applies at once";
+
+static const ChiakiVideoResolutionPreset QUALITY_STEPS[] = {
+    CHIAKI_VIDEO_RESOLUTION_PRESET_360p, CHIAKI_VIDEO_RESOLUTION_PRESET_540p,
+    CHIAKI_VIDEO_RESOLUTION_PRESET_720p, CHIAKI_VIDEO_RESOLUTION_PRESET_1080p};
+static int quality_current(void) {
+  for (int i = 0; i < 4; i++)
+    if (QUALITY_STEPS[i] == context.config.resolution)
+      return i;
+  return 1;
+}
+static const char *quality_label(int i) {
+  return ui_label_resolution(QUALITY_STEPS[i]);
+}
+static const char *const QUALITY_DETAILS[] = {"Lowest bandwidth", "The Vita's own resolution",
+                                              "Shrunk to fit, slower", "30 fps only"};
+static const PickerTag QUALITY_TAGS[] = {TAG_NONE, TAG_RECOMMENDED, TAG_NOT_RECOMMENDED,
+                                         TAG_NOT_RECOMMENDED};
+static const SettingPicker QUALITY_PICKER = {
+    4, quality_current, quality_label, QUALITY_DETAILS, QUALITY_TAGS, NOTE_NEXT_STREAM};
+
+static int latency_current(void) {
+  return (int)context.config.latency_mode;
+}
+static const char *latency_label(int i) {
+  return ui_label_latency_mode((VitaChiakiLatencyMode)i);
+}
+static const char *const LATENCY_DETAILS[VITA_LATENCY_MODE_COUNT] = {
+    "For a weak or busy Wi-Fi",     "", "", "", "The default", "For a strong Wi-Fi",
+    "Strong Wi-Fi close to the box"};
+static const SettingPicker LATENCY_PICKER = {
+    VITA_LATENCY_MODE_COUNT, latency_current, latency_label, LATENCY_DETAILS, NULL,
+    NOTE_NEXT_STREAM};
+
+static int away_current(void) {
+  return context.config.away_bitrate + 1;
+}
+static const char *away_label(int i) {
+  return ui_label_away_bitrate(i - 1, context.config.latency_mode);
+}
+static const char *const AWAY_DETAILS[VITA_LATENCY_MODE_COUNT + 1] = {
+    "Three quarters of Latency Mode", "", "", "", "", "", "", ""};
+static const PickerTag AWAY_TAGS[VITA_LATENCY_MODE_COUNT + 1] = {TAG_RECOMMENDED};
+static const SettingPicker AWAY_PICKER = {
+    VITA_LATENCY_MODE_COUNT + 1,     away_current, away_label, AWAY_DETAILS, AWAY_TAGS,
+    "When playing over the Internet"};
+
+static int fps_current(void) {
+  return context.config.fps == CHIAKI_VIDEO_FPS_PRESET_30 ? 0 : 1;
+}
+static const char *fps_label(int i) {
+  return ui_label_fps(i == 0 ? CHIAKI_VIDEO_FPS_PRESET_30 : CHIAKI_VIDEO_FPS_PRESET_60);
+}
+static const char *const FPS_DETAILS[] = {"Half the pictures", "Smooth, as the console sends it"};
+static const SettingPicker FPS_PICKER = {2,           fps_current, fps_label,
+                                         FPS_DETAILS, NULL,        NOTE_NEXT_STREAM};
+
 static const SettingDef VIDEO_ROWS[] = {
     {"Quality Preset", UI_SETTING_CHOICE,
-     "Video resolution requested from the console. 1080p is limited to 30 FPS.", NULL, quality_text,
-     quality_change},
+     "Video resolution requested from the console. 540p is the Vita's own screen: shown pixel for "
+     "pixel, faster to decode and quicker to recover after a loss. 1080p is limited to 30 FPS.",
+     NULL, quality_text, quality_change, .picker = &QUALITY_PICKER},
     {"Latency Mode", UI_SETTING_CHOICE,
      "Bitrate on your local network. Higher looks better but needs a stronger connection.", NULL,
-     latency_text, latency_change},
+     latency_text, latency_change, .picker = &LATENCY_PICKER},
     {"Away Bitrate", UI_SETTING_CHOICE,
      "Bitrate when playing over the Internet. Auto is three quarters of the Latency Mode bitrate.",
-     NULL, away_text, away_change},
+     NULL, away_text, away_change, .picker = &AWAY_PICKER},
     {"FPS Target", UI_SETTING_CHOICE, "Frame rate requested from the console.", NULL, fps_text,
      fps_change, fps_is_locked, FPS_LOCK_TAG,
      "Fixed at 30 FPS at 1080p. The Vita cannot decode 1080p any faster, and above about 42 FPS "
-     "the picture falls further behind. Choose 720p for 60 FPS."},
+     "the picture falls further behind. Choose 720p for 60 FPS.",
+     .picker = &FPS_PICKER},
     {"Fill Screen", UI_SETTING_TOGGLE, "Stretch the video to fill the whole screen.",
      fill_screen_is_on, NULL, fill_screen_change},
 };
@@ -267,11 +343,29 @@ static void display_mode_change(int step) {
   ui_settings_persist_config();
 }
 
+static int display_mode_current(void) {
+  return context.config.display_mode;
+}
+static const char *display_mode_label(int i) {
+  return i == VITA_DISPLAY_MODE_SMOOTH   ? "Smooth"
+         : i == VITA_DISPLAY_MODE_LOWEST ? "Lowest Latency"
+                                         : "Current";
+}
+static const char *const DISPLAY_MODE_DETAILS[VITA_DISPLAY_MODE_COUNT] = {
+    [VITA_DISPLAY_MODE_SMOOTH] = "Every picture, one per refresh",
+    [VITA_DISPLAY_MODE_LOWEST] = "The newest picture at once",
+};
+static const PickerTag DISPLAY_MODE_TAGS[VITA_DISPLAY_MODE_COUNT] = {[VITA_DISPLAY_MODE_SMOOTH] =
+                                                                         TAG_RECOMMENDED};
+static const SettingPicker DISPLAY_MODE_PICKER = {VITA_DISPLAY_MODE_COUNT, display_mode_current,
+                                                  display_mode_label,      DISPLAY_MODE_DETAILS,
+                                                  DISPLAY_MODE_TAGS,       NOTE_AT_ONCE};
+
 static const SettingDef DISPLAY_ROWS[] = {
     {"Display Mode", UI_SETTING_CHOICE,
      "How pictures reach the screen. Current: as VitaRPS5. Smooth: every picture, one per refresh. "
      "Lowest Latency: the newest picture at once. Also in the stream menu (L+R+Start).",
-     NULL, display_mode_text, display_mode_change},
+     NULL, display_mode_text, display_mode_change, .picker = &DISPLAY_MODE_PICKER},
     {"Show Latency", UI_SETTING_TOGGLE,
      "Show pictures shown per second, the real delay (a picture's first packet to the screen) "
      "and the bitrate during the stream.",
@@ -297,13 +391,39 @@ static void animation_change(int step) {
   ui_settings_persist_config();
 }
 
+static int background_current(void) {
+  return (int)context.config.background;
+}
+static const char *background_label(int i) {
+  return ui_label_background((VitaChiakiBackground)i);
+}
+static const char *const BACKGROUND_DETAILS[VITA_BACKGROUND_COUNT] = {
+    [VITA_BACKGROUND_LUMIERE] = "A thread of light on near-black",
+    [VITA_BACKGROUND_HALO] = "Two soft clouds of colour",
+    [VITA_BACKGROUND_SWELL] = "Layered waves, lighter by day",
+    [VITA_BACKGROUND_CREST] = "One crest with a travelling light",
+    [VITA_BACKGROUND_LEGACY] = "The waves of VitaRPS5",
+};
+static const SettingPicker BACKGROUND_PICKER = {
+    VITA_BACKGROUND_COUNT, background_current, background_label, BACKGROUND_DETAILS, NULL,
+    NOTE_AT_ONCE};
+
+static int theme_current(void) {
+  return (int)context.config.theme;
+}
+static const char *theme_label(int i) {
+  return ui_label_theme((VitaChiakiTheme)i);
+}
+static const SettingPicker THEME_PICKER = {VITA_THEME_COUNT, theme_current, theme_label, NULL, NULL,
+                                           NOTE_AT_ONCE};
+
 static const SettingDef APPEARANCE_ROWS[] = {
     {"Background", UI_SETTING_CHOICE,
      "The picture behind every menu. Light, Halo, Swell (lighter by day), Crest, or Legacy "
      "VitaRPS5's waves.",
-     NULL, background_text, background_change},
+     NULL, background_text, background_change, .picker = &BACKGROUND_PICKER},
     {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
-     NULL, theme_text, theme_change},
+     NULL, theme_text, theme_change, .picker = &THEME_PICKER},
     {"Animations", UI_SETTING_TOGGLE,
      "Let the background move. Off holds it still. Nothing moves during a stream either way.",
      animation_is_on, NULL, animation_change},
@@ -528,6 +648,17 @@ static void relaunch_pct_change(int step) {
   ui_settings_persist_config();
 }
 
+static int relaunch_pct_current(void) {
+  return context.config.auto_relaunch_pct == 60   ? 1
+         : context.config.auto_relaunch_pct == 70 ? 2
+                                                  : 0;
+}
+static const char *relaunch_pct_label(int i) {
+  return i == 1 ? "60 %" : i == 2 ? "70 %" : "50 %";
+}
+static const SettingPicker RELAUNCH_PCT_PICKER = {
+    3, relaunch_pct_current, relaunch_pct_label, NULL, NULL, NOTE_AT_ONCE};
+
 static bool frame_records_is_on(void) {
   return context.config.frame_records;
 }
@@ -558,7 +689,7 @@ static const SettingDef ADVANCED_ROWS[] = {
     {"Auto Relaunch Threshold", UI_SETTING_CHOICE,
      "Auto Relaunch reconnects when the console's bitrate stays under this share of its start. "
      "60 and 70 % relaunch sooner.",
-     NULL, relaunch_pct_text, relaunch_pct_change},
+     NULL, relaunch_pct_text, relaunch_pct_change, .picker = &RELAUNCH_PCT_PICKER},
     {"Heartbeat Reply (Test)", UI_SETTING_TOGGLE,
      "Answer the console's heartbeats at once, so it measures the real round trip. Also in the "
      "stream menu.",
@@ -609,88 +740,69 @@ static const SettingGroup GROUPS[UI_SETTINGS_GROUP_COUNT] = {
 static const char *const GROUP_NAMES[UI_SETTINGS_GROUP_COUNT] = {
     "Video", "Network", "Display", "Appearance", "Controls", "Advanced"};
 
-_Static_assert(UI_SETTINGS_GROUP_COUNT <= UI_GROUP_MAX, "Settings groups must fit the group list");
-
 /* Copy */
-static const char TITLE[] = "Settings";
-static const char HINT_OPEN[] = "Open";
+static const char HINT_MOVE[] = "Move";
 static const char HINT_TOGGLE[] = "Toggle";
-static const char HINT_NEXT[] = "Next";
 static const char HINT_CHANGE[] = "Change";
+static const char HINT_CHOOSE[] = "Choose";
 static const char HINT_GROUP[] = "Group";
 static const char HINT_BACK[] = "Back";
+static const char TAG_RECOMMENDED_TEXT[] = "Recommended";
+static const char TAG_NOT_RECOMMENDED_TEXT[] = "Not recommended";
 
 /* ============================================================================
  * State
  * ============================================================================ */
 
-static UiGroupList s_groups;
-static UiSettingList s_pane;
-static UiSettingItem s_items[UI_SETTING_MAX_ROWS];
 static int s_group = 0;
-/** The pane has focus; otherwise the group list has. */
-static bool s_pane_focus = false;
+static int s_focus[UI_SETTINGS_GROUP_COUNT]; /* each tab remembers its row */
+static int s_first = 0;                      /* first row in view */
+/* The value picker (a sheet on the right) for the focused choice row. */
+static bool s_picker_open = false;
+static int s_picker_focus = 0;
+static int s_picker_first = 0;
 /** Description of the focused row, wrapped once when the focus changes. */
 static UiWrapped s_desc;
 static int s_desc_group = -1;
 static int s_desc_row = -1;
 static bool s_desc_locked = false;
 static bool s_desc_disabled = false;
-/** Hint layout of the last drawn frame; taps are resolved against it. */
 static UiHintLayout s_hints;
+static UiRect s_tab_hit[UI_SETTINGS_GROUP_COUNT];
+static UiRect s_row_hit[UI_ST_ROWS_VISIBLE];
+static UiRect s_option_hit[UI_ST_PICK_VISIBLE];
 
 /* ============================================================================
  * Rows and description
  * ============================================================================ */
 
-/** True when @def is a row that is locked right now. */
 static bool row_is_disabled(const SettingDef *def) {
   return def->is_disabled && def->is_disabled();
 }
 
-/** Rewrite the items' values from the config. */
-static void fill_items(void) {
-  const SettingGroup *group = &GROUPS[s_group];
-  for (int i = 0; i < group->count && i < UI_SETTING_MAX_ROWS; i++) {
-    const SettingDef *def = &group->rows[i];
-    s_items[i] = (UiSettingItem){
-        .label = def->label,
-        .kind = def->kind,
-        .on = def->is_on ? def->is_on() : false,
-        .value_text = def->value_text ? def->value_text() : NULL,
-        .locked = def->is_locked && def->is_locked(),
-        .lock_tag = def->lock_tag,
-        .disabled = row_is_disabled(def),
-    };
-  }
+static bool row_is_locked(const SettingDef *def) {
+  return def->is_locked && def->is_locked();
 }
 
-/** Show group @index: its rows, with the pane focus on the first row. */
-static void load_group(int index) {
-  s_group = index;
-  ui_group_list_set_current(&s_groups, index);
-  fill_items();
-  ui_setting_list_load(&s_pane, s_items, GROUPS[index].count);
-  s_desc_group = -1;
+static const SettingDef *focused_def(void) {
+  const SettingGroup *g = &GROUPS[s_group];
+  return g->count > 0 ? &g->rows[s_focus[s_group]] : NULL;
 }
 
-/** Width function for ui_text_wrap(): the description's face. */
 static int measure_description(const char *text, void *ctx) {
   (void)ctx;
-  return ui_text_face_width(UI_FACE_T16, text);
+  return ui_text_face_width(UI_FACE_T14, text);
 }
 
-/** Wrap the focused row's description when the group, the focused row or whether that row is
- * locked or disabled changed. */
 static void update_description(void) {
-  const SettingDef *def = s_pane.count > 0 ? &GROUPS[s_group].rows[s_pane.focus] : NULL;
-  const bool locked = def && s_pane.items[s_pane.focus].locked;
+  const SettingDef *def = focused_def();
+  const bool locked = def && row_is_locked(def);
   const bool disabled = def && row_is_disabled(def);
-  if (s_desc_group == s_group && s_desc_row == s_pane.focus && s_desc_locked == locked &&
+  if (s_desc_group == s_group && s_desc_row == s_focus[s_group] && s_desc_locked == locked &&
       s_desc_disabled == disabled)
     return;
   s_desc_group = s_group;
-  s_desc_row = s_pane.focus;
+  s_desc_row = s_focus[s_group];
   s_desc_locked = locked;
   s_desc_disabled = disabled;
   const char *text = "";
@@ -702,7 +814,7 @@ static void update_description(void) {
     else
       text = def->description;
   }
-  ui_text_wrap(text, UI_PAGE_PANE_W, measure_description, NULL, &s_desc);
+  ui_text_wrap(text, UI_ST_W - 2 * UI_ST_TEXT_X, measure_description, NULL, &s_desc);
 }
 
 /* ============================================================================
@@ -710,19 +822,6 @@ static void update_description(void) {
  * ============================================================================ */
 
 void ui_settings_init(void) {
-  ui_group_list_init(&s_groups, GROUP_NAMES, UI_SETTINGS_GROUP_COUNT);
-  /* VitaPlay beta 2: each group with its icon, as VitaMoon's settings categories. */
-  static const char *const GROUP_ICON_FILES[UI_SETTINGS_GROUP_COUNT] = {
-      "app0:/assets/icons/video.png",    "app0:/assets/icons/network.png",
-      "app0:/assets/icons/display.png",  "app0:/assets/icons/appearance.png",
-      "app0:/assets/icons/controls.png", "app0:/assets/icons/advanced.png"};
-  static vita2d_texture *group_icons[UI_SETTINGS_GROUP_COUNT];
-  for (int i = 0; i < UI_SETTINGS_GROUP_COUNT; i++) {
-    if (!group_icons[i])
-      group_icons[i] = ui_load_png_linear(GROUP_ICON_FILES[i]);
-  }
-  ui_group_list_set_icons(&s_groups, group_icons, UI_SETTINGS_GROUP_COUNT);
-  ui_setting_list_init(&s_pane);
   s_hints.count = 0;
   ui_settings_open(UI_SETTINGS_GROUP_VIDEO);
 }
@@ -730,98 +829,287 @@ void ui_settings_init(void) {
 void ui_settings_open(int group) {
   if (group < 0 || group >= UI_SETTINGS_GROUP_COUNT)
     group = UI_SETTINGS_GROUP_VIDEO;
-  load_group(group);
-  s_pane_focus = s_pane.count > 0;
+  s_group = group;
+  s_picker_open = false;
   s_hints.count = 0;
+  s_desc_group = -1;
 }
 
 /* ============================================================================
  * Input
  * ============================================================================ */
 
-/** Apply the change the pane asked for on its focused row. */
-static void change_focused_row(void) {
-  const SettingDef *def = &GROUPS[s_group].rows[s_pane.focus];
-  if (row_is_disabled(def))
+static void set_group(int group) {
+  if (group < 0 || group >= UI_SETTINGS_GROUP_COUNT || group == s_group)
     return;
-  def->change(s_pane.step);
+  s_group = group;
+  s_first = 0;
 }
 
-/**
- * handle_pane_event() - Act on what the pane reported. Any event while the group list has focus
- * came from touch and moves the focus to the pane.
- */
-static void handle_pane_event(UiEvent event) {
-  switch (event) {
-    case UI_EVENT_ACTIVATED:
-      change_focused_row();
-      s_pane_focus = true;
-      break;
-    case UI_EVENT_MOVED:
-      s_pane_focus = true;
-      break;
-    case UI_EVENT_CANCELLED:
-      s_pane_focus = false;
-      break;
-    default:
-      break;
-  }
+static void open_picker(const SettingDef *def) {
+  s_picker_open = true;
+  s_picker_focus = def->picker->current();
+  s_picker_first = 0;
 }
 
-/**
- * handle_group_event() - Act on what the group list reported.
- * @tapped: The event came from a tap, which also gives the group list the focus.
- * @return true when the page should go back to Home
- */
-static bool handle_group_event(UiEvent event, bool tapped) {
-  switch (event) {
-    case UI_EVENT_MOVED:
-      if (s_groups.current != s_group)
-        load_group(s_groups.current);
-      if (tapped || s_pane.count == 0)
-        s_pane_focus = false;
-      break;
-    case UI_EVENT_ACTIVATED:
-      s_pane_focus = s_pane.count > 0;
-      break;
-    case UI_EVENT_CANCELLED:
-      return true;
-    default:
-      break;
+/* Cross (or a tap) on the focused row: toggle, open the picker, or step a choice without one. */
+static void activate_row(void) {
+  const SettingDef *def = focused_def();
+  if (!def || row_is_disabled(def) || row_is_locked(def))
+    return;
+  if (def->kind == UI_SETTING_CHOICE && def->picker) {
+    open_picker(def);
+    return;
   }
+  if (def->change)
+    def->change(1);
+}
+
+static void choose_option(int i) {
+  const SettingDef *def = focused_def();
+  s_picker_open = false;
+  if (!def || !def->picker)
+    return;
+  const int cur = def->picker->current();
+  if (i != cur)
+    def->change(i - cur);
+}
+
+/** Returns true when the page should go back to Home. */
+static bool picker_input(const UiInput *in) {
+  const SettingPicker *pk = focused_def() ? focused_def()->picker : NULL;
+  if (!pk) {
+    s_picker_open = false;
+    return false;
+  }
+  if (ui_touch_tap(in)) {
+    for (int v = 0; v < UI_ST_PICK_VISIBLE; v++) {
+      if (s_picker_first + v < pk->count &&
+          ui_rect_contains(s_option_hit[v], in->touch.x, in->touch.y)) {
+        choose_option(s_picker_first + v);
+        return false;
+      }
+    }
+    if (in->touch.x < UI_ST_PICK_X)
+      s_picker_open = false;
+    return false;
+  }
+  if ((in->repeat & UI_BTN_UP) && s_picker_focus > 0)
+    s_picker_focus--;
+  if ((in->repeat & UI_BTN_DOWN) && s_picker_focus + 1 < pk->count)
+    s_picker_focus++;
+  if (in->pressed & UI_BTN_CONFIRM)
+    choose_option(s_picker_focus);
+  else if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT))
+    s_picker_open = false;
   return false;
+}
+
+static bool page_input(const UiInput *in) {
+  const SettingGroup *g = &GROUPS[s_group];
+  if (ui_touch_tap(in)) {
+    for (int t = 0; t < UI_SETTINGS_GROUP_COUNT; t++) {
+      if (ui_rect_contains(s_tab_hit[t], in->touch.x, in->touch.y)) {
+        set_group(t);
+        return false;
+      }
+    }
+    for (int v = 0; v < UI_ST_ROWS_VISIBLE; v++) {
+      if (s_first + v < g->count && ui_rect_contains(s_row_hit[v], in->touch.x, in->touch.y)) {
+        s_focus[s_group] = s_first + v;
+        activate_row();
+        return false;
+      }
+    }
+    return false;
+  }
+  if ((in->repeat & UI_BTN_UP) && s_focus[s_group] > 0)
+    s_focus[s_group]--;
+  if ((in->repeat & UI_BTN_DOWN) && s_focus[s_group] + 1 < g->count)
+    s_focus[s_group]++;
+  if (in->pressed & UI_BTN_L)
+    set_group(s_group - 1);
+  if (in->pressed & UI_BTN_R)
+    set_group(s_group + 1);
+  if (in->pressed & UI_BTN_CONFIRM)
+    activate_row();
+  return (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) != 0;
 }
 
 /* ============================================================================
  * Draw
  * ============================================================================ */
 
-/** Fill @out with the hints for what is focused (SPEC 3.6) and return how many. */
-static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
-  int n = 0;
-  if (!s_pane_focus) {
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_OPEN, .dim = s_pane.count == 0};
-  } else if (s_pane.items[s_pane.focus].kind == UI_SETTING_TOGGLE) {
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_TOGGLE};
-  } else if (!s_pane.items[s_pane.focus].locked) {
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_NEXT};
-    out[n++] = (UiHintItem){.action = UI_BTN_LEFT | UI_BTN_RIGHT, .label = HINT_CHANGE};
+static void draw_tabs(void) {
+  const int lw = ui_hint_row_glyph_width(UI_BTN_L);
+  int x = UI_ST_X;
+  ui_hint_row_glyph_draw(UI_BTN_L, x, UI_ST_TAB_Y, UI_ST_TAB_H, UI_TEXT_3);
+  x += lw + UI_ST_TAB_GAP;
+  for (int t = 0; t < UI_SETTINGS_GROUP_COUNT; t++) {
+    const int w = ui_text_face_width(UI_FACE_T16, GROUP_NAMES[t]) + 2 * UI_ST_TAB_PAD;
+    UiRect r = {x, UI_ST_TAB_Y, w, UI_ST_TAB_H};
+    s_tab_hit[t] = r;
+    if (t == s_group)
+      ui_shape9_draw(UI_SHAPE9_SM, r, UI_ST_TAB_FILL);
+    ui_text_draw_face_centered_v(UI_FACE_T16, x + UI_ST_TAB_PAD, r.y, r.h,
+                                 t == s_group ? UI_TEXT : UI_TEXT_3, GROUP_NAMES[t]);
+    x += w + UI_ST_TAB_GAP;
   }
-  if (s_pane_focus)
-    out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_GROUP};
-  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
-  return n;
+  ui_hint_row_glyph_draw(UI_BTN_R, x, UI_ST_TAB_Y, UI_ST_TAB_H, UI_TEXT_3);
 }
 
-/** Draw the focused row's description, at most UI_PAGE_DESC_LINES lines. The toast covers its
- * place, so it waits until the toast is gone. */
-static void draw_description(void) {
-  if (ui_toast_active())
-    return;
-  for (int i = 0; i < s_desc.count && i < UI_PAGE_DESC_LINES; i++) {
-    ui_text_draw_face_centered_v(UI_FACE_T16, UI_PAGE_PANE_X, UI_PAGE_DESC_Y + i * UI_T16_LINE,
-                                 UI_T16_LINE, UI_TEXT_2, s_desc.lines[i]);
+static void draw_switch(int right, int y, int h, bool on, bool dim) {
+  const int w = UI_ST_SWITCH_W;
+  const int x = right - w;
+  const int ty = y + (h - 24) / 2;
+  uint32_t track = on ? UI_ACCENT : UI_WHITE_PCT(18);
+  if (dim)
+    track = ui_color_scale_alpha(track, 0.5f);
+  ui_shape3_draw(UI_SHAPE3_PILL_24, x, ty, w, track);
+  ui_draw_circle(on ? x + w - 12 : x + 12, ty + 12, 9, UI_TEXT);
+}
+
+static void draw_rows(void) {
+  const SettingGroup *g = &GROUPS[s_group];
+  const int focus = s_focus[s_group];
+  if (focus < s_first)
+    s_first = focus;
+  if (focus >= s_first + UI_ST_ROWS_VISIBLE)
+    s_first = focus - UI_ST_ROWS_VISIBLE + 1;
+  for (int v = 0; v < UI_ST_ROWS_VISIBLE; v++) {
+    const int i = s_first + v;
+    s_row_hit[v] = (UiRect){0, 0, 0, 0};
+    if (i >= g->count)
+      continue;
+    const SettingDef *def = &g->rows[i];
+    UiRect r = {UI_ST_X, UI_ST_ROW_Y + v * UI_ST_ROW_PITCH, UI_ST_W, UI_ST_ROW_H};
+    s_row_hit[v] = r;
+    const bool focused = i == focus && !s_picker_open;
+    const bool dim = row_is_disabled(def);
+    ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
+    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+    if (focused) {
+      const int gg = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
+      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - gg, r.y - gg, r.w + 2 * gg, r.h + 2 * gg},
+                     UI_HM_FOCUS_RING);
+    }
+    const uint32_t text = dim ? UI_TEXT_3 : UI_TEXT;
+    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_ST_TEXT_X, r.y, r.h, text, def->label);
+    const int right = r.x + r.w - UI_ST_TEXT_X;
+    if (def->kind == UI_SETTING_TOGGLE) {
+      draw_switch(right, r.y, r.h, def->is_on && def->is_on(), dim);
+      continue;
+    }
+    const char *value = def->value_text ? def->value_text() : "";
+    if (row_is_locked(def)) {
+      char locked[64];
+      snprintf(locked, sizeof(locked), "%s  (%s)", value, def->lock_tag ? def->lock_tag : "");
+      const int w = ui_text_face_width(UI_FACE_T16, locked);
+      ui_text_draw_face_centered_v(UI_FACE_T16, right - w, r.y, r.h, UI_TEXT_3, locked);
+      continue;
+    }
+    const int cw = ui_text_face_width(UI_FACE_T16, ">");
+    ui_text_draw_face_centered_v(UI_FACE_T16, right - cw, r.y, r.h, UI_TEXT_3, ">");
+    const int w = ui_text_face_width(UI_FACE_T16, value);
+    ui_text_draw_face_centered_v(UI_FACE_T16, right - cw - 12 - w, r.y, r.h,
+                                 dim ? UI_TEXT_3 : UI_TEXT_2, value);
   }
+  if (g->count > UI_ST_ROWS_VISIBLE)
+    ui_scroll_indicator_draw(UI_ST_X + UI_ST_W + 8, UI_ST_ROW_Y,
+                             UI_ST_ROWS_VISIBLE * UI_ST_ROW_PITCH - (UI_ST_ROW_PITCH - UI_ST_ROW_H),
+                             g->count, UI_ST_ROWS_VISIBLE, s_first);
+}
+
+static void draw_description(void) {
+  if (ui_toast_active() || s_desc.count == 0)
+    return;
+  UiRect r = {UI_ST_X, UI_ST_DESC_Y, UI_ST_W, UI_ST_DESC_H};
+  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+  for (int i = 0; i < s_desc.count && i < 3; i++)
+    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + UI_ST_TEXT_X, r.y + 10 + i * 20, 20, UI_TEXT_2,
+                                 s_desc.lines[i]);
+}
+
+static void draw_tag(int right, int cy, PickerTag tag) {
+  if (tag == TAG_NONE)
+    return;
+  const char *text = tag == TAG_RECOMMENDED ? TAG_RECOMMENDED_TEXT : TAG_NOT_RECOMMENDED_TEXT;
+  const int w = ui_text_face_width(UI_FACE_T14, text) + 20;
+  const uint32_t fill =
+      tag == TAG_RECOMMENDED ? ui_color_scale_alpha(UI_OK, 0.18f) : UI_WHITE_PCT(10);
+  ui_shape3_draw(UI_SHAPE3_PILL_24, right - w, cy - 12, w, fill);
+  ui_text_draw_face_centered_v(UI_FACE_T14, right - w + 10, cy - 12, 24,
+                               tag == TAG_RECOMMENDED ? UI_OK : UI_TEXT_3, text);
+}
+
+static void draw_picker(void) {
+  const SettingDef *def = focused_def();
+  if (!def || !def->picker)
+    return;
+  const SettingPicker *pk = def->picker;
+  vita2d_draw_rectangle(0, 0, VITA_WIDTH, VITA_HEIGHT, UI_ST_PICK_SCRIM);
+  vita2d_draw_rectangle((float)UI_ST_PICK_X, 0, (float)(VITA_WIDTH - UI_ST_PICK_X), VITA_HEIGHT,
+                        UI_ST_PICK_FILL);
+  vita2d_draw_rectangle((float)UI_ST_PICK_X, 0, 1.0f, VITA_HEIGHT, UI_HM_CARD_BORDER);
+  const int x = UI_ST_PICK_X + 24;
+  const int w = VITA_WIDTH - UI_ST_PICK_X - 48;
+  ui_text_draw_face_centered_v(UI_FACE_T28, x, 56, 40, UI_TEXT, def->label);
+  char note[64];
+  snprintf(note, sizeof(note), "%s \xC2\xB7 %s", GROUP_NAMES[s_group], pk->note ? pk->note : "");
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, 96, 20, UI_TEXT_3, note);
+  if (s_picker_focus < s_picker_first)
+    s_picker_first = s_picker_focus;
+  if (s_picker_focus >= s_picker_first + UI_ST_PICK_VISIBLE)
+    s_picker_first = s_picker_focus - UI_ST_PICK_VISIBLE + 1;
+  const int current = pk->current();
+  for (int v = 0; v < UI_ST_PICK_VISIBLE; v++) {
+    const int i = s_picker_first + v;
+    s_option_hit[v] = (UiRect){0, 0, 0, 0};
+    if (i >= pk->count)
+      continue;
+    UiRect r = {x, UI_ST_PICK_Y + v * UI_ST_PICK_PITCH, w, UI_ST_PICK_H};
+    s_option_hit[v] = r;
+    const bool focused = i == s_picker_focus;
+    ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
+    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+    if (focused) {
+      const int gg = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
+      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - gg, r.y - gg, r.w + 2 * gg, r.h + 2 * gg},
+                     UI_HM_FOCUS_RING);
+    }
+    if (i == current)
+      ui_draw_circle(r.x + 24, r.y + r.h / 2, 5, UI_ACCENT);
+    const char *detail = pk->details ? pk->details[i] : NULL;
+    if (detail && detail[0]) {
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 44, r.y + 6, 24, UI_TEXT, pk->label(i));
+      ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 44, r.y + 30, 20, UI_TEXT_3, detail);
+    } else {
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 44, r.y, r.h, UI_TEXT, pk->label(i));
+    }
+    if (pk->tags)
+      draw_tag(r.x + r.w - 12, r.y + r.h / 2, pk->tags[i]);
+  }
+  if (pk->count > UI_ST_PICK_VISIBLE)
+    ui_scroll_indicator_draw(VITA_WIDTH - 14, UI_ST_PICK_Y, UI_ST_PICK_VISIBLE * UI_ST_PICK_PITCH,
+                             pk->count, UI_ST_PICK_VISIBLE, s_picker_first);
+}
+
+static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
+  int n = 0;
+  out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
+  if (s_picker_open) {
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_CHOOSE};
+    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
+    return n;
+  }
+  const SettingDef *def = focused_def();
+  if (def && !row_is_disabled(def) && !row_is_locked(def))
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
+                            .label = def->kind == UI_SETTING_TOGGLE ? HINT_TOGGLE : HINT_CHANGE};
+  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
+  out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_GROUP};
+  return n;
 }
 
 /* ============================================================================
@@ -829,56 +1117,24 @@ static void draw_description(void) {
  * ============================================================================ */
 
 UIScreenType ui_settings_frame(void) {
-  /* A tapped hint acts as that button pressed in one frame; the D-pad hint has no action. */
   UiInput in = *ui_input_snapshot();
   const uint32_t tapped = ui_hint_row_tap(&s_hints, &in);
   if (tapped) {
-    in.pressed |= tapped & ~(uint32_t)UI_BTN_DPAD;
+    in.pressed |= tapped;
+    in.repeat |= tapped & UI_BTN_DPAD;
     in.touch.pressed = false;
     in.touch.released = false;
     in.touch.down = false;
   }
-
-  /* The back chevron is a small control and wins over everything under it; one tap leaves the page
-   * whichever column has focus, so it reaches neither column. */
-  const bool back_tapped = ui_page_frame_back_tapped(&in);
-  if (back_tapped) {
-    in.touch.pressed = false;
-    in.touch.released = false;
-    in.touch.down = false;
-  }
-
-  /* Keys go to the column that has focus, so one press never acts twice; L and R always reach
-   * the group list, and touch reaches both. */
-  UiInput pane_in = in;
-  UiInput group_in = in;
-  if (s_pane_focus) {
-    group_in.pressed &= UI_BTN_L | UI_BTN_R;
-    group_in.repeat = 0;
-  } else {
-    pane_in.pressed = 0;
-    pane_in.repeat = 0;
-  }
-
-  handle_pane_event(ui_setting_list_input(&s_pane, &pane_in));
-  const bool back =
-      handle_group_event(ui_group_list_input(&s_groups, &group_in), ui_touch_tap(&in)) ||
-      back_tapped;
-
-  fill_items();
-  ui_setting_list_sync(&s_pane);
+  const bool back = s_picker_open ? picker_input(&in) : page_input(&in);
   update_description();
-  s_groups.focused = !s_pane_focus;
-  s_pane.active = s_pane_focus;
 
-  ui_page_frame_draw(UI_PAGE_ICON_GEAR, TITLE);
-  ui_page_frame_back_draw();
   ui_top_bar_draw(NULL);
-  ui_group_list_draw(&s_groups);
-  ui_setting_list_draw(&s_pane);
-  ui_scroll_indicator_draw(UI_PAGE_SCROLL_X, UI_PAGE_BODY_Y, UI_PAGE_PANE_H, s_pane.count,
-                           UI_PAGE_PANE_ROWS, s_pane.scroll);
+  draw_tabs();
+  draw_rows();
   draw_description();
+  if (s_picker_open)
+    draw_picker();
 
   UiHintItem hints[UI_HINT_MAX_ITEMS];
   const int hint_count = build_hints(hints);

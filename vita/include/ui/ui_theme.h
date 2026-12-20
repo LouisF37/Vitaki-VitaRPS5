@@ -1192,3 +1192,28 @@ typedef enum ui_face_t {
 /* The content fades and rises in over this long when a section opens. */
 #define UI_HM_ENTER_MS 180
 #define UI_HM_ENTER_RISE 8
+
+/* VitaPlay Settings page (SPEC "Settings pages"): L/R tabs, rows of 52 px every 60 px, the
+ * description in a card, and the value picker as a sheet on the right. */
+#define UI_ST_X 64
+#define UI_ST_W 832
+#define UI_ST_TAB_Y 62
+#define UI_ST_TAB_H 28
+#define UI_ST_TAB_PAD 14
+#define UI_ST_TAB_GAP 4
+#define UI_ST_TAB_FILL UI_WHITE_PCT(10)
+#define UI_ST_ROW_Y 108
+#define UI_ST_ROW_H 52
+#define UI_ST_ROW_PITCH 60
+#define UI_ST_ROWS_VISIBLE 5
+#define UI_ST_TEXT_X 20
+#define UI_ST_DESC_Y 412
+#define UI_ST_DESC_H 76
+#define UI_ST_SWITCH_W 44
+#define UI_ST_PICK_X 550
+#define UI_ST_PICK_Y 132
+#define UI_ST_PICK_H 58
+#define UI_ST_PICK_PITCH 66
+#define UI_ST_PICK_VISIBLE 5
+#define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 115)
+#define UI_ST_PICK_FILL RGBA8(0x0B, 0x0D, 0x12, 0xF7)

@@ -21,6 +21,13 @@ This section overrides everything below it. The goal: nothing left of VitaRPS5's
 - A section's content fades and rises 8 px in over 180 ms when it opens (`UI_HM_ENTER_MS`).
 - Popups (Add console, Enter IP address, Options column, Could not connect) are the same components as before.
 
+## Settings pages
+
+- One full-width page per group (`ui_settings.c`, `UI_ST_*`): the top bar, a row of tabs (Video, Network, Display, Appearance, Controls, Advanced) between the L and R glyphs, the current tab on a 10 % white pill; rows of 52 px every 60 px from y 108, 832 wide, five in view with a scroll indicator; the focused row's description in a card at y 412.
+- A toggle shows a switch (accent when on); a choice shows its value and a chevron; a locked choice shows the value in force and its reason, dimmed ("60 FPS (1080p limit)"); a disabled row is dimmed.
+- Up and Down move; L and R change the tab, each tab remembering its row; Cross toggles a switch or opens the value picker; Circle or Left goes back to Home with the group focused. A tap on a tab opens it, a tap on a row runs it.
+- **Value picker**: a sheet on the right (x 550 to the edge) over a dimmed page: the setting's name in Poppins 28, the group and when it applies ("Video · Applies to the next stream"), then every value as a card with an optional line of detail and a tag, Recommended (green) or Not recommended (grey); an accent dot marks the current value. Up and Down move, Cross chooses and closes, Circle or Left closes; a tap on a value chooses it, a tap outside closes. Tags: Quality Preset 540p Recommended, 720p and 1080p Not recommended; Away Bitrate Auto Recommended; Display Mode Smooth Recommended. The picker sets a value with the row's own change function (the step from the current value), so the side effects stay as before (the 1080p frame-rate toast, saving the config).
+
 # VitaPlay beta 2 design (validated by Louis on 19/12/2026, replaced by the redesign above)
 
 This section overrides the rest of this spec where they differ; the rest describes the XMB look VitaPlay inherited from VitaRPS5 4.2.2. The mock-ups are the design canvas "VitaPlay – proposition de design" (Home, Settings, stream menu, Connecting, themes and backgrounds, identity and icons).
