@@ -70,12 +70,13 @@ typedef struct {
 
 /* Layout on the 960 x 544 screen, shared by the drawing and the touch test. Beta 2: the panel
  * sits on the left as in the design mock-ups, ten rows tall. */
-#define QM_X 48
-#define QM_Y 32
-#define QM_W 400
-#define QM_HEAD 50
-#define QM_ROW_H 38
-#define QM_FOOT 34
+/* VitaPlay redesign: a near-black panel on the left, 16 px from the edges, as the mock-up. */
+#define QM_X 16
+#define QM_Y 16
+#define QM_W 352
+#define QM_HEAD 84
+#define QM_ROW_H 36
+#define QM_FOOT 32
 #define QM_H (QM_HEAD + QM_COUNT * QM_ROW_H + QM_FOOT)
 
 /** Row under (x, y) in screen pixels: the row index, -1 inside the panel but on no row, -2 outside.

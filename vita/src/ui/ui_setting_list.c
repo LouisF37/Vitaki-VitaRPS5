@@ -412,19 +412,11 @@ void ui_setting_list_draw(const UiSettingList *list) {
       text_color = ui_color_scale_alpha(text_color, disabled_k);
       label_color = ui_color_scale_alpha(label_color, disabled_k);
     }
-    const int label_x = row.x + UI_ROW_PAD;
 
-    if (focused) {
-      const UiRect label = {label_x, row.y + (row.h - UI_T20_LINE) / 2, list->label_w[i],
-                            UI_T20_LINE};
-      ui_glow_draw_rect(label, UI_ROW_GLOW,
-                        ui_color_scale_alpha(UI_GLOW, (float)UI_ROW_GLOW_PCT / 100.0f * bar_k));
-      ui_shape3_draw(UI_SHAPE3_BAR_48, row.x, row.y, row.w,
-                     ui_color_scale_alpha(row_pressed(list) ? UI_FILL_ON : UI_FILL_FOCUS, bar_k));
-    } else {
-      vita2d_draw_rectangle((float)row.x, (float)(row.y + row.h - UI_LW1), (float)row.w,
-                            (float)UI_LW1, UI_LINE_FAINT);
-    }
+    if (focused)
+      ui_focus_row_draw(row, bar_k);
+    else
+      ui_shape9_draw(UI_SHAPE9_LG, row, UI_WHITE_PCT(3));
     draw_label(list, i, row, label_color);
 
     switch (item->kind) {
@@ -565,12 +557,12 @@ UiEvent ui_setting_list_input(UiSettingList *list, const UiInput *in) {
     return UI_EVENT_MOVED;
   if (in->pressed & UI_BTN_CONFIRM)
     return focus_only(list, list->focus) ? UI_EVENT_NONE : press(list, list->focus, 1);
-  if (kind == UI_SETTING_TOGGLE && (in->pressed & UI_BTN_RIGHT))
-    return press(list, list->focus, 1);
-  if (changeable_choice && (in->repeat & UI_BTN_RIGHT))
-    return activate(list, 1);
-  if (in->repeat & UI_BTN_LEFT)
-    return changeable_choice ? activate(list, -1) : UI_EVENT_CANCELLED;
+  /* VitaPlay navigation charter: the arrows only move. Left goes back to the group list on every
+   * row; Right does nothing; Cross toggles, steps a choice or runs an action. */
+  (void)kind;
+  (void)changeable_choice;
+  if (in->pressed & UI_BTN_LEFT)
+    return UI_EVENT_CANCELLED;
   if (in->pressed & UI_BTN_CANCEL)
     return UI_EVENT_CANCELLED;
   if (ui_touch_tap(in))

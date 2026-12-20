@@ -6,6 +6,7 @@
 #include "quick_menu.h"
 #include "ui.h"
 #include "ui/ui_component.h"
+#include "ui/ui_hint_row.h"
 #include "ui/ui_draw_stats.h"
 #include "ui/ui_mic.h"
 #include "ui/ui_pill.h"
@@ -221,7 +222,7 @@ static void draw_stream_stats_panel(void) {
   const int box_x = SCREEN_WIDTH - UI_STREAM_OVERLAY_MARGIN - box_w;
   const int top = UI_STATS_TOP + (hints_stacked() ? UI_STREAM_HINT_STEP : 0);
   UiRect box = {box_x, top, box_w, box_h};
-  ui_shape9_draw(UI_SHAPE9_MD, box, UI_PANEL);
+  ui_shape9_draw(UI_SHAPE9_LG, box, UI_OVERLAY_FILL);
 
   const int text_x = box_x + UI_STATS_PAD_X;
   int line_y = top + UI_STATS_PAD_Y;
@@ -299,7 +300,7 @@ static const char *quick_menu_value(int row) {
 }
 
 #define QM_TEXT_X (QM_X + 24)
-#define QM_VALUE_X (QM_X + 270)
+#define QM_VALUE_RIGHT (QM_X + QM_W - 24)
 
 static void draw_quick_menu(void) {
   int selected = 0;
@@ -307,26 +308,40 @@ static void draw_quick_menu(void) {
   if (!host_input_quick_menu(&selected, &confirm_quit))
     return;
   UiRect panel = {QM_X, QM_Y, QM_W, QM_H};
-  ui_shape9_draw(UI_SHAPE9_MD, panel, UI_PANEL);
-  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X, QM_Y, QM_HEAD, UI_TEXT, "Stream menu");
+  ui_shape9_draw(UI_SHAPE9_LG, panel, UI_ST_PICK_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, panel, UI_HM_CARD_BORDER);
+  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X, QM_Y + 16, 28, UI_TEXT, "VitaPlay");
+  const char *console = context.active_host && context.active_host->hostname[0]
+                            ? context.active_host->hostname
+                            : "Stream";
+  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X, QM_Y + 46, 22, UI_TEXT_3, console);
   for (int row = 0; row < QM_COUNT; row++) {
-    int y = QM_Y + QM_HEAD + row * QM_ROW_H;
-    bool focus = row == selected;
-    if (focus) {
-      UiRect bar = {QM_X + 8, y + 2, QM_W - 16, QM_ROW_H - 4};
-      ui_shape9_draw(UI_SHAPE9_SM, bar, UI_ACCENT);
-    }
-    unsigned int label_colour = (row == QM_QUIT && confirm_quit) ? UI_WARN : UI_TEXT;
+    const int y = QM_Y + QM_HEAD + row * QM_ROW_H;
+    const bool focus = row == selected;
+    if (focus)
+      ui_focus_row_draw((UiRect){QM_X + 10, y + 1, QM_W - 20, QM_ROW_H - 2}, 1.0f);
+    const unsigned int label_colour = (row == QM_QUIT && confirm_quit) ? UI_WARN
+                                      : focus                          ? UI_TEXT
+                                                                       : UI_TEXT_2;
     ui_text_draw_face_centered_v(UI_FACE_T16, QM_TEXT_X, y, QM_ROW_H, label_colour,
                                  quick_menu_label(row, confirm_quit));
     const char *value = quick_menu_value(row);
-    if (value)
-      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_X, y, QM_ROW_H,
-                                   focus ? UI_TEXT : UI_TEXT_2, value);
+    if (value) {
+      const int w = ui_text_face_width(UI_FACE_T14, value);
+      ui_text_draw_face_centered_v(UI_FACE_T14, QM_VALUE_RIGHT - w, y, QM_ROW_H,
+                                   focus ? UI_TEXT : UI_TEXT_3, value);
+    }
   }
-  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X, QM_Y + QM_HEAD + QM_COUNT * QM_ROW_H,
-                               QM_FOOT, UI_TEXT_3,
-                               "Close: L + R + Start, three fingers, or a tap outside");
+  /* Footer: the buttons that work here. */
+  const int fy = QM_Y + QM_HEAD + QM_COUNT * QM_ROW_H;
+  int x = QM_TEXT_X;
+  ui_hint_row_glyph_draw(UI_BTN_CONFIRM, x, fy, QM_FOOT, UI_TEXT_2);
+  x += ui_hint_row_glyph_width(UI_BTN_CONFIRM) + 6;
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, fy, QM_FOOT, UI_TEXT_3, "Select");
+  x += ui_text_face_width(UI_FACE_T14, "Select") + 18;
+  ui_hint_row_glyph_draw(UI_BTN_CANCEL, x, fy, QM_FOOT, UI_TEXT_2);
+  x += ui_hint_row_glyph_width(UI_BTN_CANCEL) + 6;
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, fy, QM_FOOT, UI_TEXT_3, "Resume");
 }
 
 /* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2): a panel at the top centre
@@ -397,7 +412,7 @@ static void draw_press_measure(void) {
   const int x = (SCREEN_WIDTH - PM_PANEL_W) / 2;
   const int h = UI_STATS_PAD_Y * 2 + 3 * PM_LINE_H;
   UiRect box = {x, PM_PANEL_Y, PM_PANEL_W, h};
-  ui_shape9_draw(UI_SHAPE9_MD, box, UI_PANEL);
+  ui_shape9_draw(UI_SHAPE9_LG, box, UI_OVERLAY_FILL);
   const int tx = x + UI_STATS_PAD_X;
   int y = PM_PANEL_Y + UI_STATS_PAD_Y;
   const unsigned int head = pm->state == PRESS_MEASURE_FAILED ? UI_WARN : UI_TEXT;

@@ -107,18 +107,8 @@ static void draw_row(const UiOptionsColumn *col, int i, int dx) {
   const UiRect bar = col->row_visible[i];
   const int text_x = UI_OPTS_X + UI_OPTS_PAD + dx;
 
-  if (focused) {
-    const UiRect label = {text_x, bar.y + (bar.h - UI_T20_LINE) / 2,
-                          ui_text_face_width(UI_FACE_T20, row->label), UI_T20_LINE};
-    ui_glow_draw_rect(label, UI_OPTS_GLOW,
-                      ui_color_scale_alpha(UI_GLOW, (float)UI_OPTS_GLOW_PCT / 100.0f * k));
-    ui_shape3_draw(UI_SHAPE3_BAR_56, bar.x + dx, bar.y, bar.w,
-                   ui_color_scale_alpha(UI_FILL_FOCUS, k));
-  } else {
-    vita2d_draw_rectangle((float)text_x, (float)(bar.y + bar.h - UI_LW1),
-                          (float)(UI_OPTS_W - 2 * UI_OPTS_PAD), (float)UI_LW1,
-                          ui_layer_color(UI_LINE_FAINT));
-  }
+  if (focused)
+    ui_focus_row_draw((UiRect){bar.x + dx, bar.y, bar.w, bar.h}, k);
   ui_text_draw_face_centered_v(UI_FACE_T20, text_x, bar.y, bar.h,
                                ui_color_scale_alpha(focused ? UI_TEXT : UI_TEXT_2, k), row->label);
 }

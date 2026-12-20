@@ -21,6 +21,14 @@ This section overrides everything below it. The goal: nothing left of VitaRPS5's
 - A section's content fades and rises 8 px in over 180 ms when it opens (`UI_HM_ENTER_MS`).
 - Popups (Add console, Enter IP address, Options column, Could not connect) are the same components as before.
 
+## Shared components (restyled)
+
+- **Focus**: a focused row of a list (popups, the Options column, Profile and Controller rows, the stream menu) is an 8 % white card with the 2 px white ring inside its edge (`ui_focus_row_draw()`); no more glow behind the label, no accent bar, no underline under the other rows. A focused group in a group list gets the ring too.
+- **Buttons** (`ui_text_button.c`): the focused button is the accent pill, the others an 8 % white pill; a press darkens it; no outline, no glow.
+- **Popups** (C11): a near-black card (`UI_ST_PICK_FILL`) with a faint border, whatever the theme.
+- **Stream menu**: a near-black panel 16 px from the top left, "VitaPlay" and the console's name, rows of 36 px with values on the right, and its two buttons drawn at the bottom (Cross Select, Circle Resume). The statistics and delay-test panels use the same fill (`UI_OVERLAY_FILL`).
+- **Profile rows** (`ui_setting_list.c`): Left now always goes back to the group list (before, it changed a choice on one kind of row and went back on the others); Right does nothing; Cross toggles, steps or runs.
+
 ## Animations
 
 - **Start-up** (`ui_splash.c`, `ui_splash_anim.c`): the mark traced in white over an accent glow, filled, its ribbon swept in, "VitaPlay" rising in, a light bar while loading, then the mark's flight to the top bar while Home fades in (450 ms). Replaces VitaRPS5's particles.

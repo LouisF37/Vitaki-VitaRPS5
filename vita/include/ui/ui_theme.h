@@ -1193,3 +1193,5 @@ typedef enum ui_face_t {
 #define UI_RC_CARD_W 440
 #define UI_RC_CARD_H 128
 #define UI_RC_CARD_Y 190
+/* VitaPlay: the stream overlay panels (statistics, delay test), as the mock-up. */
+#define UI_OVERLAY_FILL RGBA8(10, 12, 16, 209)

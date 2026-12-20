@@ -134,16 +134,8 @@ void ui_list_popup_draw_row_inset(const UiListRow *row, bool focused, UiRect r, 
   const int text_x = r.x + UI_LISTPOP_ROW_PAD + label_inset;
   const int right = r.x + r.w - UI_LISTPOP_ROW_PAD;
 
-  if (focused) {
-    const UiRect label = {text_x, r.y + (r.h - UI_T20_LINE) / 2,
-                          ui_text_face_width(UI_FACE_T20, row->label), UI_T20_LINE};
-    ui_glow_draw_rect(label, UI_ROW_GLOW,
-                      ui_color_scale_alpha(UI_GLOW, (float)UI_ROW_GLOW_PCT / 100.0f));
-    ui_shape3_draw(UI_SHAPE3_BAR_48, r.x, r.y, r.w, UI_FILL_FOCUS);
-  } else {
-    vita2d_draw_rectangle((float)r.x, (float)(r.y + r.h - UI_LW1), (float)r.w, (float)UI_LW1,
-                          ui_layer_color(UI_LINE_FAINT));
-  }
+  if (focused)
+    ui_focus_row_draw(r, 1.0f);
   ui_text_draw_face_centered_v(UI_FACE_T20, text_x, r.y, r.h, focused ? UI_TEXT : UI_TEXT_2,
                                row->label);
 

@@ -182,3 +182,8 @@ void ui_shape1_draw(UiShape1 shape, int x, int y, uint32_t color) {
     return;
   vita2d_draw_texture_tint(s_shape1[shape], (float)x, (float)y, ui_layer_color(color));
 }
+
+void ui_focus_row_draw(UiRect r, float k) {
+  ui_shape9_draw(UI_SHAPE9_LG, r, ui_color_scale_alpha(UI_WHITE_PCT(8), k));
+  ui_shape9_draw(UI_SHAPE9_FOCUS, r, ui_color_scale_alpha(UI_WHITE_PCT(100), k));
+}

@@ -47,6 +47,8 @@ void ui_group_list_draw(const UiGroupList *list) {
       ui_shape9_draw(
           UI_SHAPE9_SM, pill,
           ui_layer_color(UI_WHITE_PCT(list->focused ? UI_GROUP_FOCUS_PCT : UI_GROUP_CURRENT_PCT)));
+      if (list->focused) /* VitaPlay: the white focus ring where the focus is */
+        ui_shape9_draw(UI_SHAPE9_FOCUS, pill, UI_WHITE_PCT(100));
     }
     const uint32_t colour = current ? UI_TEXT : UI_TEXT_2;
     int text_x = row.x + UI_GROUP_PAD;

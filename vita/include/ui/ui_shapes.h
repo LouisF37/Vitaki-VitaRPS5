@@ -70,6 +70,12 @@ void ui_shape3_draw(UiShape3 shape, int x, int y, int w, uint32_t color);
 void ui_shape9_draw(UiShape9 shape, UiRect r, uint32_t color);
 
 /**
+ * ui_focus_row_draw() - VitaPlay: the focused row of a list (popups, the Options column, setting
+ * rows): an 8 % white card with the white 2 px focus ring inside its edge, alpha times @k.
+ */
+void ui_focus_row_draw(UiRect r, float k);
+
+/**
  * ui_shape1_draw() - Draw a fixed-size shape at (@x, @y) (1 draw).
  * @shape: Which shape.
  * @color: ABGR tint.

@@ -137,8 +137,9 @@ void ui_popup_draw(const UiPopup *p) {
   ui_layer_set_alpha(k);
   UiRect card = p->visible;
   card.y += dy;
-  ui_shape9_draw(UI_SHAPE9_MD, card, UI_PANEL);
-  ui_shape9_draw(UI_SHAPE9_MD_BORDER, card, UI_LINE);
+  /* VitaPlay: a neutral near-black card with a faint border, as the Settings picker. */
+  ui_shape9_draw(UI_SHAPE9_MD, card, UI_ST_PICK_FILL);
+  ui_shape9_draw(UI_SHAPE9_MD_BORDER, card, UI_HM_CARD_BORDER);
 
   if (p->icon) {
     const float scale = (float)UI_POPUP_ICON / (float)vita2d_texture_get_height(p->icon);
