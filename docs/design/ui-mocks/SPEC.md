@@ -360,7 +360,7 @@ Single line T20 TEXT_2 at x 304, y 208, with a 16 px inline spinner for Searchin
 | Crest | `crest` | The dark diagonal, one crest line with a faint echo above and a soft fill below; a light travels along the crest every 6 s. | 5 |
 | Legacy VitaRPS5 | `legacy` | Mauricio's Waves, unchanged (5 ribbons, 36 dust points), with the Home vignette. | 12 + 3 |
 
-Animations (default On) Off holds the scene still at t = 3 s; it is rebuilt only when the scene, the theme or (Swell) the hour changes. Nothing is drawn during a stream. Glyphs and Background Blur are gone; the old saved choice is not read, so everyone starts on Light. The scenes are built by `ui_bg_scenes.c` (pure), checked natively, and `tools/bg_preview.c` renders one to a picture on a PC.
+Cost: with the full log on, `UI/BG scene= anim= frames= builds= build_avg_us= build_max_us= submit_avg_us= submit_max_us= verts= draws=` every 10 s in the menus gives the UI thread's CPU time for rebuilding the vertices and issuing the draws (`ui_background.c`). Animations (default On) Off holds the scene still at t = 3 s; it is rebuilt only when the scene, the theme or (Swell) the hour changes. Nothing is drawn during a stream. Glyphs and Background Blur are gone; the old saved choice is not read, so everyone starts on Light. The scenes are built by `ui_bg_scenes.c` (pure), checked natively, and `tools/bg_preview.c` renders one to a picture on a PC.
 
 The rest of this section describes Legacy VitaRPS5 as it came from VitaRPS5 4.2.2 (Waves and Glyphs, blur levels); only the Waves part still applies.
 

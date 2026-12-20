@@ -33,6 +33,7 @@
 #include "ui/ui_component.h"
 #include "ui/ui_constants.h"
 #include "ui/ui_theme.h"
+#include "ui/ui_value_labels.h"
 
 /* ============================================================================
  * Geometry sizes
@@ -398,21 +399,21 @@ static void update_geometry(uint64_t now_us) {
 }
 
 /** Recomputes the vertices when due. Animations Off: only when stale (scene, theme or hour). */
-static void refresh_geometry(bool slow) {
-  const uint64_t now_us = sceKernelGetProcessTimeWide();
+static bool refresh_geometry(bool slow, uint64_t now_us) {
   if (!context.config.background_animation) {
     const bool hour_moved = context.config.background == VITA_BACKGROUND_SWELL &&
                             fabsf(local_hour(now_us) - s_built_hour) >= 0.25f;
     if (s_geometry_valid && !hour_moved)
-      return;
+      return false;
   } else {
     const uint64_t interval_us =
         (slow ? UI_BG_UPDATE_SLOW_US : UI_BG_UPDATE_US) - UI_BG_UPDATE_SLACK_US;
     if (s_geometry_valid && now_us - s_last_update_us < interval_us)
-      return;
+      return false;
   }
   update_geometry(now_us);
   s_last_update_us = now_us;
+  return true;
 }
 
 static void draw_legacy(void) {
@@ -422,6 +423,49 @@ static void draw_legacy(void) {
     draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, s_line[i], RIBBON_STRIP_VERTS);
   }
   draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLES, s_dust_verts, DUST_VERTS);
+}
+
+/* UI/BG (VitaPlay): what the background costs the UI thread, logged every BG_COST_WINDOW_US while
+ * the menus are drawn and the full log is on: frames, vertex rebuilds, the CPU time of a rebuild
+ * and of issuing the draws (the GPU time is not visible from here; UI/DRAWS' worst frame interval
+ * in testing builds shows its effect). Three clock reads a frame. */
+#define BG_COST_WINDOW_US (10ULL * 1000000ULL)
+static struct {
+  uint64_t window_start_us;
+  uint32_t frames, builds;
+  uint64_t build_us, submit_us;
+  uint32_t build_max_us, submit_max_us;
+} s_cost;
+
+static void cost_note(uint64_t t0, uint64_t t1, uint64_t t2, bool built) {
+  const uint32_t build = (uint32_t)(t1 - t0), submit = (uint32_t)(t2 - t1);
+  s_cost.frames++;
+  if (built) {
+    s_cost.builds++;
+    s_cost.build_us += build;
+    if (build > s_cost.build_max_us)
+      s_cost.build_max_us = build;
+  }
+  s_cost.submit_us += submit;
+  if (submit > s_cost.submit_max_us)
+    s_cost.submit_max_us = submit;
+  if (s_cost.window_start_us == 0)
+    s_cost.window_start_us = t2;
+  if (t2 - s_cost.window_start_us < BG_COST_WINDOW_US)
+    return;
+  if (metrics_log_on())
+    LOGD(
+        "UI/BG scene=%s anim=%d frames=%u builds=%u build_avg_us=%u build_max_us=%u "
+        "submit_avg_us=%u submit_max_us=%u verts=%u draws=%u",
+        ui_label_background(context.config.background), context.config.background_animation ? 1 : 0,
+        s_cost.frames, s_cost.builds,
+        s_cost.builds ? (unsigned)(s_cost.build_us / s_cost.builds) : 0u,
+        (unsigned)s_cost.build_max_us,
+        s_cost.frames ? (unsigned)(s_cost.submit_us / s_cost.frames) : 0u,
+        (unsigned)s_cost.submit_max_us, legacy_selected() ? 0u : (unsigned)s_mesh.nv,
+        legacy_selected() ? 12u : (unsigned)s_mesh.nd);
+  memset(&s_cost, 0, sizeof(s_cost));
+  s_cost.window_start_us = t2;
 }
 
 static void draw_mesh(void) {
@@ -473,11 +517,14 @@ void ui_background_draw(bool slow) {
   if (!s_ready)
     return;
   sync_theme();
-  refresh_geometry(slow);
+  const uint64_t t0 = sceKernelGetProcessTimeWide();
+  const bool built = refresh_geometry(slow, t0);
+  const uint64_t t1 = sceKernelGetProcessTimeWide();
   if (legacy_selected())
     draw_legacy();
   else
     draw_mesh();
+  cost_note(t0, t1, sceKernelGetProcessTimeWide(), built);
 }
 
 void ui_background_draw_home_vignette(void) {
