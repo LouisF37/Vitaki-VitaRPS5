@@ -104,6 +104,8 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_background.c
     src/ui/ui_bg_scenes.c
     src/ui/home_nav.c
+    src/ui/ui_sound.c
+    src/ui/ui_sound_synth.c
     src/ui/ui_theme.c
     src/ui/ui_shapes.c
     src/ui/ui_pill.c

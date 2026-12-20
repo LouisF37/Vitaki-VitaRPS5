@@ -82,6 +82,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->last_session_fps = 0;
   cfg->background = VITA_BACKGROUND_LUMIERE;
   cfg->background_animation = true;
+  cfg->ui_sounds = false;
   cfg->theme = VITA_THEME_OCEAN;
   cfg->show_button_hints = true;
   cfg->room_icons.count = 0;
@@ -523,6 +524,7 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"report_zero_loss", false, &cfg->report_zero_loss},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
+      {"ui_sounds", false, &cfg->ui_sounds},
       {"psn_remoteplay_enabled", false, &cfg->psn_remoteplay_enabled},
       {"enable_logging", false, &cfg->logging.enabled},
   };
@@ -909,6 +911,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"report_zero_loss", cfg->report_zero_loss},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
+      {"ui_sounds", cfg->ui_sounds},
       {"psn_remoteplay_enabled", cfg->psn_remoteplay_enabled},
       {"enable_logging", cfg->logging.enabled},
   };

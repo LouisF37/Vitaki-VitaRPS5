@@ -19,6 +19,7 @@
 #include "ui/ui_internal.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_shapes.h"
+#include "ui/ui_sound.h"
 #include "ui/ui_scroll_indicator.h"
 #include "ui/ui_setting_list.h"
 #include "ui/ui_settings_actions.h"
@@ -417,6 +418,17 @@ static const char *theme_label(int i) {
 static const SettingPicker THEME_PICKER = {VITA_THEME_COUNT, theme_current, theme_label, NULL, NULL,
                                            NOTE_AT_ONCE};
 
+static bool ui_sounds_is_on(void) {
+  return context.config.ui_sounds;
+}
+
+static void ui_sounds_change(int step) {
+  (void)step;
+  context.config.ui_sounds = !context.config.ui_sounds;
+  ui_settings_persist_config();
+  ui_sound_play(UI_SOUND_OPEN); /* the first one tells it is on */
+}
+
 static const SettingDef APPEARANCE_ROWS[] = {
     {"Background", UI_SETTING_CHOICE,
      "The picture behind every menu. Light, Halo, Swell (lighter by day), Crest, or Legacy "
@@ -427,6 +439,9 @@ static const SettingDef APPEARANCE_ROWS[] = {
     {"Animations", UI_SETTING_TOGGLE,
      "Let the background move. Off holds it still. Nothing moves during a stream either way.",
      animation_is_on, NULL, animation_change},
+    {"Navigation Sounds", UI_SETTING_TOGGLE,
+     "Short, quiet sounds when you move, open and go back in the menus. Never during a stream.",
+     ui_sounds_is_on, NULL, ui_sounds_change},
 };
 
 /* Controls */
@@ -923,6 +938,7 @@ static bool page_input(const UiInput *in) {
     }
     return false;
   }
+  const int before_row = s_focus[s_group], before_group = s_group;
   if ((in->repeat & UI_BTN_UP) && s_focus[s_group] > 0)
     s_focus[s_group]--;
   if ((in->repeat & UI_BTN_DOWN) && s_focus[s_group] + 1 < g->count)
@@ -931,9 +947,16 @@ static bool page_input(const UiInput *in) {
     set_group(s_group - 1);
   if (in->pressed & UI_BTN_R)
     set_group(s_group + 1);
-  if (in->pressed & UI_BTN_CONFIRM)
+  if (s_group != before_group || s_focus[s_group] != before_row)
+    ui_sound_play(UI_SOUND_MOVE);
+  if (in->pressed & UI_BTN_CONFIRM) {
+    ui_sound_play(UI_SOUND_OPEN);
     activate_row();
-  return (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) != 0;
+  }
+  const bool back = (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) != 0;
+  if (back)
+    ui_sound_play(UI_SOUND_BACK);
+  return back;
 }
 
 /* ============================================================================

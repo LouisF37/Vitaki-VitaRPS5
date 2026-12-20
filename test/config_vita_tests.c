@@ -509,6 +509,7 @@ static void test_old_config_gets_new_field_defaults(void) {
   init_cfg(&cfg);
   assert(cfg.background == VITA_BACKGROUND_LUMIERE);
   assert(cfg.background_animation == true);
+  assert(cfg.ui_sounds == false); /* new behaviour off by default */
   assert(cfg.theme == VITA_THEME_OCEAN);
   assert(cfg.show_button_hints == true);
   assert(cfg.fps == CHIAKI_VIDEO_FPS_PRESET_60);

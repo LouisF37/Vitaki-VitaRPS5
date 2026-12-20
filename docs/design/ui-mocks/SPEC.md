@@ -29,6 +29,10 @@ This section overrides everything below it. The goal: nothing left of VitaRPS5's
 - **Stream menu**: a near-black panel 16 px from the top left, "VitaPlay" and the console's name, rows of 36 px with values on the right, and its two buttons drawn at the bottom (Cross Select, Circle Resume). The statistics and delay-test panels use the same fill (`UI_OVERLAY_FILL`).
 - **Profile rows** (`ui_setting_list.c`): Left now always goes back to the group list (before, it changed a choice on one kind of row and went back on the others); Right does nothing; Cross toggles, steps or runs.
 
+## Navigation sounds
+
+Settings > Appearance > Navigation Sounds, off by default (config `ui_sounds`). Three short, quiet synthesised sounds (`ui_sound_synth.c`, pure, `test/ui_sound_synth_tests.c`; peak about 15 % of full scale): Move (a soft 18 ms tick) when the focus or the section moves, Open (two rising notes) on Cross, entering a section or opening options, Back (two falling notes) on Circle or Left back, on Home and the Settings pages. The first sound starts a low-priority thread (priority 190) that owns one 48 kHz mono port; the UI thread only leaves a request (the newest wins). Nothing plays during a stream.
+
 ## Animations
 
 - **Start-up** (`ui_splash.c`, `ui_splash_anim.c`): the mark traced in white over an accent glow, filled, its ribbon swept in, "VitaPlay" rising in, a light bar while loading, then the mark's flight to the top bar while Home fades in (450 ms). Replaces VitaRPS5's particles.

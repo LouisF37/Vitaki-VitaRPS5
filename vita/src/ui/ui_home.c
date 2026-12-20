@@ -52,6 +52,7 @@
 #include "ui/ui_room_icons.h"
 #include "ui/ui_settings.h"
 #include "ui/ui_shapes.h"
+#include "ui/ui_sound.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_top_bar.h"
@@ -490,6 +491,12 @@ static UIScreenType buttons_input(const UiInput *in) {
     if (!fired)
       continue;
     const HomeNavEvent ev = home_nav_key(&s_nav, key_of(bit), s_shapes);
+    if (ev == HOME_NAV_MOVED || ev == HOME_NAV_SECTION)
+      ui_sound_play(UI_SOUND_MOVE);
+    else if (ev == HOME_NAV_ENTER || ev == HOME_NAV_ACTIVATE || ev == HOME_NAV_OPTIONS)
+      ui_sound_play(UI_SOUND_OPEN);
+    else if (ev == HOME_NAV_BACK)
+      ui_sound_play(UI_SOUND_BACK);
     if (ev == HOME_NAV_ACTIVATE)
       return activate();
     if (ev == HOME_NAV_OPTIONS && s_nav.section == HOME_SEC_CONSOLES && s_console_count > 0) {

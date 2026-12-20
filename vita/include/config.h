@@ -138,6 +138,7 @@ typedef struct vita_chiaki_config_t {
   VitaLoggingConfig logging;
   VitaChiakiBackground background;  // Picture behind menus, default Light
   bool background_animation;        // Animations On (default) or Off: Off holds the picture still
+  bool ui_sounds;                   // VitaPlay: Navigation Sounds in the menus, default off
   VitaChiakiTheme theme;            // XMB colour theme, default Ocean
   bool show_button_hints;    // Draw the button hint row on menus (not the in-stream exit hint)
   RoomIconTable room_icons;  // Per-console room icon choices, keyed by console MAC

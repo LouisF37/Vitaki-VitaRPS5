@@ -738,3 +738,18 @@ target_include_directories(ui_splash_anim_tests PRIVATE
 target_link_libraries(ui_splash_anim_tests PRIVATE m)
 
 add_test(NAME vitaplay_ui_splash_anim_tests COMMAND ui_splash_anim_tests)
+
+# ui_sound_synth_tests.c checks the VitaPlay navigation sounds' waveforms (quiet, whole grains, no
+# click at the end).
+add_executable(ui_sound_synth_tests
+    ui_sound_synth_tests.c
+    ../vita/src/ui/ui_sound_synth.c
+)
+
+target_include_directories(ui_sound_synth_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+target_link_libraries(ui_sound_synth_tests PRIVATE m)
+
+add_test(NAME vitaplay_ui_sound_synth_tests COMMAND ui_sound_synth_tests)
