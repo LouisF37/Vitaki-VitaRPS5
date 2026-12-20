@@ -21,6 +21,15 @@ This section overrides everything below it. The goal: nothing left of VitaRPS5's
 - A section's content fades and rises 8 px in over 180 ms when it opens (`UI_HM_ENTER_MS`).
 - Popups (Add console, Enter IP address, Options column, Could not connect) are the same components as before.
 
+## Animations
+
+- **Start-up** (`ui_splash.c`, `ui_splash_anim.c`): the mark traced in white over an accent glow, filled, its ribbon swept in, "VitaPlay" rising in, a light bar while loading, then the mark's flight to the top bar while Home fades in (450 ms). Replaces VitaRPS5's particles.
+- **Sections**: a section's content fades and rises 8 px in over 180 ms (Home).
+- **Connecting** (`ui_connecting.c`): tile, name, steps (a green check when done, a breathing accent dot for the current one, a grey ring to come), a progress line with a running light, the stream's settings. Replaces VitaRPS5's ring and halo.
+- **Reconnecting** (`ui_reconnecting.c`): one card with a breathing dot, "Reconnecting...", the retry bitrate and attempt, and a running light.
+- **Waiting** (`ui_spinner.c`): three accent dots breathing in turn, wherever the turning arc was (pairing, Enter IP address).
+- Everything is time-based (no per-frame counters), uses vita2d's per-frame pool, and allocates nothing per frame.
+
 ## Settings pages
 
 - One full-width page per group (`ui_settings.c`, `UI_ST_*`): the top bar, a row of tabs (Video, Network, Display, Appearance, Controls, Advanced) between the L and R glyphs, the current tab on a 10 % white pill; rows of 52 px every 60 px from y 108, 832 wide, five in view with a scroll indicator; the focused row's description in a card at y 412.

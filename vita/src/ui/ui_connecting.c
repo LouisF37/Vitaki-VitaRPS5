@@ -1,10 +1,18 @@
 /**
  * @file ui_connecting.c
- * @brief The Connecting / Waking screen (SPEC.md section 3.4)
+ * @brief Connecting / Waking screen (VitaPlay redesign of 20/12/2026)
+ *
+ * The console's tile on the left (PS5 or PS4 wordmark; its edge takes the warning or error colour
+ * while the console says it is retrying or failing), its name and the route, then the steps of the
+ * flow (done: a green check; current: a breathing accent dot; to come: a grey ring), a progress
+ * line with a light running along the part done, and what the stream will be (resolution, frame
+ * rate, bitrate step, display mode). Circle, or a tap on its hint, cancels. VitaRPS5's ring and
+ * spinner are no longer used here.
  */
 
 #include "ui/ui_connecting.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -16,32 +24,25 @@
 #include "ui/ui_chrome_layout.h"
 #include "ui/ui_console_status.h"
 #include "ui/ui_connecting_flow.h"
-#include "ui/ui_connecting_ring.h"
+#include "ui/ui_background.h"
+#include "ui/ui_graphics.h"
+#include "ui/ui_shapes.h"
+#include "ui/ui_value_labels.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
 #include "ui/ui_page_frame.h"
-#include "ui/ui_room_icons.h"
 #include "ui/ui_spinner.h"
 #include "ui/ui_state.h"
 #include "ui/ui_steps.h"
 #include "ui/ui_text.h"
-#include "ui/ui_text_button.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_top_bar.h"
 #include "ui/ui_type_logo.h"
 
-/** Centre of the art box (halo, spinner and ring are centred on it). */
-#define ART_CX (UI_CONN_ART_X + UI_CONN_ART_W / 2)
-#define ART_CY (UI_CONN_ART_Y + UI_CONN_ART_H / 2)
-/** The console name sits UI_S1 under the logo, the route right under the name. */
-#define NAME_Y (UI_CONN_LOGO_Y + UI_CONN_LOGO_H + UI_S1)
-#define ROUTE_Y (NAME_Y + UI_T28_LINE)
-
 /** Longest console name kept (display_name is shorter); the name is ellipsized to the art box. */
 #define NAME_MAX 96
 
-static UiTextButton s_cancel;
 static UiHintLayout s_hints;
 static const char CANCEL_LABEL[] = "Cancel";
 
@@ -56,30 +57,10 @@ static char s_name_source[NAME_MAX];
 static char s_name[NAME_MAX];
 static int s_name_w;
 
-/* Route width, measured when the flow changes. */
-static UiConnectingFlow s_route_flow = UI_FLOW_COUNT;
-static int s_route_w;
-
 void ui_connecting_init(void) {
-  ui_connecting_ring_init();
   ui_spinner_init();
   ui_page_frame_init();
-  ui_text_button_init(&s_cancel, CANCEL_LABEL,
-                      UI_CONTENT_RIGHT - ui_text_button_width(CANCEL_LABEL), UI_CONN_CANCEL_Y);
-  s_cancel.focused = true;
   s_hints.count = 0;
-}
-
-/** The page-frame icon for a flow's title icon. */
-static UiPageIcon page_icon(UiConnectingIcon icon) {
-  switch (icon) {
-    case UI_FLOW_ICON_GLOBE:
-      return UI_PAGE_ICON_GLOBE;
-    case UI_FLOW_ICON_MOON:
-      return UI_PAGE_ICON_MOON;
-    default:
-      return UI_PAGE_ICON_LAN;
-  }
 }
 
 /** Width function for ui_ellipsize_to_fit(): the console name's face. */
@@ -100,7 +81,7 @@ static void update_name(const char *name) {
   if (strcmp(name, s_name_source) == 0)
     return;
   snprintf(s_name_source, sizeof(s_name_source), "%s", name);
-  ui_ellipsize_to_fit(name, UI_CONN_ART_W, measure_name, NULL, s_name, sizeof(s_name));
+  ui_ellipsize_to_fit(name, UI_CN_NAME_W, measure_name, NULL, s_name, sizeof(s_name));
   s_name_w = ui_text_face_width(UI_FACE_T28, s_name);
 }
 
@@ -142,44 +123,122 @@ static int build_steps(UiConnectingFlow flow, UiStep out[UI_STEPS_MAX]) {
   return count;
 }
 
-/** Draw the console's type logo, name and route centred under the art. */
-static void draw_who(const VitaChiakiHost *host, UiConnectingFlow flow) {
-  if (flow != s_route_flow) {
-    s_route_flow = flow;
-    s_route_w = ui_text_face_width(UI_FACE_T16, ui_connecting_flow_route(flow));
-  }
+static UiBgMesh s_mesh;
+static int s_last_step = -1;
+static uint64_t s_step_us = 0;
 
-  if (host) {
-    const bool ps5 = chiaki_target_is_ps5(host->target);
-    const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
-    const int logo_w = ui_type_logo_width(kind, UI_CONN_LOGO_H);
-    ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, ART_CX - logo_w / 2, UI_CONN_LOGO_Y,
-                      UI_CONN_LOGO_H, UI_TEXT);
-  }
-  if (s_name[0]) {
-    ui_text_draw_face_centered_v(UI_FACE_T28, ART_CX - s_name_w / 2, NAME_Y, UI_T28_LINE, UI_TEXT,
-                                 s_name);
-  }
-  ui_text_draw_face_centered_v(UI_FACE_T16, ART_CX - s_route_w / 2, ROUTE_Y, UI_T16_LINE, UI_TEXT_2,
-                               ui_connecting_flow_route(flow));
-}
-
-/**
- * ring_state() - The ring colour for the console being connected: WARN while a Retrying
- * status message is live, ERR while an Error one is, OK otherwise.
- */
-static UiRingState ring_state(const VitaChiakiHost *host) {
+/** The edge colour of the tile: warning while retrying, error on a live error, else the border. */
+static uint32_t tile_edge(const VitaChiakiHost *host) {
   if (!host)
-    return UI_RING_STATE_OK;
+    return UI_HM_CARD_BORDER;
   switch (ui_console_message_class(host->status_hint, host->status_hint_is_error,
                                    host->status_hint_expire_us, ui_anim_now_us())) {
     case UI_CONSOLE_MESSAGE_RETRYING:
-      return UI_RING_STATE_WARN;
+      return UI_WARN;
     case UI_CONSOLE_MESSAGE_ERROR:
-      return UI_RING_STATE_ERR;
+      return UI_ERR;
     default:
-      return UI_RING_STATE_OK;
+      return UI_HM_CARD_BORDER;
   }
+}
+
+static void draw_tile(const VitaChiakiHost *host) {
+  UiRect r = {UI_CN_TILE_X, UI_CN_TILE_Y, UI_HM_TILE_W, UI_HM_TILE_H};
+  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_TILE_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, tile_edge(host));
+  if (!host)
+    return;
+  const bool ps5 = chiaki_target_is_ps5(host->target);
+  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
+  const int h = 44;
+  const int w = ui_type_logo_width(kind, h);
+  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, h,
+                    UI_TEXT);
+}
+
+/* A green check in a soft disc (done), a breathing accent dot (current), a grey ring (to come). */
+static void draw_step_icon(int cx, int cy, int state, float breathe) {
+  if (state < 0) {
+    ui_draw_circle(cx, cy, 8, ui_color_scale_alpha(UI_OK, 0.18f));
+    const float xs[3] = {cx - 3.5f, cx - 1.2f, cx + 3.5f};
+    const float ys[3] = {cy + 0.2f, cy + 2.5f, cy - 2.5f};
+    static const uint8_t OK_RGB[3] = {0x4E, 0xE0, 0x9A};
+    ui_bg_stroke(&s_mesh, xs, ys, 3, OK_RGB, 1.0f, 1.8f, 0.0f, 0.0f);
+  } else if (state == 0) {
+    ui_draw_circle(cx, cy, 5, ui_color_scale_alpha(UI_ACCENT, 0.55f + 0.45f * breathe));
+  } else {
+    ui_draw_circle_outline(cx, cy, 5, UI_TEXT_3);
+  }
+}
+
+/* What the stream will be: "540p · 60 FPS · Max · Smooth". */
+static void footer_text(char *out, size_t size) {
+  const char *mode = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH   ? "Smooth"
+                     : context.config.display_mode == VITA_DISPLAY_MODE_LOWEST ? "Lowest latency"
+                                                                               : "Current";
+  char lat[32];
+  snprintf(lat, sizeof(lat), "%s", ui_label_latency_mode(context.config.latency_mode));
+  char *paren = strchr(lat, ' ');
+  if (paren && paren[1] == '(')
+    *paren = '\0';
+  snprintf(out, size, "%s \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %s",
+           ui_label_resolution(context.config.resolution),
+           ui_label_fps(host_resolution_forces_30fps(context.config.resolution)
+                            ? CHIAKI_VIDEO_FPS_PRESET_30
+                            : context.config.fps),
+           lat, mode);
+}
+
+static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, int step,
+                            const UiStep *steps, int count) {
+  const uint64_t now = ui_anim_now_us();
+  if (step != s_last_step) {
+    s_last_step = step;
+    s_step_us = now;
+  }
+  const float t_s = (float)(now % 100000000ULL) / 1000000.0f;
+  const float breathe = 0.5f + 0.5f * sinf(t_s * 3.3f);
+  ui_bg_mesh_reset(&s_mesh, 0.5f);
+
+  draw_tile(host);
+  const int x = UI_CN_TEXT_X;
+  if (s_name[0])
+    ui_text_draw_face_centered_v(UI_FACE_T28, x, UI_CN_NAME_Y, 40, UI_TEXT, s_name);
+  ui_text_draw_face_centered_v(UI_FACE_T16, x, UI_CN_NAME_Y + 40, 24, UI_TEXT_3,
+                               ui_connecting_flow_title(flow, step));
+
+  for (int i = 0; i < count; i++) {
+    const int y = UI_CN_STEPS_Y + i * UI_CN_STEP_PITCH;
+    const int state = i < step ? -1 : (i == step ? 0 : 1);
+    draw_step_icon(x + 9, y, state, breathe);
+    ui_text_draw_face_centered_v(UI_FACE_T16, x + 30, y - 12, 24, state > 0 ? UI_TEXT_3 : UI_TEXT,
+                                 steps[i].title);
+    if (state <= 0 && steps[i].detail && steps[i].detail[0]) {
+      const int w = ui_text_face_width(UI_FACE_T14, steps[i].detail);
+      ui_text_draw_face_centered_v(UI_FACE_T14, x + UI_CN_BAR_W - w, y - 12, 24, UI_TEXT_3,
+                                   steps[i].detail);
+    }
+  }
+
+  /* Progress: the steps done, plus a part of the current one that grows slowly towards 90 %. */
+  const float in_step = 1.0f - expf(-(float)(now - s_step_us) / 1500000.0f);
+  float p = count > 0 ? ((float)step + 0.9f * in_step) / (float)count : 0.0f;
+  if (p > 1.0f)
+    p = 1.0f;
+  const int bar_y = UI_CN_STEPS_Y + count * UI_CN_STEP_PITCH + 4;
+  const UiRgb acc = ui_theme_current()->accent;
+  const uint8_t accent[3] = {acc.r, acc.g, acc.b};
+  static const uint8_t WHITE_RGB[3] = {255, 255, 255};
+  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, (float)UI_CN_BAR_W, 2.0f, WHITE_RGB, 0.10f);
+  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 2.0f, accent, 1.0f);
+  const float phase = fmodf(t_s / 1.2f, 1.0f);
+  if (p > 0.05f)
+    ui_bg_light_bar(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 2.0f, phase, accent, 0.9f);
+  ui_bg_mesh_draw(&s_mesh, 1.0f);
+
+  char footer[96];
+  footer_text(footer, sizeof(footer));
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, bar_y + 12, 24, UI_TEXT_3, footer);
 }
 
 bool ui_connecting_frame(void) {
@@ -192,8 +251,7 @@ bool ui_connecting_frame(void) {
     in.touch.released = false;
     in.touch.down = false;
   }
-  const bool cancel =
-      ui_text_button_input(&s_cancel, &in) == UI_EVENT_ACTIVATED || (in.pressed & UI_BTN_CANCEL);
+  const bool cancel = (in.pressed & UI_BTN_CANCEL) != 0;
 
   const VitaChiakiHost *host = context.active_host;
   const UiConnectingFlow flow = ui_connection_get_flow();
@@ -203,16 +261,8 @@ bool ui_connecting_frame(void) {
   UiStep steps[UI_STEPS_MAX];
   const int step_count = build_steps(flow, steps);
 
-  ui_page_frame_draw(page_icon(ui_connecting_flow_icon(flow, step)),
-                     ui_connecting_flow_title(flow, step));
   ui_top_bar_draw(NULL);
-  ui_draw_connecting_ring(ART_CX - UI_RING_SIZE / 2, ART_CY - UI_RING_SIZE / 2, UI_RING_SIZE,
-                          ui_room_icons_get(ui_room_icon_for_host(host), ROOM_ICON_SIZE_RING),
-                          ring_state(host));
-  ui_spinner_draw(UI_SPINNER_LARGE, ART_CX, ART_CY);
-  draw_who(host, flow);
-  ui_draw_steps(UI_STEPS_X, UI_STEPS_Y, steps, step_count, step);
-  ui_text_button_draw(&s_cancel);
+  draw_connecting(host, flow, step, steps, step_count);
 
   const UiHintItem hint = {.action = UI_BTN_CANCEL, .label = CANCEL_LABEL};
   ui_hint_row_layout(&s_hints, &hint, 1);

@@ -46,3 +46,11 @@ void ui_background_draw(bool slow);
  * ui_layer_factor(), so they fade with the rest of Home.
  */
 void ui_background_draw_home_vignette(void);
+
+#include "ui/ui_bg_scenes.h"
+/**
+ * ui_bg_mesh_draw() - Draw a mesh built with ui_bg_scenes.h (an animation's strokes and bars),
+ * copying its vertices into vita2d's per-frame pool, their alpha times @alpha and the layer
+ * opacity. No heap allocation.
+ */
+void ui_bg_mesh_draw(const UiBgMesh *mesh, float alpha);

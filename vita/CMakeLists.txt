@@ -120,7 +120,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_splash.c
     src/ui/ui_splash_anim.c
     src/ui/ui_splash_timeline.c
-    src/ui/ui_connecting_ring.c
     src/ui/ui_steps.c
     src/ui/ui_text_button.c
     src/ui/ui_connecting_flow.c

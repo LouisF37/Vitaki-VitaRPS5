@@ -524,7 +524,6 @@ typedef enum ui_face_t {
 #define UI_SHAPE_H_PILL 32
 #define UI_SHAPE_H_TRACK 24
 
-/* =====================================================================
 /* ============================================================================
  * C19 Pill
  * ============================================================================ */
@@ -1180,3 +1179,17 @@ typedef enum ui_face_t {
 #define UI_SPLASH_WORD_H 48
 #define UI_SPLASH_BAR_W 120
 #define UI_SPLASH_BAR_Y 372
+
+/* VitaPlay Connecting screen (ui_connecting.c): the tile at (120, 120), the text column at x 320 */
+#define UI_CN_TILE_X 120
+#define UI_CN_TILE_Y 112
+#define UI_CN_TEXT_X 320
+#define UI_CN_NAME_Y 110
+#define UI_CN_NAME_W 560
+#define UI_CN_STEPS_Y 210
+#define UI_CN_STEP_PITCH 31
+#define UI_CN_BAR_W 440
+/* VitaPlay Reconnecting screen (ui_reconnecting.c): one centred card. */
+#define UI_RC_CARD_W 440
+#define UI_RC_CARD_H 128
+#define UI_RC_CARD_Y 190

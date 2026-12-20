@@ -468,13 +468,21 @@ static void cost_note(uint64_t t0, uint64_t t1, uint64_t t2, bool built) {
   s_cost.window_start_us = t2;
 }
 
-static void draw_mesh(void) {
-  for (uint32_t i = 0; i < s_mesh.nd; i++) {
-    const UiBgDraw *d = &s_mesh.d[i];
-    draw_pooled(d->mode == UI_BG_DRAW_STRIP ? SCE_GXM_PRIMITIVE_TRIANGLE_STRIP
-                                            : SCE_GXM_PRIMITIVE_TRIANGLES,
-                (const vita2d_color_vertex *)&s_mesh.v[d->first], d->count);
+static void mesh_draw_k(const UiBgMesh *mesh, float alpha) {
+  for (uint32_t i = 0; i < mesh->nd; i++) {
+    const UiBgDraw *d = &mesh->d[i];
+    draw_pooled_scaled(d->mode == UI_BG_DRAW_STRIP ? SCE_GXM_PRIMITIVE_TRIANGLE_STRIP
+                                                   : SCE_GXM_PRIMITIVE_TRIANGLES,
+                       (const vita2d_color_vertex *)&mesh->v[d->first], d->count, alpha);
   }
+}
+
+void ui_bg_mesh_draw(const UiBgMesh *mesh, float alpha) {
+  mesh_draw_k(mesh, alpha * ui_layer_factor());
+}
+
+static void draw_mesh(void) {
+  mesh_draw_k(&s_mesh, 1.0f);
 }
 
 /**

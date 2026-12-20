@@ -11,6 +11,8 @@
 #include <psp2/kernel/processmgr.h>
 
 #include "ui/ui_bake.h"
+#include "ui/ui_component.h"
+#include "ui/ui_graphics.h"
 #include "ui/ui_theme.h"
 
 #define DEG_TO_RAD ((float)M_PI / 180.0f)
@@ -55,12 +57,17 @@ void ui_spinner_init(void) {
   }
 }
 
+/* VitaPlay redesign: three accent dots breathing one after the other, in place of VitaRPS5's
+ * turning arc (the arc textures are still baked by ui_spinner_init() but no longer drawn). */
 void ui_spinner_draw(UiSpinnerSize size, int cx, int cy) {
-  if (size < 0 || size >= UI_SPINNER_COUNT || !s_arcs[size])
+  if (size < 0 || size >= UI_SPINNER_COUNT)
     return;
-  const uint64_t turn_us = (uint64_t)SPINNER_SPECS[size].turn_ms * 1000ULL;
-  const float turns = (float)(sceKernelGetProcessTimeWide() % turn_us) / (float)turn_us;
-  const float half = (float)SPINNER_SPECS[size].size / 2.0f;
-  vita2d_draw_texture_tint_rotate_hotspot(s_arcs[size], (float)cx, (float)cy,
-                                          turns * 2.0f * (float)M_PI, half, half, UI_TEXT);
+  const bool large = size == UI_SPINNER_LARGE;
+  const int r = large ? 4 : 3;
+  const int gap = large ? 14 : 10;
+  const float t = (float)(sceKernelGetProcessTimeWide() % 1200000ULL) / 1200000.0f;
+  for (int i = 0; i < 3; i++) {
+    const float k = 0.5f + 0.5f * sinf((t - (float)i * 0.15f) * 2.0f * (float)M_PI);
+    ui_draw_circle(cx + (i - 1) * gap, cy, r, ui_color_scale_alpha(UI_ACCENT, 0.35f + 0.65f * k));
+  }
 }
