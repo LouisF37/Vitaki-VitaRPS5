@@ -71,16 +71,20 @@ void host_handle_quit_event(ChiakiEvent *event) {
     /* VitaPlay H record: how this stream ended, with its session counters. */
     uint64_t end_us = sceKernelGetProcessTimeWide();
     uint64_t start_us = context.stream.session_start_us;
+    uint32_t rtt_n = 0, rtt_p50_ms = 0, rtt_p90_ms = 0;
+    host_metrics_net_rtt_summary(&rtt_n, &rtt_p50_ms, &rtt_p90_ms);
     char rec[384];
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_end|gen=%u|reason=%s|code=%d|streamed=%d|user_stop=%d|duration_s=%u|"
-        "fps_low_windows=%u|overwrites=%u|freezes=%u|loss_events=%u\n",
+        "fps_low_windows=%u|overwrites=%u|freezes=%u|loss_events=%u|rtt_n=%u|rtt_p50_ms=%u|"
+        "rtt_p90_ms=%u\n",
         (uintmax_t)end_us, context.stream.session_generation, reason_label, event->quit.reason,
         had_streamed ? 1 : 0, user_stop_requested ? 1 : 0,
         (unsigned)(start_us && end_us > start_us ? (end_us - start_us) / 1000000ULL : 0),
         context.stream.fps_under_target_windows, context.stream.frame_overwrite_count,
-        context.stream.freeze_engaged_count, context.stream.frame_loss_events);
+        context.stream.freeze_engaged_count, context.stream.frame_loss_events, rtt_n, rtt_p50_ms,
+        rtt_p90_ms);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
     if (had_streamed)

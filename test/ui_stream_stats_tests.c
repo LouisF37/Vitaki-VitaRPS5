@@ -52,8 +52,24 @@ static void test_delay_and_bitrate_rows(void) {
   assert(strcmp(v, "10.1 / 9.7 Mbps") == 0);
 }
 
+/** VitaPlay: the round-trip row rounds to the nearest ms and never shows "0 ms". */
+static void test_round_trip_row(void) {
+  char v[32];
+  ui_stream_stats_round_trip(0, v, sizeof(v));
+  assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
+  ui_stream_stats_round_trip(300, v, sizeof(v));
+  assert(strcmp(v, "<1 ms") == 0);
+  ui_stream_stats_round_trip(4499, v, sizeof(v));
+  assert(strcmp(v, "4 ms") == 0);
+  ui_stream_stats_round_trip(4500, v, sizeof(v));
+  assert(strcmp(v, "5 ms") == 0);
+  ui_stream_stats_round_trip(38200, v, sizeof(v));
+  assert(strcmp(v, "38 ms") == 0);
+}
+
 int main(void) {
   test_delay_and_bitrate_rows();
+  test_round_trip_row();
   test_fps_shows_incoming_against_target();
   test_fps_is_na_without_incoming_frames();
   printf("ui_stream_stats_tests: ok\n");

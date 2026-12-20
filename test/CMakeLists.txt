@@ -673,3 +673,16 @@ target_include_directories(auto_relaunch_tests PRIVATE
 )
 
 add_test(NAME vitaplay_auto_relaunch_tests COMMAND auto_relaunch_tests)
+
+# net_rtt_tests.c checks the VitaPlay network round trip (vita/include/net_rtt.h): taking the
+# core's new ack samples once a second, the recent median of the stats panel, the stream percentiles.
+add_executable(net_rtt_tests
+    net_rtt_tests.c
+    ../vita/src/net_rtt.c
+)
+
+target_include_directories(net_rtt_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+add_test(NAME vitaplay_net_rtt_tests COMMAND net_rtt_tests)

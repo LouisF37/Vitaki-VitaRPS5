@@ -8,6 +8,7 @@
 #include "sps_probe.h"
 #include "auto_relaunch.h"
 #include "host_input.h"
+#include "net_rtt.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -71,6 +72,8 @@ static struct {
 #define RECVBUF_READ_ATTEMPTS 4
 #define RECVBUF_BUSY_PERMILLE_PER_PCT 10 /* busy_permille is in tenths of a percent */
 static ChiakiTakionRecvbufWindow recvbuf_last;
+/* VitaPlay: network round trip of this stream (net_rtt.h); reset with the stream. */
+static NetRtt s_net_rtt;
 
 /* PIPE/CONSOLE: tries at a consistent copy of the stream connection's console info; the
  * previous copy (baseline for the per-window deltas, and what is printed again if a copy fails);
@@ -184,6 +187,8 @@ static void auto_relaunch_stream_reset(void) {
 
 void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.measured_bitrate_mbps = 0.0f;
+  net_rtt_reset(&s_net_rtt);
+  context.stream.net_rtt_us = 0;
   context.stream.last_rtt_refresh_us = 0;
   // GH #258: always clear the suspend-detection anchor, even when preserve_recovery_state
   // is set (fast restart) -- a stale anchor surviving a fast restart would read as a bogus
@@ -720,6 +725,44 @@ static void host_metrics_report_heartbeat(ChiakiStreamConnection *stream_connect
   hb_prev_own = own_sent;
 }
 
+/* VitaPlay, PIPE/NETRTT (docs/design/streaming.md 13.1): once a second, take the round trips the
+ * core timed since the last line (a reliable message sent once, to its ack), publish the median of
+ * the recent ones for the stats panel and log them. senkusha_us is the start-of-stream measure,
+ * for comparison: a round trip far above it means the console delays its acks. */
+static void host_metrics_net_rtt_tick(ChiakiStreamConnection *stream_connection) {
+  ChiakiTakionAckRtt copy;
+  if (!chiaki_takion_send_buffer_read_ack_rtt(&stream_connection->takion.send_buffer, &copy))
+    return; /* try again next second; the core's ring keeps the last 16 */
+  uint32_t fresh[CHIAKI_TAKION_ACK_RTT_RING];
+  uint32_t skipped = 0;
+  uint32_t n = net_rtt_take(&s_net_rtt, copy.ring_us, CHIAKI_TAKION_ACK_RTT_RING, copy.count, fresh,
+                            CHIAKI_TAKION_ACK_RTT_RING, &skipped);
+  context.stream.net_rtt_us = net_rtt_recent_median_us(&s_net_rtt);
+  if (!metrics_log_on())
+    return;
+  char list[CHIAKI_TAKION_ACK_RTT_RING * 11 + 2];
+  size_t len = 0;
+  list[0] = '\0';
+  for (uint32_t i = 0; i < n; i++) {
+    int w = snprintf(list + len, sizeof(list) - len, "%s%u", len ? "," : "", (unsigned)fresh[i]);
+    if (w < 0 || (size_t)w >= sizeof(list) - len)
+      break;
+    len += (size_t)w;
+  }
+  LOGD("PIPE/NETRTT win_n=%u skipped=%u total=%u win_us=[%s] recent_med_us=%u senkusha_us=%u", n,
+       skipped, (unsigned)copy.count, list, (unsigned)context.stream.net_rtt_us,
+       (unsigned)context.stream.session.rtt_us);
+}
+
+void host_metrics_net_rtt_summary(uint32_t *samples, uint32_t *p50_ms, uint32_t *p90_ms) {
+  if (samples)
+    *samples = s_net_rtt.hist_n;
+  if (p50_ms)
+    *p50_ms = net_rtt_percentile_ms(&s_net_rtt, 50);
+  if (p90_ms)
+    *p90_ms = net_rtt_percentile_ms(&s_net_rtt, 90);
+}
+
 /* The console's latest target in kbps (0 if none yet), read with the console_info seqlock as
  * host_metrics_report_console() does. */
 static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connection) {
@@ -1045,6 +1088,7 @@ void host_metrics_update_latency(void) {
       rssi_probe_us_last = (uint32_t)(sceKernelGetProcessTimeWide() - probe_start_us);
     }
     auto_relaunch_tick(stream_connection, now_us);
+    host_metrics_net_rtt_tick(stream_connection);
     if (metrics_log_on())
       host_metrics_report_heartbeat(stream_connection);
 

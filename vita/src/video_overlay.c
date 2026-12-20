@@ -140,7 +140,10 @@ static void draw_stream_hints(void) {
  */
 /* VitaPlay beta 2: "Real delay" is the shown picture's own first packet to its swap (streaming.md
  * 12.8); beta 1's "Vita delay" took the newest frame fed and read 9 to 23 ms for 27 to 94. */
-static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Real delay", "Bitrate"};
+/* "Round trip" (VitaPlay): network round trip to the console and back, median of the last acks
+ * (streaming.md 13.1). */
+static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Real delay", "Round trip",
+                                                        "Bitrate"};
 static const char *const stats_title = "Stream Stats";
 
 /**
@@ -190,8 +193,10 @@ static void stats_cache_update(uint64_t now_us) {
                         sizeof(stats_cache.values[1]));
   float mbps = context.stream.windowed_bitrate_mbps;
   uint32_t received_kbps = mbps > 0.0f ? (uint32_t)(mbps * 1000.0f) : 0;
-  ui_stream_stats_bitrate(received_kbps, context.stream.console_target_kbps, stats_cache.values[2],
-                          sizeof(stats_cache.values[2]));
+  ui_stream_stats_round_trip(context.stream.net_rtt_us, stats_cache.values[2],
+                             sizeof(stats_cache.values[2]));
+  ui_stream_stats_bitrate(received_kbps, context.stream.console_target_kbps, stats_cache.values[3],
+                          sizeof(stats_cache.values[3]));
   stats_cache.built_us = now_us;
   stats_cache.valid = true;
   stats_cache_measure();
@@ -199,7 +204,7 @@ static void stats_cache_update(uint64_t now_us) {
 
 /**
  * Draw the stream stats panel (C25, SPEC 3.5) in its fixed slot. Paper cost: 9-slice 9, title 1,
- * one run per label and per value (12 in all).
+ * one run per label and per value (18 in all).
  */
 static void draw_stream_stats_panel(void) {
   if (!context.config.show_latency) {

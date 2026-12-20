@@ -31,6 +31,12 @@ void ui_stream_stats_format(uint32_t incoming_fps, uint32_t target_fps, uint32_t
 void ui_stream_stats_delay(uint32_t delay_ms, char *out, size_t out_size);
 
 /**
+ * ui_stream_stats_round_trip() - VitaPlay: the network round trip, rounded to the nearest ms
+ * ("5 ms"), "<1 ms" under half a millisecond, "N/A" for 0 (no sample yet).
+ */
+void ui_stream_stats_round_trip(uint32_t round_trip_us, char *out, size_t out_size);
+
+/**
  * ui_stream_stats_bitrate() - VitaPlay: "received / console target Mbps" with one decimal,
  * rounded ("4.6 / 5.8 Mbps"); "received Mbps" when the target is not known (0); "N/A" when
  * nothing is received.

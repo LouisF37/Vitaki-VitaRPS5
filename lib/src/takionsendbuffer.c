@@ -21,6 +21,7 @@ struct chiaki_takion_send_buffer_packet_t
 	ChiakiSeqNum32 seq_num;
 	uint64_t tries;
 	uint64_t last_send_ms; // chiaki_time_now_monotonic_ms()
+	uint64_t first_send_us; // VitaPlay: when it was queued after its first send, for ack_rtt
 	uint8_t *buf;
 	size_t buf_size;
 }; // ChiakiTakionSendBufferPacket
@@ -41,6 +42,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_init(ChiakiTakionSendBuf
 	send_buffer->packets_count = 0;
 
 	send_buffer->should_stop = false;
+	send_buffer->ack_rtt_lock = 0;
+	memset(&send_buffer->ack_rtt, 0, sizeof(send_buffer->ack_rtt));
 
 	ChiakiErrorCode err = chiaki_mutex_init(&send_buffer->mutex, false);
 	if(err != CHIAKI_ERR_SUCCESS)
@@ -115,7 +118,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_push(ChiakiTakionSendBuf
 	ChiakiTakionSendBufferPacket *packet = &send_buffer->packets[send_buffer->packets_count++];
 	packet->seq_num = seq_num;
 	packet->tries = 0;
-	packet->last_send_ms = chiaki_time_now_monotonic_ms();
+	packet->first_send_us = chiaki_time_now_monotonic_us();
+	packet->last_send_ms = packet->first_send_us / 1000;
 	packet->buf = buf;
 	packet->buf_size = buf_size;
 
@@ -143,6 +147,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack(ChiakiTakionSendBuff
 	if(acked_seq_nums_count)
 		*acked_seq_nums_count = 0;
 
+	// VitaPlay: one clock read per ack, for the round trip (see ChiakiTakionAckRtt).
+	const uint64_t ack_us = chiaki_time_now_monotonic_us();
+
 	size_t i;
 	size_t shift = 0; // amount to shift back
 	size_t shift_start = SIZE_MAX;
@@ -152,6 +159,19 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack(ChiakiTakionSendBuff
 		{
 			if(acked_seq_nums)
 				acked_seq_nums[(*acked_seq_nums_count)++] = send_buffer->packets[i].seq_num;
+
+			ChiakiTakionSendBufferPacket *acked = &send_buffer->packets[i];
+			if(acked->seq_num == seq_num && acked->tries == 0 && ack_us >= acked->first_send_us)
+			{
+				uint64_t rtt_us = ack_us - acked->first_send_us;
+				send_buffer->ack_rtt_lock++;
+				__sync_synchronize();
+				send_buffer->ack_rtt.ring_us[send_buffer->ack_rtt.count % CHIAKI_TAKION_ACK_RTT_RING] =
+					rtt_us > UINT32_MAX ? UINT32_MAX : (uint32_t)rtt_us;
+				send_buffer->ack_rtt.count++;
+				__sync_synchronize();
+				send_buffer->ack_rtt_lock++;
+			}
 
 			free(send_buffer->packets[i].buf);
 			if(shift_start == SIZE_MAX)
@@ -194,6 +214,24 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack(ChiakiTakionSendBuff
 
 	chiaki_mutex_unlock(&send_buffer->mutex);
 	return err;
+}
+
+#define ACK_RTT_READ_ATTEMPTS 4
+
+CHIAKI_EXPORT bool chiaki_takion_send_buffer_read_ack_rtt(ChiakiTakionSendBuffer *send_buffer, ChiakiTakionAckRtt *out)
+{
+	for(int attempt = 0; attempt < ACK_RTT_READ_ATTEMPTS; attempt++)
+	{
+		uint32_t lock_before = send_buffer->ack_rtt_lock;
+		if(lock_before & 1)
+			continue;
+		__sync_synchronize();
+		*out = send_buffer->ack_rtt;
+		__sync_synchronize();
+		if(send_buffer->ack_rtt_lock == lock_before)
+			return true;
+	}
+	return false;
 }
 
 static void takion_send_buffer_resend(ChiakiTakionSendBuffer *send_buffer);
