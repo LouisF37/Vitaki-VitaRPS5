@@ -95,7 +95,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_result_copy.c
     src/ui/ui_connect_failure.c
     src/ui/ui_console_rows.c
-    src/ui/ui_category_bar.c
     src/ui/ui_xmb_list.c
     src/ui/ui_home.c
     src/ui/ui_home_detail.c
@@ -104,6 +103,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_value_labels.c
     src/ui/ui_background.c
     src/ui/ui_bg_scenes.c
+    src/ui/home_nav.c
     src/ui/ui_theme.c
     src/ui/ui_shapes.c
     src/ui/ui_pill.c
@@ -353,6 +353,14 @@ if(CHIAKI_IS_VITA)
         # Navigation Icons
         FILE assets/icon_settings.png assets/icon_settings.png
         FILE assets/icon_play.png assets/icon_play.png
+        # VitaPlay side menu icons, 24 px line icons (flat white)
+        FILE assets/icons/nav_consoles.png assets/icons/nav_consoles.png
+        FILE assets/icons/nav_sessions.png assets/icons/nav_sessions.png
+        FILE assets/icons/nav_controller.png assets/icons/nav_controller.png
+        FILE assets/icons/nav_settings.png assets/icons/nav_settings.png
+        FILE assets/icons/nav_profile.png assets/icons/nav_profile.png
+        FILE assets/icons/nav_help.png assets/icons/nav_help.png
+        FILE assets/icons/nav_quit.png assets/icons/nav_quit.png
         # XMB UI icons: category icons 48 px, item icons 38 px (flat white)
         FILE assets/icons/controller.png assets/icons/controller.png
         FILE assets/icons/profile.png assets/icons/profile.png

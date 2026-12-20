@@ -1,4 +1,27 @@
-# VitaPlay beta 2 design (validated by Louis on 19/12/2026)
+# VitaPlay redesign (Louis, 20/12/2026)
+
+This section overrides everything below it. The goal: nothing left of VitaRPS5's look except the Legacy VitaRPS5 background; modern, sober, in the PlayStation tradition, light on the Vita. The mock-ups were shown as images and videos in the chat of 20/12/2026 (0-home to 11-picker, the navigation, waves and animations videos).
+
+## Navigation charter (every screen)
+
+- The arrows only move the focus (the PIN digits are the one exception: Up and Down change a digit). Never Left or Right to go down a list.
+- Cross opens, confirms or toggles; Circle goes back; Triangle shows the focused thing's options; Square is a secondary action where a screen has one; L and R change the section or tab, everywhere.
+- Left at the left edge of a content area goes back to the menu beside it. One focus, always visible (a 2 px white ring 3 px outside a card, `UI_SHAPE9_FOCUS`, or the menu row's highlight). Nothing traps the focus. Each level remembers the element last chosen.
+- Everything works by touch too: a tap runs what it lands on (a console card: the first tap selects, the second connects), a long press on a console opens its options. The hint row names what the buttons do now, and a tap on a hint acts as that button.
+
+## VitaPlay Home
+
+- **Side menu** (`UI_HM_MENU_*`): Consoles, Sessions, Controller, Settings, Profile, Help, and Quit apart at the bottom; rows of 44 px every 50 px from y 72, x 24, 180 wide; a 20 px line icon (`assets/icons/nav_*.png`) and the label in Inter 16. The current section has a 3 px accent bar; while the focus is in the menu, its row also has a 6 % white fill and the focus ring. A 1 px rule at x 218.
+- **Focus** (`home_nav.c`, pure, `test/home_nav_tests.c`): Up and Down in the menu change the section and its content shows at once; Right or Cross enters the content at the element last chosen there; Left at the left edge or Circle comes back; L and R change the section from anywhere, staying in the content (a section with nothing to focus keeps the menu). At launch the focus is on Connect of the first console, so one press of Cross plays.
+- **Consoles**: title in Poppins 28. The selected console as a card 696 x 224 at (240, 108): a tile with the PS5 or PS4 wordmark, the name in Poppins 28, the status dot and word with "Local network" or "Internet", its last session from the Sessions history ("Last session Today 19:46 · 42 min · Real delay 44 ms"), then Connect (accent pill; Wake for a console at rest, "Please wait" dimmed in cooldown) and Options (Triangle). Below, "All consoles": a card per console (name, room icon, "PS5 · Ready"), 160 x 96, four in view, scrolling with the focus, then an Add console card that opens the pairing popup. Moving along the cards changes the console in the large card; Down from the buttons lands on that console's card. With no console, the large card says "No console yet" with an Add console button.
+- **Sessions**: "Last 30 days": three figures (median of the streams' median real delay, pictures shown per second weighted by minutes, freezes per hour), then the streams newest first (when, console, minutes, delay, pictures/s, freezes), five in view. The data is `ux0:data/VitaPlay/sessions.txt`, one line per stream of 30 s or more (`session_history.c`, `test/session_history_tests.c`).
+- **Controller, Settings, Profile**: a list of cards (name and a line of detail) on the left, the info panel of the focused entry on the right (`ui_home_detail_draw_entry()`); Cross opens the page.
+- **Help**: Controls, Tips, About; the focused topic's text shows in a card on the right (About: version, Chiaki, Vitaki, VitaRPS5 by Mauricio and its contributors, AGPL 3.0, source, fonts).
+- **Quit**: one entry, Quit VitaPlay.
+- A section's content fades and rises 8 px in over 180 ms when it opens (`UI_HM_ENTER_MS`).
+- Popups (Add console, Enter IP address, Options column, Could not connect) are the same components as before.
+
+# VitaPlay beta 2 design (validated by Louis on 19/12/2026, replaced by the redesign above)
 
 This section overrides the rest of this spec where they differ; the rest describes the XMB look VitaPlay inherited from VitaRPS5 4.2.2. The mock-ups are the design canvas "VitaPlay – proposition de design" (Home, Settings, stream menu, Connecting, themes and backgrounds, identity and icons).
 

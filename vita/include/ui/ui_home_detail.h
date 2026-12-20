@@ -69,3 +69,10 @@ void ui_home_detail_draw(UiHomeDetailSource source, const UiXmbList *list, bool 
  * authenticated, token expired, error text); 0 for the rest (the row's own colour).
  */
 uint32_t ui_psn_auth_color(PsnAuthState state);
+
+/**
+ * ui_home_detail_draw_entry() - VitaPlay Home: the info panel for entry @index of a Settings,
+ * Controller, Profile or Quit list, whose row shows @name and @detail (may be NULL).
+ */
+void ui_home_detail_draw_entry(UiHomeDetailSource source, const char *name, const char *detail,
+                               int index);

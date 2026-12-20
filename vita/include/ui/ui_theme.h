@@ -1126,3 +1126,69 @@ typedef enum ui_face_t {
  * the next one resumes where this stopped. 8 ms is about half of a 16.7 ms display frame: it
  * leaves room for the three splash draws and the swap, so the logo animation stays near 60 fps. */
 #define UI_PREWARM_FRAME_BUDGET_US 8000
+
+/* ============================================================================
+ * VitaPlay Home (design of 20/12/2026, docs/design/ui-mocks/SPEC.md "VitaPlay Home")
+ * ============================================================================ */
+
+/* Side menu: rows of 44 px every 50 px from y 72, Quit apart at the bottom; a rule at x 218. */
+#define UI_HM_MENU_X 24
+#define UI_HM_MENU_Y 72
+#define UI_HM_MENU_W 180
+#define UI_HM_MENU_ROW_H 44
+#define UI_HM_MENU_PITCH 50
+#define UI_HM_MENU_QUIT_Y 436
+#define UI_HM_MENU_ICON 20
+#define UI_HM_MENU_ICON_X 16
+#define UI_HM_MENU_TEXT_X 48
+#define UI_HM_MENU_BAR_W 3
+#define UI_HM_MENU_BAR_H 20
+#define UI_HM_RULE_X 218
+#define UI_HM_RULE_BOTTOM 480
+/* Content column */
+#define UI_HM_CONTENT_X 240
+#define UI_HM_CONTENT_W 696
+#define UI_HM_TITLE_Y 64
+#define UI_HM_TITLE_H 36
+#define UI_HM_BODY_Y 108
+/* Console hero card */
+#define UI_HM_HERO_H 224
+#define UI_HM_TILE_INSET 20
+#define UI_HM_TILE_W 150
+#define UI_HM_TILE_H 182
+#define UI_HM_HERO_TEXT_X 192 /* from the card's left */
+#define UI_HM_BTN_H 48
+#define UI_HM_BTN_CONNECT_W 140
+#define UI_HM_BTN_OPTIONS_W 132
+#define UI_HM_BTN_GAP 12
+#define UI_HM_BTN_Y 152 /* from the card's top */
+/* Console card row */
+#define UI_HM_ROW_LABEL_Y 342
+#define UI_HM_CARD_Y 368
+#define UI_HM_CARD_W 160
+#define UI_HM_CARD_H 96
+#define UI_HM_CARD_GAP 12
+#define UI_HM_CARDS_VISIBLE 4
+/* Lists of the other sections, and the Help card */
+#define UI_HM_LIST_W 344
+#define UI_HM_LIST_ROW_H 52
+#define UI_HM_LIST_PITCH 60
+#define UI_HM_HELP_CARD_X 600
+#define UI_HM_HELP_CARD_W 336
+/* Sessions */
+#define UI_HM_STAT_H 76
+#define UI_HM_SESS_ROW_H 44
+#define UI_HM_SESS_PITCH 50
+#define UI_HM_SESS_VISIBLE 5
+/* Fills: cards and rows at 3 % white, focused at 8 %, borders at 7 %, the rule at 8 %. */
+#define UI_HM_CARD_FILL UI_WHITE_PCT(3)
+#define UI_HM_CARD_FOCUS_FILL UI_WHITE_PCT(8)
+#define UI_HM_CARD_BORDER UI_WHITE_PCT(7)
+#define UI_HM_RULE UI_WHITE_PCT(8)
+#define UI_HM_MENU_FOCUS_FILL UI_WHITE_PCT(6)
+#define UI_HM_FOCUS_RING UI_WHITE_PCT(100)
+#define UI_HM_TILE_FILL RGBA8(0x16, 0x1B, 0x24, 0xFF)
+#define UI_HM_BTN_FILL UI_WHITE_PCT(8)
+/* The content fades and rises in over this long when a section opens. */
+#define UI_HM_ENTER_MS 180
+#define UI_HM_ENTER_RISE 8

@@ -428,3 +428,14 @@ void ui_home_detail_draw(UiHomeDetailSource source, const UiXmbList *list, bool 
   }
   ui_detail_panel_draw(&s_content);
 }
+
+void ui_home_detail_draw_entry(UiHomeDetailSource source, const char *name, const char *detail,
+                               int index) {
+  memset(&s_content, 0, sizeof(s_content));
+  UiXmbItem item;
+  memset(&item, 0, sizeof(item));
+  item.name = name;
+  item.status = detail;
+  build_list_item(source, &item, index);
+  ui_detail_panel_draw(&s_content);
+}

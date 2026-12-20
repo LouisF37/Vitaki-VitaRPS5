@@ -1,15 +1,20 @@
 /**
  * @file ui_home.c
- * @brief The XMB Home screen (SPEC.md section 3.1)
+ * @brief VitaPlay Home: side menu, console hero and card row, and the other sections
  *
- * One CategoryBar (Consoles / Settings / Controller / Profile) over one XmbList.
- * The list is rebuilt from its source every frame into a fixed array (no heap):
- * the console card cache for Consoles, static tables for the other categories.
+ * The design of 20/12/2026 (docs/design/ui-mocks/SPEC.md, "VitaPlay Home"): a side menu of seven
+ * sections (Consoles, Sessions, Controller, Settings, Profile, Help, Quit) on the left, the
+ * section's content on the right. Consoles shows the selected console as a large card with
+ * Connect and Options, then a row of all consoles and an Add console card; the focus starts on
+ * Connect, so one press of Cross plays. The other sections are lists with an info panel (Help
+ * draws its own card). Where the focus goes for each button is home_nav.c (pure, tested): the
+ * arrows only move, Cross runs, Circle and Left at the edge go back to the menu, L/R change
+ * section from anywhere, Triangle opens a console's options. Every element also works by touch:
+ * a tap on a menu entry opens its section, on a list row or a button runs it, on a console card
+ * selects it (a second tap connects), and a long press on a console card opens its options.
  *
- * Triangle on a console opens the Options column (C05), which ui_home_options.c runs together
- * with the popups its rows open. While a popup is open the screen behind it is frozen
- * (ui_freeze.h) and Home runs only the popup, so the frame is the copy, the popup layer and the
- * popup's hint row.
+ * Popups and the Options column are the same components as before (ui_home_options.c,
+ * ui_pair_popup.c, ui_pair_ip.c); while one is open, it takes the input.
  */
 
 #include <stdio.h>
@@ -17,198 +22,141 @@
 #include <time.h>
 #include <vita2d.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/rtc.h>
 
+#include "app_paths.h"
 #include "context.h"
 #include "host.h"
 #include "psn_auth.h"
-#include "ui/ui_home.h"
-#include "ui/ui_internal.h"
+#include "session_history.h"
+#include "ui/home_nav.h"
 #include "ui/ui_background.h"
-#include "ui/ui_category_bar.h"
-#include "ui/ui_chrome_layout.h"
-#include "ui/ui_components.h"
 #include "ui/ui_component.h"
 #include "ui/ui_connect_failure.h"
-#include "ui/ui_controller_page.h"
-#include "ui/ui_console_rows.h"
 #include "ui/ui_console_status.h"
-#include "ui/ui_hint_row.h"
-#include "ui/ui_detail_panel.h"
+#include "ui/ui_controller_page.h"
 #include "ui/ui_freeze.h"
+#include "ui/ui_graphics.h"
+#include "ui/ui_hint_row.h"
+#include "ui/ui_home.h"
 #include "ui/ui_home_detail.h"
-#include "ui/ui_input.h"
 #include "ui/ui_home_options.h"
-#include "ui/ui_page_frame.h"
+#include "ui/ui_input.h"
+#include "ui/ui_internal.h"
+#include "ui/ui_mic.h"
+#include "ui/ui_motion.h"
 #include "ui/ui_pair_hosts.h"
 #include "ui/ui_pair_ip.h"
 #include "ui/ui_pair_popup.h"
-#include "ui/ui_room_icons.h"
 #include "ui/ui_profile.h"
-#include "ui/ui_mic.h"
+#include "ui/ui_room_icons.h"
 #include "ui/ui_settings.h"
+#include "ui/ui_shapes.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_top_bar.h"
-#include "ui/ui_xmb_list.h"
+#include "ui/ui_type_logo.h"
 
 /* ============================================================================
- * Categories and static items
+ * Sections and their entries
  * ============================================================================ */
 
-typedef enum home_category_t {
-  HOME_CAT_CONSOLES = 0,
-  HOME_CAT_SETTINGS,
-  HOME_CAT_CONTROLLER,
-  HOME_CAT_PROFILE,
-  HOME_CAT_QUIT, /* VitaPlay beta 2: the side menu's last entry, as VitaMoon's */
-} HomeCategory;
+static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {
+    "Consoles", "Sessions", "Controller", "Settings", "Profile", "Help", "Quit"};
+static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {
+    "nav_consoles", "nav_sessions", "nav_controller", "nav_settings",
+    "nav_profile",  "nav_help",     "nav_quit"};
 
-/** Item icons, in the order of HOME_ICON_FILES. */
-typedef enum home_icon_t {
-  HOME_ICON_VIDEO = 0,
-  HOME_ICON_NETWORK,
-  HOME_ICON_DISPLAY,
-  HOME_ICON_APPEARANCE,
-  HOME_ICON_CONTROLS,
-  HOME_ICON_ADVANCED,
-  HOME_ICON_ACCOUNT,
-  HOME_ICON_CONNECTION,
-  HOME_ICON_PSN,
-  HOME_ICON_SLOT1,
-  HOME_ICON_SLOT2,
-  HOME_ICON_SLOT3,
-  HOME_ICON_SEARCH,
-  HOME_ICON_PLUS,
-  HOME_ICON_QUIT,
-  HOME_ICON_COUNT,
-} HomeIcon;
-
-#define HOME_ICON_DIR "app0:/assets/icons/"
-
-static const char *const HOME_ICON_FILES[HOME_ICON_COUNT] = {
-    "video", "network", "display", "appearance", "controls", "advanced", "account", "connection",
-    "psn",   "slot1",   "slot2",   "slot3",      "search",   "plus",     "quit",
-};
-
-/** A non-console row: name, optional second line, icon. */
-typedef struct home_entry_t {
+typedef struct {
   const char *name;
   const char *detail;
-  HomeIcon icon;
 } HomeEntry;
 
-static const HomeEntry SETTINGS_ENTRIES[] = {
-    {"Video", NULL, HOME_ICON_VIDEO},       {"Network", NULL, HOME_ICON_NETWORK},
-    {"Display", NULL, HOME_ICON_DISPLAY},   {"Appearance", NULL, HOME_ICON_APPEARANCE},
-    {"Controls", NULL, HOME_ICON_CONTROLS}, {"Advanced", NULL, HOME_ICON_ADVANCED},
+static const HomeEntry SETTINGS_ENTRIES[UI_SETTINGS_GROUP_COUNT] = {
+    {"Video", "Resolution, bitrate, frame rate"}, {"Network", "Discovery and PSN"},
+    {"Display", "Display mode and overlays"},     {"Appearance", "Background, colour, animations"},
+    {"Controls", "Microphone, buttons, motion"},  {"Advanced", "Tests and diagnostics"},
 };
-
-static const HomeEntry CONTROLLER_ENTRIES[] = {
-    {"Custom 1", "Your first custom mapping", HOME_ICON_SLOT1},
-    {"Custom 2", "Your second custom mapping", HOME_ICON_SLOT2},
-    {"Custom 3", "Your third custom mapping", HOME_ICON_SLOT3},
+static const HomeEntry CONTROLLER_ENTRIES[UI_CONTROLLER_PRESET_COUNT] = {
+    {"Custom 1", "Your first custom mapping"},
+    {"Custom 2", "Your second custom mapping"},
+    {"Custom 3", "Your third custom mapping"},
 };
-
-static const HomeEntry PROFILE_ENTRIES[] = {
-    {"Account", "PSN Account ID", HOME_ICON_ACCOUNT},
-    {"Connection", "Network, console and stream", HOME_ICON_CONNECTION},
-    {"PlayStation Network", NULL, HOME_ICON_PSN},
+static const HomeEntry PROFILE_ENTRIES[UI_PROFILE_GROUP_COUNT] = {
+    {"Account", "PSN Account ID"},
+    {"Connection", "Network, console and stream"},
+    {"PlayStation Network", "Sign in for play over the Internet"},
 };
-
-static const HomeEntry QUIT_ENTRIES[] = {
-    {"Quit VitaPlay", "Close the app", HOME_ICON_QUIT},
+#define HELP_COUNT 3
+static const HomeEntry HELP_ENTRIES[HELP_COUNT] = {
+    {"Controls", "Stream menu, back touch, shortcuts"},
+    {"Tips", "Wi-Fi, resolution, playing away"},
+    {"About", "Version, licence and credits"},
 };
+static const HomeEntry QUIT_ENTRY = {"Quit VitaPlay", "Close the app"};
 
-/* The detail panel reads the list rows in this order (ui_home_detail.h). */
-_Static_assert(HOME_CAT_CONSOLES == (int)UI_HOME_DETAIL_CONSOLES &&
-                   HOME_CAT_SETTINGS == (int)UI_HOME_DETAIL_SETTINGS &&
-                   HOME_CAT_CONTROLLER == (int)UI_HOME_DETAIL_CONTROLLER &&
-                   HOME_CAT_PROFILE == (int)UI_HOME_DETAIL_PROFILE &&
-                   HOME_CAT_QUIT == (int)UI_HOME_DETAIL_QUIT,
-               "Home categories and detail sources must share one order");
-_Static_assert(sizeof(SETTINGS_ENTRIES) / sizeof(SETTINGS_ENTRIES[0]) == UI_SETTINGS_GROUP_COUNT,
-               "Settings list and detail groups must match");
-_Static_assert(sizeof(CONTROLLER_ENTRIES) / sizeof(CONTROLLER_ENTRIES[0]) ==
-                   UI_CONTROLLER_PRESET_COUNT,
-               "Controller list and detail presets must match");
-_Static_assert(sizeof(PROFILE_ENTRIES) / sizeof(PROFILE_ENTRIES[0]) == UI_PROFILE_GROUP_COUNT,
-               "Profile list and detail groups must match");
-
-static const char *const CATEGORY_LABELS[UI_CAT_COUNT] = {"Consoles", "Settings", "Controller",
-                                                          "Profile", "Quit"};
-
-/** The screen that Confirm opens for each category's items (Settings, Controller and Profile open
- * XMB pages). */
-static const UIScreenType CATEGORY_SCREENS[UI_CAT_COUNT] = {
-    UI_SCREEN_TYPE_MAIN, UI_SCREEN_TYPE_SETTINGS, UI_SCREEN_TYPE_CONTROLLER, UI_SCREEN_TYPE_PROFILE,
-    UI_SCREEN_TYPE_MAIN};
+#define HELP_LINES 6
+static const char *const HELP_TEXT[HELP_COUNT][HELP_LINES] = {
+    {"Stream menu: L + R + Start, or three", "fingers on the front screen.",
+     "Mute the mic: hold L + R + Select.", "Menus: arrows move, Cross opens,",
+     "Circle goes back, L and R change", "section, Triangle shows options."},
+    {"Play in 540p: the Vita's own screen,", "and the fastest to decode.",
+     "Stay near the box, Bluetooth off.", "Away from home, Away Bitrate sets the",
+     "bitrate (Auto: 3/4 of Latency Mode).", "Measure delay is in the stream menu."},
+    {"VitaPlay " VITAPLAY_ABOUT_VERSION ", Remote Play for PS5 and PS4.",
+     "Built on Chiaki and Vitaki, with code", "from VitaRPS5 by Mauricio and its",
+     "contributors. Free software, AGPL 3.0.", "Source: github.com/LouisF37/",
+     "Vitaki-VitaRPS5. Fonts: Inter, Poppins."},
+};
 
 /* Copy */
-static const char ROUTE_INTERNET[] = "\xC2\xB7 Internet";
-static const char EMPTY_NO_PAIRED[] = "No paired consoles yet";
-static const char EMPTY_NO_MATCH[] = "No consoles match filter";
-static const char PAIR_ITEM_NAME[] = "Pair new device";
-static const char PAIR_STATUS_ONE[] = "1 found nearby";
-static const char PAIR_STATUS_MANY_FORMAT[] = "%d found nearby";
-static const char PAIR_STATUS_SEARCHING[] = "Searching...";
-static const char PAIR_STATUS_LINK[] = "Link a console";
-static const char BANNER_DEFAULT_REASON[] = "Connection interrupted";
-static const char FILTER_IDLE_NAME[] = "Filter...";
-static const char FILTER_NAME_FORMAT[] = "Filter: \"%s\"";
-static const char FILTER_STATUS_FORMAT[] = "%d found \xC2\xB7";
-static const char FILTER_STATUS_TAIL[] = "to clear";
-static const char FILTER_IDLE_STATUS[] = "";
+static const char HINT_MOVE[] = "Move";
+static const char HINT_ENTER[] = "Enter";
+static const char HINT_SECTION[] = "Section";
+static const char HINT_MENU[] = "Menu";
 static const char HINT_CONNECT[] = "Connect";
 static const char HINT_WAKE[] = "Wake";
-static const char HINT_PAIR[] = "Pair";
-static const char HINT_PAIR_NEW_DEVICE[] = "Pair new device";
 static const char HINT_PLEASE_WAIT[] = "Please wait";
-static const char HINT_OPEN[] = "Open";
-static const char HINT_QUIT[] = "Quit"; /* VitaPlay beta 2: Confirm on Quit VitaPlay */
-static const char HINT_CATEGORY[] = "Category";
 static const char HINT_OPTIONS[] = "Options";
-static const char HINT_FILTER[] = "Filter";
-static const char HINT_CLEAR[] = "Clear";
-
-/** Room for the Filter row's name: the quoted filter text plus "Filter: ". */
-#define FILTER_NAME_MAX (UI_FILTER_TEXT_MAX + 16)
-#define FILTER_STATUS_MAX 24
-/** Room for the Pair new device item's status line ("<N> found nearby"). */
-#define PAIR_STATUS_MAX 24
+static const char HINT_OPEN[] = "Open";
+static const char HINT_ADD[] = "Add console";
+static const char HINT_QUIT[] = "Quit";
+static const char BANNER_DEFAULT_REASON[] = "Connection interrupted";
+static const char NO_CONSOLE_TITLE[] = "No console yet";
+static const char NO_CONSOLE_TEXT[] = "Add your PS5 or PS4 to play.";
+static const char NO_SESSION_TEXT[] = "Your streams will show here.";
 
 /* ============================================================================
  * State
  * ============================================================================ */
 
-static UiCategoryBar s_bar;
-static UiXmbList s_list;
-static UiXmbItem s_items[UI_LIST_MAX_ITEMS];
-static vita2d_texture *s_item_icons[HOME_ICON_COUNT];
-static int s_item_count = 0;
-/** Status of each list row, parallel to s_items while Consoles is focused (drives the hint verb).
- * The entries of the Pair new device item and the Filter row are unused. */
-static UiConsoleStatus s_console_status[UI_LIST_MAX_ITEMS];
-/** The Pair new device item's status line, rewritten every frame the item is built. */
-static char s_pair_status[PAIR_STATUS_MAX];
-/** The Consoles list has the Filter row after the item (ui_console_rows_has_filter), as of the
- * last refresh. See ui_console_rows_console_index() for which console a row is. */
-static bool s_filter_row = false;
-/** Category whose rows the last refresh built; -1 before the first one. */
-static int s_last_category = -1;
-/** The Filter row's strings, rebuilt only when the filter text or the match count changes. */
-static char s_filter_name[FILTER_NAME_MAX];
-static char s_filter_status[FILTER_STATUS_MAX];
-static char s_filter_cached_text[UI_FILTER_TEXT_MAX];
-static int s_filter_cached_found = -1;
-/** Hint layout of the last drawn frame; taps are resolved against it. */
+static HomeNav s_nav;
+static HomeShape s_shapes[HOME_SEC_COUNT];
+static vita2d_texture *s_menu_icons[HOME_SEC_COUNT];
 static UiHintLayout s_hints;
+static UiRect s_menu_hit[HOME_SEC_COUNT];
+static UiRect s_hero_btn_hit[2];
+static UiRect s_card_hit[UI_LIST_MAX_ITEMS + 1];
+static UiRect s_row_hit[HOME_NAV_MAX_ROWS];
+static int s_card_first = 0; /* first card shown in the row */
+static UiConsoleStatus s_status[UI_LIST_MAX_ITEMS];
+static bool s_internet[UI_LIST_MAX_ITEMS];
+static int s_console_count = 0;
+static uint64_t s_enter_us = 0; /* when the shown section last changed, for its fade-in */
+static int s_shown_section = -1;
 
-/** The console Home should focus on its next live frame (ui_home_focus_console), or NULL. */
 static const VitaChiakiHost *s_focus_host = NULL;
-/** Home should focus the Pair new device item on its next live frame (ui_home_focus_pair_item). */
 static bool s_focus_pair_item = false;
-/** The launch focus (the first console) has been set. */
 static bool s_initial_focus_done = false;
+
+/* Sessions page data, read when the section opens. */
+#define SESSIONS_MAX 20
+static SessionRecord s_sessions[SESSIONS_MAX];
+static int s_session_count = 0;
+static int s_sessions_first = 0;
+static SessionSummary s_summary;
+static int s_today = 0;
+static bool s_sessions_loaded = false;
 
 static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn);
 
@@ -218,25 +166,15 @@ static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn);
 
 void ui_home_init(void) {
   char path[96];
-  for (int i = 0; i < HOME_ICON_COUNT; i++) {
-    snprintf(path, sizeof(path), HOME_ICON_DIR "%s.png", HOME_ICON_FILES[i]);
-    s_item_icons[i] = ui_load_png_linear(path);
+  for (int i = 0; i < HOME_SEC_COUNT; i++) {
+    snprintf(path, sizeof(path), "app0:/assets/icons/%s.png", SECTION_ICONS[i]);
+    s_menu_icons[i] = ui_load_png_linear(path);
   }
-
-  vita2d_texture *controller = ui_load_png_linear(HOME_ICON_DIR "controller.png");
-  vita2d_texture *profile = ui_load_png_linear(HOME_ICON_DIR "profile.png");
-  vita2d_texture *category_icons[UI_CAT_COUNT] = {icon_play, icon_settings, controller, profile,
-                                                  s_item_icons[HOME_ICON_QUIT]};
-
-  ui_category_bar_init(&s_bar, category_icons, CATEGORY_LABELS);
-  ui_xmb_list_init(&s_list);
+  home_nav_init(&s_nav);
+  s_nav.zone = HOME_ZONE_CONTENT; /* the focus starts on Connect: one press of Cross plays */
   ui_top_bar_init();
   ui_hint_row_init();
   ui_mic_init();
-  s_item_count = 0;
-  s_filter_row = false;
-  s_last_category = -1;
-  s_filter_cached_found = -1;
   s_hints.count = 0;
   ui_connect_failure_init();
   ui_home_options_init(connect_console);
@@ -249,215 +187,148 @@ void ui_home_init(void) {
 void ui_home_on_enter(void) {
   ui_home_options_reset();
   s_hints.count = 0;
-  ui_xmb_list_cascade_in(&s_list);
-  ui_detail_panel_restart_rise();
+  s_enter_us = sceKernelGetProcessTimeWide();
+  s_sessions_loaded = false;
 }
 
 /* ============================================================================
- * Items
+ * Consoles
  * ============================================================================ */
 
-/** Fill s_items from a static entry table. */
-static int fill_static_items(const HomeEntry *entries, int count) {
-  for (int i = 0; i < count; i++) {
-    s_items[i] = (UiXmbItem){
-        .icon = s_item_icons[entries[i].icon],
-        .name = entries[i].name,
-        .status = entries[i].detail,
-        .status_color = UI_TEXT_2,
-    };
-  }
-  return count;
-}
-
-/** Row appearance for a classified console. */
-static UiXmbItem console_item(const ConsoleCardInfo *card, UiConsoleState state) {
-  UiXmbItem item = {
-      .icon = ui_room_icons_get(ui_room_icon_for_host(card->host), ROOM_ICON_SIZE_ROW),
-      .name = card->name,
-      .status = ui_console_status_label(state.status),
-      .status_dot = true,
-      .route = state.internet_route ? ROUTE_INTERNET : NULL,
-  };
-
-  switch (state.status) {
-    case UI_CONSOLE_READY:
-      item.status_color = UI_OK;
-      break;
-    case UI_CONSOLE_STANDBY:
-      item.status_color = UI_WARN;
-      break;
-    case UI_CONSOLE_UNAVAILABLE:
-    case UI_CONSOLE_UNPAIRED: /* not listed on Home; ui_console_classify() can still return it */
-      item.status_color = UI_TEXT_3;
-      item.dim_icon = true;
-      break;
-    case UI_CONSOLE_COOLDOWN:
-      item.status_color = UI_WARN;
-      item.dim_row = true;
-      break;
-    case UI_CONSOLE_ERROR:
-      item.status_color = UI_ERR;
-      break;
-    case UI_CONSOLE_RETRYING:
-      item.status_color = UI_WARN;
-      break;
-  }
-  return item;
-}
-
-/** Width of @text in the list's name face, for ellipsizing the Filter row's name. */
-static int measure_name_face(const char *text, void *ctx) {
-  (void)ctx;
-  return ui_text_face_width(UI_FACE_T20_REGULAR, text);
-}
-
-/** Rewrite the Filter row's name and status when the filter text or the match count changed. */
-static void update_filter_strings(void) {
-  const char *text = ui_cards_get_filter_text();
-  const int found = ui_cards_get_count();
-  if (found == s_filter_cached_found && strcmp(text, s_filter_cached_text) == 0)
-    return;
-
-  char full_name[FILTER_NAME_MAX];
-  snprintf(full_name, sizeof(full_name), FILTER_NAME_FORMAT, text);
-  ui_ellipsize_to_fit(full_name, UI_LIST_TEXT_W, measure_name_face, NULL, s_filter_name,
-                      sizeof(s_filter_name));
-  snprintf(s_filter_status, sizeof(s_filter_status), FILTER_STATUS_FORMAT, found);
-  snprintf(s_filter_cached_text, sizeof(s_filter_cached_text), "%s", text);
-  s_filter_cached_found = found;
-}
-
-/** The Filter row: idle it reads "Filter...", active it shows the text and the match count. */
-static UiXmbItem filter_item(void) {
-  UiXmbItem item = {
-      .icon = s_item_icons[HOME_ICON_SEARCH],
-      .name = FILTER_IDLE_NAME,
-      .status = FILTER_IDLE_STATUS,
-      .status_color = UI_TEXT_2,
-  };
-  if (ui_cards_is_filter_active()) {
-    update_filter_strings();
-    item.name = s_filter_name;
-    item.status = s_filter_status;
-    item.status_glyph = symbol_square;
-    item.status_tail = FILTER_STATUS_TAIL;
-  }
-  return item;
-}
-
-/** The Pair new device item: a plus, and how many unpaired consoles are in range (SPEC 3.1a). */
-static UiXmbItem pair_item(void) {
-  const int found = ui_pair_hosts_count();
-  const char *status = PAIR_STATUS_LINK;
-  switch (ui_pair_hosts_item_phase(found)) {
-    case UI_PAIR_PHASE_FOUND:
-      if (found == 1) {
-        status = PAIR_STATUS_ONE;
-      } else {
-        snprintf(s_pair_status, sizeof(s_pair_status), PAIR_STATUS_MANY_FORMAT, found);
-        status = s_pair_status;
-      }
-      break;
-    case UI_PAIR_PHASE_SEARCHING:
-      status = PAIR_STATUS_SEARCHING;
-      break;
-    case UI_PAIR_PHASE_NONE:
-    case UI_PAIR_PHASE_OFF:
-      break;
-  }
-  return (UiXmbItem){
-      .icon = s_item_icons[HOME_ICON_PLUS],
-      .name = PAIR_ITEM_NAME,
-      .status = status,
-      .status_color = UI_TEXT_2,
-  };
-}
-
-/**
- * Fill s_items: the Pair new device item, the Filter row when @filter_row is set, then the
- * console cache. @cooldown_host is the console in cooldown, if any.
- */
-static int fill_console_items(const VitaChiakiHost *cooldown_host, bool filter_row) {
+/** Classify every listed console once per frame (status words, colours, route). */
+static void classify_consoles(const VitaChiakiHost *cooldown) {
   const bool token_ok = psn_auth_token_is_valid((uint64_t)time(NULL));
-  const int first = ui_console_rows_lead(filter_row);
-  const int count = ui_cards_get_count() < UI_LIST_MAX_ITEMS - first ? ui_cards_get_count()
-                                                                     : UI_LIST_MAX_ITEMS - first;
-
-  s_items[UI_CONSOLE_ROW_PAIR] = pair_item();
-  if (filter_row)
-    s_items[UI_CONSOLE_ROW_FILTER] = filter_item();
-  for (int i = 0; i < count; i++) {
+  s_console_count = ui_cards_get_count();
+  if (s_console_count > UI_LIST_MAX_ITEMS)
+    s_console_count = UI_LIST_MAX_ITEMS;
+  for (int i = 0; i < s_console_count; i++) {
     const ConsoleCardInfo *card = ui_cards_get_card(i);
-    UiConsoleState state = ui_cards_classify(
-        card, token_ok, cooldown_host && card->host == cooldown_host, ui_cards_message(card));
-    s_items[first + i] = console_item(card, state);
-    s_console_status[first + i] = state.status;
+    UiConsoleState st = ui_cards_classify(card, token_ok, cooldown && card->host == cooldown,
+                                          ui_cards_message(card));
+    s_status[i] = st.status;
+    s_internet[i] = st.internet_route;
   }
-  return first + count;
 }
 
-/**
- * Rebuild the Consoles rows. When the Filter row appears or goes away while Consoles stays
- * focused, the focus follows its console (ui_console_rows_rebase_focus).
- */
-static void refresh_console_rows(const VitaChiakiHost *cooldown_host) {
-  const bool had_filter_row = s_filter_row;
-  s_filter_row =
-      ui_console_rows_has_filter(ui_cards_get_total_count(), ui_cards_is_filter_active());
-  s_item_count = fill_console_items(cooldown_host, s_filter_row);
-  ui_xmb_list_set_items(&s_list, s_items, s_item_count);
-  if (s_last_category == HOME_CAT_CONSOLES && had_filter_row != s_filter_row)
-    ui_xmb_list_set_focus(&s_list,
-                          ui_console_rows_rebase_focus(s_list.focus, had_filter_row, s_filter_row));
+static int selected_console(void) {
+  const int sel = ui_cards_get_selected_index();
+  if (s_console_count == 0)
+    return -1;
+  return sel < 0 ? 0 : (sel >= s_console_count ? s_console_count - 1 : sel);
 }
 
-/** Rebuild s_items for the focused category and hand them to the list. */
-static void refresh_items(const VitaChiakiHost *cooldown_host) {
-  s_filter_row = s_filter_row && s_bar.focus == HOME_CAT_CONSOLES;
-  switch (s_bar.focus) {
-    case HOME_CAT_SETTINGS:
-      s_item_count = fill_static_items(
-          SETTINGS_ENTRIES, (int)(sizeof(SETTINGS_ENTRIES) / sizeof(SETTINGS_ENTRIES[0])));
-      break;
-    case HOME_CAT_CONTROLLER:
-      s_item_count = fill_static_items(
-          CONTROLLER_ENTRIES, (int)(sizeof(CONTROLLER_ENTRIES) / sizeof(CONTROLLER_ENTRIES[0])));
-      break;
-    case HOME_CAT_PROFILE:
-      s_item_count = fill_static_items(PROFILE_ENTRIES,
-                                       (int)(sizeof(PROFILE_ENTRIES) / sizeof(PROFILE_ENTRIES[0])));
-      break;
-    case HOME_CAT_QUIT:
-      s_item_count =
-          fill_static_items(QUIT_ENTRIES, (int)(sizeof(QUIT_ENTRIES) / sizeof(QUIT_ENTRIES[0])));
-      break;
+static uint32_t status_colour(UiConsoleStatus status) {
+  switch (status) {
+    case UI_CONSOLE_READY:
+      return UI_OK;
+    case UI_CONSOLE_ERROR:
+      return UI_ERR;
+    case UI_CONSOLE_UNAVAILABLE:
+    case UI_CONSOLE_UNPAIRED:
+      return UI_TEXT_3;
     default:
-      refresh_console_rows(cooldown_host);
-      s_last_category = s_bar.focus;
-      return;
+      return UI_WARN;
   }
-  ui_xmb_list_set_items(&s_list, s_items, s_item_count);
-  s_last_category = s_bar.focus;
 }
 
-/** Put Home on @category with item @index focused. */
-static void select_category_item(int category, int index) {
-  ui_category_bar_set_focus(&s_bar, category);
-  refresh_items(NULL);
-  ui_xmb_list_set_focus(&s_list, index);
+static const char *connect_verb(UiConsoleStatus status) {
+  if (status == UI_CONSOLE_STANDBY)
+    return HINT_WAKE;
+  if (status == UI_CONSOLE_COOLDOWN)
+    return HINT_PLEASE_WAIT;
+  return HINT_CONNECT;
+}
+
+static int listed_console_index(const VitaChiakiHost *host) {
+  for (int i = 0; i < ui_cards_get_count(); i++)
+    if (ui_cards_get_card(i)->host == host)
+      return i;
+  return -1;
+}
+
+static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn) {
+  const int index = listed_console_index(host);
+  if (index < 0)
+    return UI_SCREEN_TYPE_MAIN;
+  ui_cards_set_selected_index(index);
+  context.stream.force_psn_holepunch = force_psn;
+  return ui_screens_connect_host(host);
+}
+
+static UiHomeOptionsTarget options_target(void) {
+  const int sel = selected_console();
+  const ConsoleCardInfo *card = sel >= 0 ? ui_cards_get_card(sel) : NULL;
+  return (UiHomeOptionsTarget){
+      .card = card,
+      .status = card ? s_status[sel] : UI_CONSOLE_UNAVAILABLE,
+  };
+}
+
+static void open_pair_popup(void) {
+  ui_pair_popup_open();
+  LOGD("Home: Add console popup opened (%d found)", ui_pair_hosts_count());
+}
+
+static bool popup_open(void) {
+  return ui_home_options_popup_open() || ui_pair_popup_is_open() || ui_pair_ip_active();
+}
+
+/* ============================================================================
+ * Shapes and focus requests
+ * ============================================================================ */
+
+static void load_sessions(void) {
+  if (s_sessions_loaded)
+    return;
+  s_sessions_loaded = true;
+  s_session_count = session_history_load(VITAPLAY_SESSIONS_FILE, s_sessions, SESSIONS_MAX);
+  SceDateTime now;
+  s_today =
+      sceRtcGetCurrentClockLocalTime(&now) >= 0 ? now.year * 10000 + now.month * 100 + now.day : 0;
+  s_summary = session_history_summary(s_sessions, s_session_count, s_today, 30);
+}
+
+static void set_list_shape(HomeShape *s, int rows) {
+  memset(s, 0, sizeof(*s));
+  s->rows = rows < HOME_NAV_MAX_ROWS ? rows : HOME_NAV_MAX_ROWS;
+  for (int r = 0; r < s->rows; r++)
+    s->cols[r] = 1;
+}
+
+static void build_shapes(void) {
+  HomeShape *c = &s_shapes[HOME_SEC_CONSOLES];
+  memset(c, 0, sizeof(*c));
+  c->rows = 2;
+  c->cols[0] = s_console_count > 0 ? 2 : 1;
+  c->cols[1] = s_console_count + 1;
+  c->entry_col[1] = selected_console() < 0 ? 0 : selected_console();
+  load_sessions();
+  set_list_shape(&s_shapes[HOME_SEC_SESSIONS], s_session_count);
+  set_list_shape(&s_shapes[HOME_SEC_CONTROLLER], UI_CONTROLLER_PRESET_COUNT);
+  set_list_shape(&s_shapes[HOME_SEC_SETTINGS], UI_SETTINGS_GROUP_COUNT);
+  set_list_shape(&s_shapes[HOME_SEC_PROFILE], UI_PROFILE_GROUP_COUNT);
+  set_list_shape(&s_shapes[HOME_SEC_HELP], HELP_COUNT);
+  set_list_shape(&s_shapes[HOME_SEC_QUIT], 1);
+  home_nav_clamp(&s_nav, s_shapes);
+}
+
+static void select_section_entry(HomeSection section, int row) {
+  s_nav.section = section;
+  s_nav.zone = HOME_ZONE_CONTENT;
+  s_nav.spot[section].row = row;
+  s_nav.spot[section].col = 0;
 }
 
 void ui_home_select_settings_group(int group) {
-  select_category_item(HOME_CAT_SETTINGS, group);
+  select_section_entry(HOME_SEC_SETTINGS, group);
 }
 
 void ui_home_select_profile_group(int group) {
-  select_category_item(HOME_CAT_PROFILE, group);
+  select_section_entry(HOME_SEC_PROFILE, group);
 }
 
 void ui_home_select_controller_preset(int preset) {
-  select_category_item(HOME_CAT_CONTROLLER, preset);
+  select_section_entry(HOME_SEC_CONTROLLER, preset);
 }
 
 void ui_home_focus_console(const VitaChiakiHost *host) {
@@ -471,71 +342,44 @@ void ui_home_focus_pair_item(void) {
   s_focus_host = NULL;
 }
 
-/**
- * Carry out the launch focus: the first console, or the Pair new device item when none is
- * paired. The first build of the console cache is forced here, because its throttle can hold it
- * back for the first seconds of the app.
- */
-static void apply_initial_focus(const VitaChiakiHost *cooldown) {
+/** Launch: Consoles, Connect on the first console, or Add console when none is paired. */
+static void apply_initial_focus(void) {
   if (s_initial_focus_done)
     return;
   s_initial_focus_done = true;
   ui_cards_update_cache(true);
-  refresh_items(cooldown);
-  if (s_bar.focus != HOME_CAT_CONSOLES)
-    return;
-  ui_xmb_list_set_focus(&s_list, ui_console_rows_initial_focus(s_filter_row, ui_cards_get_count()));
-  const int console =
-      ui_console_rows_console_index(s_filter_row, s_list.focus, ui_cards_get_count());
-  if (console >= 0)
-    ui_cards_set_selected_index(console);
+  if (ui_cards_get_count() > 0)
+    ui_cards_set_selected_index(0);
+  s_nav.section = HOME_SEC_CONSOLES;
+  s_nav.zone = HOME_ZONE_CONTENT;
+  s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){0, 0};
 }
 
-/**
- * Carry out a ui_home_focus_console() or ui_home_focus_pair_item() request: Consoles category,
- * the console's row or the item.
- */
-static void apply_focus_request(const VitaChiakiHost *cooldown) {
+static void apply_focus_request(void) {
   if (!s_focus_host && !s_focus_pair_item)
     return;
-  const VitaChiakiHost *host = s_focus_host;
-  const bool pair_item_wanted = s_focus_pair_item;
+  s_nav.section = HOME_SEC_CONSOLES;
+  s_nav.zone = HOME_ZONE_CONTENT;
+  if (s_focus_pair_item) {
+    s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){1, ui_cards_get_count()};
+  } else {
+    const int i = listed_console_index(s_focus_host);
+    if (i >= 0)
+      ui_cards_set_selected_index(i);
+    s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){0, 0};
+  }
   s_focus_host = NULL;
   s_focus_pair_item = false;
-
-  ui_category_bar_set_focus(&s_bar, HOME_CAT_CONSOLES);
-  refresh_items(cooldown);
-  if (pair_item_wanted) {
-    ui_xmb_list_set_focus(&s_list, UI_CONSOLE_ROW_PAIR);
-    return;
-  }
-  for (int i = 0; i < ui_cards_get_count(); i++) {
-    if (ui_cards_get_card(i)->host == host) {
-      ui_xmb_list_set_focus(&s_list, i + ui_console_rows_lead(s_filter_row));
-      ui_cards_set_selected_index(i);
-      return;
-    }
-  }
 }
 
 /* ============================================================================
  * Cooldown
  * ============================================================================ */
 
-/**
- * cooldown_host() - Find the console in cooldown and the reason for the top-bar banner.
- * @banner_reason: Out: the reason text while a cooldown is active, otherwise NULL.
- *
- * Also expires a stale disconnect reason once its banner window has passed.
- *
- * @return the console in cooldown, or NULL when no cooldown is active
- */
 static const VitaChiakiHost *cooldown_host(const char **banner_reason) {
   const uint64_t now_us = sceKernelGetProcessTimeWide();
-  const uint64_t cooldown_until_us = stream_cooldown_until_us();
-  const bool active =
-      cooldown_until_us && cooldown_until_us > now_us && !context.stream.post_stop_guard;
-
+  const uint64_t until_us = stream_cooldown_until_us();
+  const bool active = until_us && until_us > now_us && !context.stream.post_stop_guard;
   *banner_reason = NULL;
   if (!active && context.stream.disconnect_banner_until_us &&
       context.stream.disconnect_banner_until_us <= now_us) {
@@ -544,7 +388,6 @@ static const VitaChiakiHost *cooldown_host(const char **banner_reason) {
   }
   if (!active)
     return NULL;
-
   *banner_reason =
       (context.stream.disconnect_reason[0] && context.stream.disconnect_banner_until_us > now_us)
           ? context.stream.disconnect_reason
@@ -556,254 +399,172 @@ static const VitaChiakiHost *cooldown_host(const char **banner_reason) {
  * Input
  * ============================================================================ */
 
-/** The console the focused row stands for, or -1 (Filter row, other category, empty list). */
-static int focused_console_index(void) {
-  if (s_bar.focus != HOME_CAT_CONSOLES)
-    return -1;
-  return ui_console_rows_console_index(s_filter_row, s_list.focus, ui_cards_get_count());
-}
-
-/** The focused console's card, or NULL when the focus is not on a console. */
-static ConsoleCardInfo *focused_card(void) {
-  return ui_cards_get_card(focused_console_index());
-}
-
-/** True when the focus is on the Consoles list's Pair new device item. */
-static bool pair_row_focused(void) {
-  return s_bar.focus == HOME_CAT_CONSOLES && s_list.focus == UI_CONSOLE_ROW_PAIR;
-}
-
-/** True when the focus is on the Consoles list's Filter row. */
-static bool filter_row_focused(void) {
-  return s_bar.focus == HOME_CAT_CONSOLES && s_filter_row && s_list.focus == UI_CONSOLE_ROW_FILTER;
-}
-
-/** True when the row directly above the focus is the Pair new device item (the item itself has
- * faded out above the focus, so the hint row names it). */
-static bool pair_row_just_above(void) {
-  return s_bar.focus == HOME_CAT_CONSOLES && s_list.focus == UI_CONSOLE_ROW_PAIR + 1;
-}
-
-/** Open the Pair new device popup (SPEC C29) with the item focused. */
-static void open_pair_popup(void) {
-  ui_xmb_list_set_focus(&s_list, UI_CONSOLE_ROW_PAIR);
-  ui_pair_popup_open();
-  LOGD("Home: Pair new device popup opened (%d found)", ui_pair_hosts_count());
-}
-
-/** True while a popup that freezes the screen behind it is open, or the Enter IP address keyboard
- * is up (Home then neither refreshes its cards nor takes input). */
-static bool popup_open(void) {
-  return ui_home_options_popup_open() || ui_pair_popup_is_open() || ui_pair_ip_active();
-}
-
-/** Index of @host in the console cache, or -1 when it is not listed (gone, or filtered out). */
-static int listed_console_index(const VitaChiakiHost *host) {
-  for (int i = 0; i < ui_cards_get_count(); i++) {
-    if (ui_cards_get_card(i)->host == host)
-      return i;
-  }
-  return -1;
-}
-
-/** Connect to @host as Confirm on its row does; @force_psn routes it through the PSN
- * holepunch. */
-static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn) {
-  const int index = listed_console_index(host);
-  if (index < 0)
-    return UI_SCREEN_TYPE_MAIN;
-  ui_cards_set_selected_index(index);
-  context.stream.force_psn_holepunch = force_psn;
-  return ui_screens_connect_host(host);
-}
-
-/** Open the page for the focused Settings, Controller or Profile item. */
-static UIScreenType open_category_screen(void) {
-  UIScreenType target = CATEGORY_SCREENS[s_bar.focus];
-  if (s_bar.focus == HOME_CAT_SETTINGS)
-    ui_settings_open(s_list.focus);
-  else if (s_bar.focus == HOME_CAT_CONTROLLER)
-    ui_controller_page_open(s_list.focus);
-  else if (s_bar.focus == HOME_CAT_PROFILE)
-    ui_profile_open(s_list.focus);
-  return target;
-}
-
-/** Forward input to the list and act on its event; returns the screen to show next. */
-static UIScreenType update_list(const UiInput *in) {
-  /* One tap on the item opens the popup, and one on the Filter row the keyboard, at once,
-   * focused or not. */
-  if (s_bar.focus == HOME_CAT_CONSOLES && ui_touch_tap(in)) {
-    if (ui_rect_contains(s_list.hit[UI_CONSOLE_ROW_PAIR], in->touch.x, in->touch.y)) {
-      open_pair_popup();
-      return UI_SCREEN_TYPE_MAIN;
+/** Run the focused content element (Cross, or a tap on it). */
+static UIScreenType activate(void) {
+  const HomeSpot p = home_nav_focus(&s_nav);
+  switch (s_nav.section) {
+    case HOME_SEC_CONSOLES: {
+      if (p.row == 0) {
+        if (s_console_count == 0) {
+          open_pair_popup();
+          return UI_SCREEN_TYPE_MAIN;
+        }
+        if (p.col == 1) {
+          const UiHomeOptionsTarget t = options_target();
+          ui_home_options_open(&t);
+          return UI_SCREEN_TYPE_MAIN;
+        }
+        const ConsoleCardInfo *card = ui_cards_get_card(selected_console());
+        return card ? connect_console(card->host, false) : UI_SCREEN_TYPE_MAIN;
+      }
+      if (p.col >= s_console_count) {
+        open_pair_popup();
+        return UI_SCREEN_TYPE_MAIN;
+      }
+      const ConsoleCardInfo *card = ui_cards_get_card(p.col);
+      return card ? connect_console(card->host, false) : UI_SCREEN_TYPE_MAIN;
     }
-    if (s_filter_row &&
-        ui_rect_contains(s_list.hit[UI_CONSOLE_ROW_FILTER], in->touch.x, in->touch.y)) {
-      ui_cards_edit_filter();
-      return UI_SCREEN_TYPE_MAIN;
-    }
-  }
-
-  UIScreenType next = UI_SCREEN_TYPE_MAIN;
-  if (ui_xmb_list_input(&s_list, in) == UI_EVENT_ACTIVATED) {
-    if (pair_row_focused()) {
-      open_pair_popup();
-    } else if (filter_row_focused()) {
-      ui_cards_edit_filter();
-    } else if (s_bar.focus == HOME_CAT_QUIT) {
+    case HOME_SEC_CONTROLLER:
+      ui_controller_page_open(p.row);
+      return UI_SCREEN_TYPE_CONTROLLER;
+    case HOME_SEC_SETTINGS:
+      ui_settings_open(p.row);
+      return UI_SCREEN_TYPE_SETTINGS;
+    case HOME_SEC_PROFILE:
+      ui_profile_open(p.row);
+      return UI_SCREEN_TYPE_PROFILE;
+    case HOME_SEC_QUIT:
       context.quit_requested = true;
-    } else if (s_bar.focus != HOME_CAT_CONSOLES) {
-      next = open_category_screen();
-    } else if (focused_card()) {
-      next = connect_console(focused_card()->host, false);
+      return UI_SCREEN_TYPE_MAIN;
+    default:
+      return UI_SCREEN_TYPE_MAIN;
+  }
+}
+
+/** After a move in the card row, the hero follows the focused console. */
+static void follow_card_focus(void) {
+  const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
+  if (p.row == 1 && p.col < s_console_count)
+    ui_cards_set_selected_index(p.col);
+}
+
+static HomeKey key_of(uint32_t bit) {
+  switch (bit) {
+    case UI_BTN_UP:
+      return HOME_KEY_UP;
+    case UI_BTN_DOWN:
+      return HOME_KEY_DOWN;
+    case UI_BTN_LEFT:
+      return HOME_KEY_LEFT;
+    case UI_BTN_RIGHT:
+      return HOME_KEY_RIGHT;
+    case UI_BTN_CONFIRM:
+      return HOME_KEY_CONFIRM;
+    case UI_BTN_CANCEL:
+      return HOME_KEY_CANCEL;
+    case UI_BTN_L:
+      return HOME_KEY_PREV;
+    case UI_BTN_R:
+      return HOME_KEY_NEXT;
+    default:
+      return HOME_KEY_OPTIONS;
+  }
+}
+
+static void note_section_change(void) {
+  if ((int)s_nav.section != s_shown_section) {
+    s_shown_section = (int)s_nav.section;
+    s_enter_us = sceKernelGetProcessTimeWide();
+    if (s_nav.section == HOME_SEC_SESSIONS)
+      s_sessions_loaded = false;
+  }
+}
+
+static UIScreenType buttons_input(const UiInput *in) {
+  static const uint32_t ORDER[] = {UI_BTN_UP,    UI_BTN_DOWN,    UI_BTN_LEFT,
+                                   UI_BTN_RIGHT, UI_BTN_CONFIRM, UI_BTN_CANCEL,
+                                   UI_BTN_L,     UI_BTN_R,       UI_BTN_OPTIONS};
+  for (size_t i = 0; i < sizeof(ORDER) / sizeof(ORDER[0]); i++) {
+    const uint32_t bit = ORDER[i];
+    const bool fired = (bit & UI_BTN_DPAD) ? (in->repeat & bit) != 0 : (in->pressed & bit) != 0;
+    if (!fired)
+      continue;
+    const HomeNavEvent ev = home_nav_key(&s_nav, key_of(bit), s_shapes);
+    if (ev == HOME_NAV_ACTIVATE)
+      return activate();
+    if (ev == HOME_NAV_OPTIONS && s_nav.section == HOME_SEC_CONSOLES && s_console_count > 0) {
+      const UiHomeOptionsTarget t = options_target();
+      ui_home_options_open(&t);
+    }
+    if (ev == HOME_NAV_MOVED)
+      follow_card_focus();
+    note_section_change();
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  return UI_SCREEN_TYPE_MAIN;
+}
+
+static UIScreenType touch_input(const UiInput *in) {
+  if (in->touch.long_press) {
+    for (int i = 0; i < s_console_count; i++) {
+      if (ui_rect_contains(s_card_hit[i], in->touch.x, in->touch.y)) {
+        ui_cards_set_selected_index(i);
+        s_nav.zone = HOME_ZONE_CONTENT;
+        s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){1, i};
+        const UiHomeOptionsTarget t = options_target();
+        ui_home_options_open(&t);
+        ui_input_consume_touch();
+        return UI_SCREEN_TYPE_MAIN;
+      }
     }
   }
-  if (focused_console_index() >= 0)
-    ui_cards_set_selected_index(focused_console_index());
-  return next;
-}
-
-/** The focused console and its status, for the Options column. */
-static UiHomeOptionsTarget options_target(void) {
-  const ConsoleCardInfo *card = focused_card();
-  return (UiHomeOptionsTarget){
-      .card = card,
-      .status = card ? s_console_status[s_list.focus] : UI_CONSOLE_UNAVAILABLE,
-  };
-}
-
-/**
- * Long-press on a console row focuses it and opens its Options column, the touch path for
- * Triangle. The Filter row and anything that is not a console do nothing. Opening Options
- * consumes the touch so its release neither closes the column nor activates the row.
- */
-static void update_long_press(const UiInput *in) {
-  if (!in->touch.long_press)
-    return;
-  for (int i = s_list.focus; i < s_list.count; i++) {
-    if (!ui_rect_contains(s_list.hit[i], in->touch.x, in->touch.y))
-      continue;
-    if (i == UI_CONSOLE_ROW_PAIR || (s_filter_row && i == UI_CONSOLE_ROW_FILTER))
-      return;
-    if (i != s_list.focus)
-      ui_xmb_list_set_focus(&s_list, i);
-    const ConsoleCardInfo *card = focused_card();
-    if (!card)
-      return;
-    ui_cards_set_selected_index(focused_console_index());
-    const UiHomeOptionsTarget target = options_target();
-    ui_home_options_open(&target);
-    ui_input_consume_touch();
-    LOGD("Home: long-press opened Options for console row %d", i);
-    return;
+  if (!ui_touch_tap(in))
+    return UI_SCREEN_TYPE_MAIN;
+  const float x = in->touch.x, y = in->touch.y;
+  for (int i = 0; i < HOME_SEC_COUNT; i++) {
+    if (ui_rect_contains(s_menu_hit[i], x, y)) {
+      if ((int)s_nav.section == i && s_nav.zone == HOME_ZONE_MENU)
+        home_nav_key(&s_nav, HOME_KEY_CONFIRM, s_shapes);
+      s_nav.section = (HomeSection)i;
+      if (s_nav.zone == HOME_ZONE_CONTENT)
+        s_nav.zone = HOME_ZONE_MENU;
+      note_section_change();
+      return UI_SCREEN_TYPE_MAIN;
+    }
   }
-}
-
-/**
- * Square clears an active filter on the Filter row; Start opens the keyboard or clears the
- * filter; Triangle on a console opens its Options column.
- */
-static void update_console_shortcuts(const UiInput *in) {
-  if ((in->pressed & UI_BTN_CLEAR) && filter_row_focused() && ui_cards_is_filter_active())
-    ui_cards_clear_filter();
-  if (in->pressed & UI_BTN_FILTER)
-    ui_cards_open_filter();
-  if (in->pressed & UI_BTN_OPTIONS) {
-    const UiHomeOptionsTarget target = options_target();
-    ui_home_options_open(&target);
+  if (s_nav.section == HOME_SEC_CONSOLES) {
+    for (int b = 0; b < 2; b++) {
+      if (ui_rect_contains(s_hero_btn_hit[b], x, y)) {
+        s_nav.zone = HOME_ZONE_CONTENT;
+        s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){0, b};
+        return activate();
+      }
+    }
+    for (int i = 0; i <= s_console_count; i++) {
+      if (!ui_rect_contains(s_card_hit[i], x, y))
+        continue;
+      const HomeSpot was = s_nav.spot[HOME_SEC_CONSOLES];
+      const bool focused = s_nav.zone == HOME_ZONE_CONTENT && was.row == 1 && was.col == i;
+      s_nav.zone = HOME_ZONE_CONTENT;
+      s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){1, i};
+      follow_card_focus();
+      /* A first tap on a console selects it; Add console, or a second tap, runs it. */
+      if (focused || i == s_console_count)
+        return activate();
+      return UI_SCREEN_TYPE_MAIN;
+    }
+    return UI_SCREEN_TYPE_MAIN;
   }
-}
-
-/* ============================================================================
- * Draw
- * ============================================================================ */
-
-/**
- * Draw the Consoles empty state (SPEC C26, 3.1a): in the row after the item and the Filter row,
- * which sits one row pitch plus the focus gap below the focused row (the focus is on one of them,
- * as no console is listed). Text only.
- */
-static void draw_empty_state(void) {
-  if (ui_cards_get_count() > 0)
-    return;
-  const bool no_match = ui_cards_is_filter_active() && ui_cards_get_total_count() > 0;
-  const int rows_below_focus = ui_console_rows_lead(s_filter_row) - s_list.focus;
-  const int y = UI_LIST_FOCUS_Y + UI_LIST_FOCUS_GAP + rows_below_focus * UI_LIST_ROW_H;
-  ui_text_draw_face_centered_v(UI_FACE_T20, UI_LIST_TEXT_X, y, UI_LIST_ROW_H, UI_TEXT_2,
-                               no_match ? EMPTY_NO_MATCH : EMPTY_NO_PAIRED);
-}
-
-/** Confirm verb for a console in @status (SPEC 3.1). */
-static const char *console_confirm_verb(UiConsoleStatus status) {
-  switch (status) {
-    case UI_CONSOLE_STANDBY:
-      return HINT_WAKE;
-    case UI_CONSOLE_COOLDOWN:
-      return HINT_PLEASE_WAIT;
-    default:
-      return HINT_CONNECT;
+  for (int r = 0; r < s_shapes[s_nav.section].rows && r < HOME_NAV_MAX_ROWS; r++) {
+    if (ui_rect_contains(s_row_hit[r], x, y)) {
+      s_nav.zone = HOME_ZONE_CONTENT;
+      s_nav.spot[s_nav.section] = (HomeSpot){r, 0};
+      return activate();
+    }
   }
+  return UI_SCREEN_TYPE_MAIN;
 }
 
-/**
- * build_hints() - Fill @out with the hints for what is focused (SPEC 3.1) and return how many.
- *
- * An open popup owns the row (the pairing popup's, then ui_home_options_hints()), then the
- * Options column: Confirm Select, Cancel Back. Consoles with a console focused: Confirm with the
- * console's verb, Options, then L R Category (low priority). Cooldown shows "Please wait"
- * dimmed. The Pair new device item: Confirm Pair, L R Category. The Filter row: Confirm Filter,
- * Square Clear while a filter is active, L R Category. Other categories: Confirm Open (Quit on the
- * Quit entry). When the row directly above the focus is the item, which has faded out, D-pad up
- * "Pair new device" is added last, so the row drops it first.
- */
-static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
-  if (ui_pair_popup_is_open())
-    return ui_pair_popup_hints(out);
-  if (ui_pair_ip_active())
-    return ui_pair_ip_hints(out);
-  int n = ui_home_options_hints(out);
-  if (n > 0)
-    return n;
-
-  const bool consoles = s_bar.focus == HOME_CAT_CONSOLES;
-  if (pair_row_focused()) {
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_PAIR};
-  } else if (filter_row_focused()) {
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_FILTER};
-    if (ui_cards_is_filter_active())
-      out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = HINT_CLEAR};
-  } else if (!consoles || focused_card()) {
-    const UiConsoleStatus status = consoles ? s_console_status[s_list.focus] : UI_CONSOLE_READY;
-    out[n++] = (UiHintItem){
-        .action = UI_BTN_CONFIRM,
-        .label = consoles                       ? console_confirm_verb(status)
-                 : s_bar.focus == HOME_CAT_QUIT ? HINT_QUIT
-                                                : HINT_OPEN,
-        .dim = consoles && status == UI_CONSOLE_COOLDOWN,
-    };
-    if (consoles)
-      out[n++] = (UiHintItem){.action = UI_BTN_OPTIONS, .label = HINT_OPTIONS};
-  }
-  out[n++] =
-      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_CATEGORY, .low_priority = true};
-  if (pair_row_just_above()) {
-    out[n++] =
-        (UiHintItem){.action = UI_BTN_UP, .label = HINT_PAIR_NEW_DEVICE, .low_priority = true};
-  }
-  return n;
-}
-
-/* ============================================================================
- * Frame
- * ============================================================================ */
-
-/**
- * Run one frame of the Pair new device popup. A console chosen closes it and opens the PIN screen
- * for that console; Circle or a tap outside closes it and leaves the item focused.
- *
- * @return the screen to show next
- */
 static UIScreenType update_pair_popup(const UiInput *in) {
   VitaChiakiHost *chosen = NULL;
   switch (ui_pair_popup_input(in, &chosen)) {
@@ -813,7 +574,6 @@ static UIScreenType update_pair_popup(const UiInput *in) {
       return ui_screens_pair_host(chosen);
     case UI_PAIR_POPUP_ENTER_IP:
       ui_pair_popup_close();
-      LOGD("Home: Enter IP address chosen");
       ui_pair_ip_start();
       break;
     case UI_PAIR_POPUP_CLOSE:
@@ -825,49 +585,21 @@ static UIScreenType update_pair_popup(const UiInput *in) {
   return UI_SCREEN_TYPE_MAIN;
 }
 
-/**
- * Run one frame of input for the layer that has it: a popup or the Options column
- * (ui_home_options.c), else the category bar, the list and the shortcuts.
- *
- * @return the screen to show next
- */
-static UIScreenType update_input(const UiInput *in, const VitaChiakiHost *cooldown) {
+static UIScreenType update_input(const UiInput *in) {
   if (ui_pair_popup_is_open())
     return update_pair_popup(in);
   if (ui_pair_ip_active())
     return ui_pair_ip_input(in);
   if (ui_home_options_popup_open() || ui_home_options_column_open()) {
-    const UiHomeOptionsTarget target = options_target();
-    return ui_home_options_input(in, &target);
+    const UiHomeOptionsTarget t = options_target();
+    return ui_home_options_input(in, &t);
   }
-
-  if (ui_category_bar_input(&s_bar, in) == UI_EVENT_MOVED) {
-    refresh_items(cooldown);
-    ui_xmb_list_set_focus(&s_list,
-                          s_bar.focus == HOME_CAT_CONSOLES
-                              ? ui_console_rows_initial_focus(s_filter_row, ui_cards_get_count())
-                              : 0);
-    ui_xmb_list_cascade_in(&s_list);
-    if (focused_console_index() >= 0)
-      ui_cards_set_selected_index(focused_console_index());
-    return UI_SCREEN_TYPE_MAIN;
-  }
-
-  const UIScreenType next = update_list(in);
-  if (s_bar.focus == HOME_CAT_CONSOLES && next == UI_SCREEN_TYPE_MAIN) {
-    update_console_shortcuts(in);
-    update_long_press(in);
-  }
-  return next;
+  UIScreenType next = touch_input(in);
+  if (next != UI_SCREEN_TYPE_MAIN)
+    return next;
+  return buttons_input(in);
 }
 
-/**
- * Open the "Could not connect" popup for a connection failure waiting in the hand-off, unless a
- * popup is already open (the failure then waits). It opens after this frame's input, so a press
- * made for something else cannot answer it. Try again is offered only while the console is in
- * the list (listed_console_index()): a console that is gone, or filtered out, cannot be
- * connected to from here.
- */
 static void open_pending_failure(void) {
   if (popup_open())
     return;
@@ -876,36 +608,445 @@ static void open_pending_failure(void) {
     ui_home_options_open_failure(&failure, listed_console_index(failure.host) >= 0);
 }
 
-/** Draw the live Home layers. The ones behind the Options column are tinted down to its dim. */
-static void draw_live_layers(const char *banner_reason) {
-  const bool consoles = s_bar.focus == HOME_CAT_CONSOLES;
+/* ============================================================================
+ * Draw helpers
+ * ============================================================================ */
 
-  ui_background_draw_home_vignette();
-  ui_layer_set_alpha(ui_home_options_behind_alpha());
-  ui_top_bar_draw(consoles ? banner_reason : NULL);
-  ui_category_bar_draw(&s_bar);
-  ui_xmb_list_draw(&s_list);
-  ui_home_detail_draw((UiHomeDetailSource)s_bar.focus, &s_list, consoles && s_filter_row);
-  if (consoles)
-    draw_empty_state();
-  ui_layer_set_alpha(1.0f);
-  ui_home_options_draw_column();
+static bool in_content(void) {
+  return s_nav.zone == HOME_ZONE_CONTENT;
 }
 
+static void focus_ring(UiRect r) {
+  const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
+  UiRect ring = {r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g};
+  ui_shape9_draw(UI_SHAPE9_FOCUS, ring, UI_HM_FOCUS_RING);
+}
+
+static void card(UiRect r, bool focused) {
+  ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+  if (focused)
+    focus_ring(r);
+}
+
+static void status_dot(int x, int cy, uint32_t colour) {
+  ui_draw_circle(x, cy, 4, colour);
+}
+
+/** Opacity and rise of the content while a section fades in (ui_motion ease-out). */
+static float enter_k(void) {
+  const uint64_t now = sceKernelGetProcessTimeWide();
+  const float t = (float)(now - s_enter_us) / (UI_HM_ENTER_MS * 1000.0f);
+  if (t >= 1.0f)
+    return 1.0f;
+  return ui_bezier_ease(t < 0.0f ? 0.0f : t, 0.2f, 0.0f, 0.0f, 1.0f);
+}
+
+static void draw_menu(void) {
+  for (int i = 0; i < HOME_SEC_COUNT; i++) {
+    const int y = i == HOME_SEC_QUIT ? UI_HM_MENU_QUIT_Y : UI_HM_MENU_Y + i * UI_HM_MENU_PITCH;
+    UiRect row = {UI_HM_MENU_X, y, UI_HM_MENU_W, UI_HM_MENU_ROW_H};
+    s_menu_hit[i] = row;
+    const bool current = (int)s_nav.section == i;
+    const bool focused = current && !in_content();
+    if (focused) {
+      ui_shape9_draw(UI_SHAPE9_SM, row, UI_HM_MENU_FOCUS_FILL);
+      focus_ring(row);
+    }
+    if (current)
+      ui_draw_rounded_rect(UI_HM_MENU_X, y + (UI_HM_MENU_ROW_H - UI_HM_MENU_BAR_H) / 2,
+                           UI_HM_MENU_BAR_W, UI_HM_MENU_BAR_H, 1, UI_ACCENT);
+    const uint32_t colour = current ? UI_TEXT : UI_TEXT_3;
+    if (s_menu_icons[i])
+      vita2d_draw_texture_tint_scale(
+          s_menu_icons[i], (float)(UI_HM_MENU_X + UI_HM_MENU_ICON_X),
+          (float)(y + (UI_HM_MENU_ROW_H - UI_HM_MENU_ICON) / 2),
+          (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_width(s_menu_icons[i]),
+          (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_height(s_menu_icons[i]),
+          ui_layer_color(colour));
+    ui_text_draw_face_centered_v(UI_FACE_T16, UI_HM_MENU_X + UI_HM_MENU_TEXT_X, y, UI_HM_MENU_ROW_H,
+                                 colour, SECTION_LABELS[i]);
+  }
+  vita2d_draw_rectangle((float)UI_HM_RULE_X, (float)UI_HM_MENU_Y, 1.0f,
+                        (float)(UI_HM_RULE_BOTTOM - UI_HM_MENU_Y), ui_layer_color(UI_HM_RULE));
+}
+
+static void draw_title(const char *title, int dy) {
+  ui_text_draw_face_centered_v(UI_FACE_T28, UI_HM_CONTENT_X, UI_HM_TITLE_Y + dy, UI_HM_TITLE_H,
+                               UI_TEXT, title);
+}
+
+/* "Today 19:46", "Yesterday 21:10" or "Dec 18 10:02" for a session's date and time. */
+static void when_text(char *out, size_t size, int date, int hhmm) {
+  static const char *const MONTHS[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  const int age = s_today ? session_history_days_between(date, s_today) : 99;
+  if (age == 0)
+    snprintf(out, size, "Today %02d:%02d", hhmm / 100, hhmm % 100);
+  else if (age == 1)
+    snprintf(out, size, "Yesterday %02d:%02d", hhmm / 100, hhmm % 100);
+  else
+    snprintf(out, size, "%s %d %02d:%02d", MONTHS[((date / 100) % 100 + 11) % 12], date % 100,
+             hhmm / 100, hhmm % 100);
+}
+
+/* The newest session of the console named @name, or NULL. */
+static const SessionRecord *last_session_of(const char *name) {
+  load_sessions();
+  for (int i = 0; i < s_session_count; i++)
+    if (strcmp(s_sessions[i].console, name) == 0)
+      return &s_sessions[i];
+  return NULL;
+}
+
+/* ============================================================================
+ * Consoles section
+ * ============================================================================ */
+
+static void draw_pill_button(UiRect r, bool primary, bool focused, uint32_t glyph,
+                             const char *label, bool dim) {
+  uint32_t fill = primary ? UI_ACCENT : (focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_BTN_FILL);
+  if (dim)
+    fill = ui_color_scale_alpha(fill, 0.5f);
+  ui_shape3_draw(UI_SHAPE3_PILL_48, r.x, r.y, r.w, fill);
+  if (focused) {
+    const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
+    UiRect ring = {r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g};
+    ui_shape9_draw(UI_SHAPE9_FOCUS, ring, UI_HM_FOCUS_RING);
+  }
+  const int gw = ui_hint_row_glyph_width(glyph);
+  const int tw = ui_text_face_width(UI_FACE_T16, label);
+  const int gap = 10;
+  int x = r.x + (r.w - gw - gap - tw) / 2;
+  ui_hint_row_glyph_draw(glyph, x, r.y, r.h, UI_TEXT);
+  ui_text_draw_face_centered_v(UI_FACE_T16, x + gw + gap, r.y, r.h, dim ? UI_TEXT_3 : UI_TEXT,
+                               label);
+}
+
+static void draw_hero(int dy) {
+  const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
+  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES;
+  UiRect hero = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy, UI_HM_CONTENT_W, UI_HM_HERO_H};
+  ui_shape9_draw(UI_SHAPE9_LG, hero, UI_HM_CARD_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, hero, UI_HM_CARD_BORDER);
+  const int tx = hero.x + UI_HM_HERO_TEXT_X;
+  UiRect b0 = {tx, hero.y + UI_HM_BTN_Y, UI_HM_BTN_CONNECT_W, UI_HM_BTN_H};
+  UiRect b1 = {b0.x + b0.w + UI_HM_BTN_GAP, b0.y, UI_HM_BTN_OPTIONS_W, UI_HM_BTN_H};
+  s_hero_btn_hit[0] = b0;
+  s_hero_btn_hit[1] = s_console_count > 0 ? b1 : (UiRect){0, 0, 0, 0};
+  UiRect tile = {hero.x + UI_HM_TILE_INSET, hero.y + (UI_HM_HERO_H - UI_HM_TILE_H) / 2,
+                 UI_HM_TILE_W, UI_HM_TILE_H};
+  ui_shape9_draw(UI_SHAPE9_LG, tile, UI_HM_TILE_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, tile, UI_HM_CARD_BORDER);
+
+  const int sel = selected_console();
+  if (sel < 0) {
+    ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + 24, 40, UI_TEXT, NO_CONSOLE_TITLE);
+    ui_text_draw_face_centered_v(UI_FACE_T16, tx, hero.y + 72, 24, UI_TEXT_3, NO_CONSOLE_TEXT);
+    draw_pill_button(b0, true, content && p.row == 0, UI_BTN_CONFIRM, HINT_ADD, false);
+    return;
+  }
+  const ConsoleCardInfo *c = ui_cards_get_card(sel);
+  const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
+  const int logo_h = 44;
+  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
+  const int logo_w = ui_type_logo_width(kind, logo_h);
+  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, tile.x + (tile.w - logo_w) / 2,
+                    tile.y + (tile.h - logo_h) / 2, logo_h, UI_TEXT);
+
+  ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + 20, 40, UI_TEXT, c->name);
+  const UiConsoleStatus st = s_status[sel];
+  const int sy = hero.y + 66;
+  status_dot(tx + 4, sy + 12, status_colour(st));
+  const char *label = ui_console_status_label(st);
+  ui_text_draw_face_centered_v(UI_FACE_T16, tx + 16, sy, 24, UI_TEXT_2, label);
+  const int lw = ui_text_face_width(UI_FACE_T16, label);
+  ui_text_draw_face_centered_v(
+      UI_FACE_T16, tx + 16 + lw + 8, sy, 24, UI_TEXT_3,
+      s_internet[sel] && !c->is_discovered ? "\xC2\xB7 Internet" : "\xC2\xB7 Local network");
+  const SessionRecord *last = last_session_of(c->name);
+  if (last) {
+    char when[32], line[96];
+    when_text(when, sizeof(when), last->date, last->hhmm);
+    snprintf(line, sizeof(line), "Last session %s \xC2\xB7 %d min \xC2\xB7 Real delay %d ms", when,
+             last->minutes, last->delay_ms);
+    ui_text_draw_face_centered_v(UI_FACE_T14, tx, hero.y + 100, 24, UI_TEXT_3, line);
+  }
+  draw_pill_button(b0, true, content && p.row == 0 && p.col == 0, UI_BTN_CONFIRM, connect_verb(st),
+                   st == UI_CONSOLE_COOLDOWN);
+  draw_pill_button(b1, false, content && p.row == 0 && p.col == 1, UI_BTN_OPTIONS, HINT_OPTIONS,
+                   false);
+}
+
+static void draw_console_cards(int dy) {
+  const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
+  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES;
+  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X, UI_HM_ROW_LABEL_Y + dy, 20, UI_TEXT_3,
+                               "All consoles");
+  const int total = s_console_count + 1;
+  /* Keep the focused card in view; the row scrolls a card at a time. */
+  if (p.row == 1) {
+    if (p.col < s_card_first)
+      s_card_first = p.col;
+    if (p.col >= s_card_first + UI_HM_CARDS_VISIBLE)
+      s_card_first = p.col - UI_HM_CARDS_VISIBLE + 1;
+  }
+  if (s_card_first > total - UI_HM_CARDS_VISIBLE)
+    s_card_first = total - UI_HM_CARDS_VISIBLE;
+  if (s_card_first < 0)
+    s_card_first = 0;
+  for (int i = 0; i <= UI_LIST_MAX_ITEMS && i < total + 1; i++)
+    s_card_hit[i] = (UiRect){0, 0, 0, 0};
+  for (int i = s_card_first; i < total && i < s_card_first + UI_HM_CARDS_VISIBLE; i++) {
+    const int slot = i - s_card_first;
+    UiRect r = {UI_HM_CONTENT_X + slot * (UI_HM_CARD_W + UI_HM_CARD_GAP), UI_HM_CARD_Y + dy,
+                UI_HM_CARD_W, UI_HM_CARD_H};
+    s_card_hit[i] = r;
+    const bool focused = content && p.row == 1 && p.col == i;
+    if (i == s_console_count) {
+      card(r, focused);
+      const int w = ui_text_face_width(UI_FACE_T16, "+ Add console");
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + (r.w - w) / 2, r.y, r.h,
+                                   focused ? UI_TEXT : UI_TEXT_2, "+ Add console");
+      continue;
+    }
+    const ConsoleCardInfo *c = ui_cards_get_card(i);
+    const bool selected = i == selected_console();
+    card(r, focused);
+    if (selected && !focused)
+      ui_draw_rounded_rect(r.x + 12, r.y + r.h - 4, r.w - 24, 2, 1, UI_ACCENT);
+    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 14, r.y + 10, 24, UI_TEXT, c->name);
+    vita2d_texture *icon = ui_room_icons_get(ui_room_icon_for_host(c->host), ROOM_ICON_SIZE_ROW);
+    if (icon)
+      vita2d_draw_texture_tint_scale(icon, (float)(r.x + r.w - 14 - 22), (float)(r.y + 10),
+                                     22.0f / (float)vita2d_texture_get_width(icon),
+                                     22.0f / (float)vita2d_texture_get_height(icon),
+                                     ui_layer_color(UI_TEXT_2));
+    const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
+    char line[48];
+    snprintf(line, sizeof(line), "%s \xC2\xB7 %s", ps5 ? "PS5" : "PS4",
+             ui_console_status_label(s_status[i]));
+    status_dot(r.x + 18, r.y + r.h - 22, status_colour(s_status[i]));
+    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 28, r.y + r.h - 34, 24, UI_TEXT_2, line);
+  }
+}
+
+/* ============================================================================
+ * Other sections
+ * ============================================================================ */
+
+static void draw_list(const HomeEntry *entries, int count, int dy) {
+  const HomeSpot p = home_nav_focus(&s_nav);
+  for (int r = 0; r < HOME_NAV_MAX_ROWS; r++)
+    s_row_hit[r] = (UiRect){0, 0, 0, 0};
+  for (int i = 0; i < count && i < HOME_NAV_MAX_ROWS; i++) {
+    UiRect row = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy + i * UI_HM_LIST_PITCH, UI_HM_LIST_W,
+                  UI_HM_LIST_ROW_H};
+    s_row_hit[i] = row;
+    const bool focused = in_content() && p.row == i;
+    card(row, focused);
+    const uint32_t colour = focused ? UI_TEXT : UI_TEXT_2;
+    if (entries[i].detail) {
+      ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y + 4, 24, colour, entries[i].name);
+      ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 16, row.y + 26, 20, UI_TEXT_3,
+                                   entries[i].detail);
+    } else {
+      ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y, row.h, colour, entries[i].name);
+    }
+  }
+}
+
+static void draw_help_card(int dy) {
+  const int topic = home_nav_focus(&s_nav).row;
+  UiRect r = {UI_HM_HELP_CARD_X, UI_HM_BODY_Y + dy, UI_HM_HELP_CARD_W, 6 * 26 + 64};
+  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+  ui_text_draw_face_centered_v(UI_FACE_T20, r.x + 20, r.y + 14, 28, UI_TEXT,
+                               HELP_ENTRIES[topic].name);
+  for (int l = 0; l < HELP_LINES; l++)
+    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 20, r.y + 52 + l * 26, 24, UI_TEXT_2,
+                                 HELP_TEXT[topic][l]);
+}
+
+static void draw_stat(int x, int y, int w, const char *value, const char *label) {
+  UiRect r = {x, y, w, UI_HM_STAT_H};
+  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+  ui_text_draw_face_centered_v(UI_FACE_T28, x + 16, y + 8, 36, UI_TEXT, value);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x + 16, y + 46, 20, UI_TEXT_3, label);
+}
+
+static void draw_sessions(int dy) {
+  load_sessions();
+  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X + UI_HM_CONTENT_W - 120,
+                               UI_HM_TITLE_Y + dy, UI_HM_TITLE_H, UI_TEXT_3, "Last 30 days");
+  char a[24], b[24], c[24];
+  const int y = UI_HM_BODY_Y + dy;
+  const int w = (UI_HM_CONTENT_W - 2 * 12) / 3;
+  if (s_summary.count > 0) {
+    snprintf(a, sizeof(a), "%d ms", s_summary.delay_ms_median);
+    snprintf(b, sizeof(b), "%d.%d /s", s_summary.shown_x10_avg / 10, s_summary.shown_x10_avg % 10);
+    snprintf(c, sizeof(c), "%d.%d /h", s_summary.freezes_per_hour_x10 / 10,
+             s_summary.freezes_per_hour_x10 % 10);
+  } else {
+    snprintf(a, sizeof(a), "-");
+    snprintf(b, sizeof(b), "-");
+    snprintf(c, sizeof(c), "-");
+  }
+  draw_stat(UI_HM_CONTENT_X, y, w, a, "Real delay, median");
+  draw_stat(UI_HM_CONTENT_X + w + 12, y, w, b, "Pictures shown");
+  draw_stat(UI_HM_CONTENT_X + 2 * (w + 12), y, w, c, "Freezes");
+  for (int r = 0; r < HOME_NAV_MAX_ROWS; r++)
+    s_row_hit[r] = (UiRect){0, 0, 0, 0};
+  const int list_y = y + UI_HM_STAT_H + 28;
+  if (s_session_count == 0) {
+    ui_text_draw_face_centered_v(UI_FACE_T16, UI_HM_CONTENT_X, list_y, 32, UI_TEXT_3,
+                                 NO_SESSION_TEXT);
+    return;
+  }
+  const int focus = home_nav_focus(&s_nav).row;
+  if (focus < s_sessions_first)
+    s_sessions_first = focus;
+  if (focus >= s_sessions_first + UI_HM_SESS_VISIBLE)
+    s_sessions_first = focus - UI_HM_SESS_VISIBLE + 1;
+  const int cx[3] = {UI_HM_CONTENT_X + UI_HM_CONTENT_W - 250,
+                     UI_HM_CONTENT_X + UI_HM_CONTENT_W - 160,
+                     UI_HM_CONTENT_X + UI_HM_CONTENT_W - 70};
+  ui_text_draw_face_centered_v(UI_FACE_T14, cx[0], list_y - 22, 20, UI_TEXT_3, "Delay");
+  ui_text_draw_face_centered_v(UI_FACE_T14, cx[1], list_y - 22, 20, UI_TEXT_3, "Pictures/s");
+  ui_text_draw_face_centered_v(UI_FACE_T14, cx[2], list_y - 22, 20, UI_TEXT_3, "Freezes");
+  for (int i = s_sessions_first; i < s_session_count && i < s_sessions_first + UI_HM_SESS_VISIBLE;
+       i++) {
+    const SessionRecord *s = &s_sessions[i];
+    UiRect row = {UI_HM_CONTENT_X, list_y + (i - s_sessions_first) * UI_HM_SESS_PITCH,
+                  UI_HM_CONTENT_W, UI_HM_SESS_ROW_H};
+    if (i < HOME_NAV_MAX_ROWS)
+      s_row_hit[i] = row;
+    const bool focused = in_content() && focus == i;
+    card(row, focused);
+    char when[32], v[24];
+    when_text(when, sizeof(when), s->date, s->hhmm);
+    ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y, row.h, UI_TEXT, when);
+    snprintf(v, sizeof(v), "%d min", s->minutes);
+    ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 176, row.y, row.h, UI_TEXT_2, s->console);
+    ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 330, row.y, row.h, UI_TEXT_3, v);
+    snprintf(v, sizeof(v), "%d ms", s->delay_ms);
+    ui_text_draw_face_centered_v(UI_FACE_T14, cx[0], row.y, row.h, UI_TEXT, v);
+    snprintf(v, sizeof(v), "%d.%d", s->shown_x10 / 10, s->shown_x10 % 10);
+    ui_text_draw_face_centered_v(UI_FACE_T14, cx[1], row.y, row.h, UI_TEXT, v);
+    snprintf(v, sizeof(v), "%d", s->freezes);
+    ui_text_draw_face_centered_v(UI_FACE_T14, cx[2], row.y, row.h, UI_TEXT, v);
+  }
+}
+
+static void draw_section(void) {
+  const float k = enter_k();
+  const int dy = (int)((1.0f - k) * UI_HM_ENTER_RISE);
+  const float behind = ui_home_options_behind_alpha();
+  ui_layer_set_alpha(behind * k);
+  draw_title(SECTION_LABELS[s_nav.section], dy);
+  const HomeSpot p = home_nav_focus(&s_nav);
+  switch (s_nav.section) {
+    case HOME_SEC_CONSOLES:
+      draw_hero(dy);
+      draw_console_cards(dy);
+      break;
+    case HOME_SEC_SESSIONS:
+      draw_sessions(dy);
+      break;
+    case HOME_SEC_CONTROLLER:
+      draw_list(CONTROLLER_ENTRIES, UI_CONTROLLER_PRESET_COUNT, dy);
+      ui_home_detail_draw_entry(UI_HOME_DETAIL_CONTROLLER, CONTROLLER_ENTRIES[p.row].name,
+                                CONTROLLER_ENTRIES[p.row].detail, p.row);
+      break;
+    case HOME_SEC_SETTINGS:
+      draw_list(SETTINGS_ENTRIES, UI_SETTINGS_GROUP_COUNT, dy);
+      ui_home_detail_draw_entry(UI_HOME_DETAIL_SETTINGS, SETTINGS_ENTRIES[p.row].name,
+                                SETTINGS_ENTRIES[p.row].detail, p.row);
+      break;
+    case HOME_SEC_PROFILE:
+      draw_list(PROFILE_ENTRIES, UI_PROFILE_GROUP_COUNT, dy);
+      ui_home_detail_draw_entry(UI_HOME_DETAIL_PROFILE, PROFILE_ENTRIES[p.row].name,
+                                PROFILE_ENTRIES[p.row].detail, p.row);
+      break;
+    case HOME_SEC_HELP:
+      draw_list(HELP_ENTRIES, HELP_COUNT, dy);
+      draw_help_card(dy);
+      break;
+    case HOME_SEC_QUIT:
+      draw_list(&QUIT_ENTRY, 1, dy);
+      ui_home_detail_draw_entry(UI_HOME_DETAIL_QUIT, QUIT_ENTRY.name, QUIT_ENTRY.detail, 0);
+      break;
+    default:
+      break;
+  }
+  ui_layer_set_alpha(1.0f);
+}
+
+/* ============================================================================
+ * Hints
+ * ============================================================================ */
+
+static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
+  if (ui_pair_popup_is_open())
+    return ui_pair_popup_hints(out);
+  if (ui_pair_ip_active())
+    return ui_pair_ip_hints(out);
+  int n = ui_home_options_hints(out);
+  if (n > 0)
+    return n;
+  if (!in_content()) {
+    out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
+    if (s_shapes[s_nav.section].rows > 0)
+      out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_ENTER};
+    out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTION};
+    return n;
+  }
+  const HomeSpot p = home_nav_focus(&s_nav);
+  switch (s_nav.section) {
+    case HOME_SEC_CONSOLES: {
+      const int sel = selected_console();
+      if (sel < 0 || (p.row == 1 && p.col >= s_console_count)) {
+        out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_ADD};
+      } else if (p.row == 0 && p.col == 1) {
+        out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_OPTIONS};
+      } else {
+        const int c = p.row == 1 ? p.col : sel;
+        out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
+                                .label = connect_verb(s_status[c]),
+                                .dim = s_status[c] == UI_CONSOLE_COOLDOWN};
+        out[n++] = (UiHintItem){.action = UI_BTN_OPTIONS, .label = HINT_OPTIONS};
+      }
+      break;
+    }
+    case HOME_SEC_SESSIONS:
+    case HOME_SEC_HELP:
+      break;
+    case HOME_SEC_QUIT:
+      out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_QUIT};
+      break;
+    default:
+      out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_OPEN};
+      break;
+  }
+  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_MENU};
+  out[n++] =
+      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTION, .low_priority = true};
+  return n;
+}
+
+/* ============================================================================
+ * Frame
+ * ============================================================================ */
+
 UIScreenType ui_home_frame(void) {
-  /* The freeze state at the start of the frame (it changes only after the swap) decides whether
-   * ui.c already drew the frozen copy: then the screen behind is not drawn live. Whether this
-   * frame becomes a popup's background copy is known only after input, which is what opens the
-   * popup (see "capturing" below). */
   const bool frozen = ui_freeze_is_ready();
 
-  /* A tapped hint acts as that button pressed and released in one frame, except while the
-   * Options column is open, where every tap outside it only closes it. */
   UiInput in = *ui_input_snapshot();
   const bool hints_tappable = popup_open() || !ui_home_options_column_open();
   uint32_t tapped = hints_tappable ? ui_hint_row_tap(&s_hints, &in) : 0;
   if (ui_pair_popup_is_open())
-    tapped &= ~(uint32_t)(UI_BTN_L | UI_BTN_R); /* the popup's "L R Page" hint is not tappable */
+    tapped &= ~(uint32_t)(UI_BTN_L | UI_BTN_R);
   if (tapped) {
     in.pressed |= tapped;
     in.released |= tapped;
@@ -915,47 +1056,48 @@ UIScreenType ui_home_frame(void) {
     in.touch.down = false;
   }
 
-  /* Behind a popup the console list does not change, so the row a popup is about stays put. */
   const char *banner_reason = NULL;
   const VitaChiakiHost *cooldown = NULL;
-  if (!popup_open()) {
+  if (!popup_open())
     ui_cards_update_cache(false);
-    ui_cards_poll_filter_ime();
-  }
   if (!frozen) {
     cooldown = cooldown_host(&banner_reason);
-    refresh_items(cooldown);
-    apply_initial_focus(cooldown);
-    apply_focus_request(cooldown);
+    classify_consoles(cooldown);
+    apply_initial_focus();
+    apply_focus_request();
+    build_shapes();
+    note_section_change();
     if (ui_home_options_column_open()) {
-      const UiHomeOptionsTarget target = options_target();
-      ui_home_options_refresh(&target);
+      const UiHomeOptionsTarget t = options_target();
+      ui_home_options_refresh(&t);
     }
   }
 
-  const UIScreenType next = update_input(&in, cooldown);
+  const UIScreenType next = update_input(&in);
   if (next == UI_SCREEN_TYPE_MAIN)
     open_pending_failure();
 
-  /* True when a popup was opened this frame: the frame becomes the popup's background copy, so
-   * it is drawn without the popup and without the hint row. Read after input, which is what
-   * requests the freeze; read before it, the opening frame would end up in the copy with the
-   * hint row on it. */
   const bool capturing = ui_freeze_is_capturing();
-  if (!frozen)
-    draw_live_layers(banner_reason);
+  if (!frozen) {
+    ui_background_draw_home_vignette();
+    ui_layer_set_alpha(ui_home_options_behind_alpha());
+    ui_top_bar_draw(banner_reason);
+    draw_menu();
+    ui_layer_set_alpha(1.0f);
+    draw_section();
+    ui_home_options_draw_column();
+  }
   if (!capturing) {
     ui_home_options_draw_popup();
     ui_pair_popup_draw();
     ui_pair_ip_draw();
   }
-
   if (capturing) {
     s_hints.count = 0;
   } else {
     UiHintItem hints[UI_HINT_MAX_ITEMS];
-    const int hint_count = build_hints(hints);
-    ui_hint_row_layout(&s_hints, hints, hint_count);
+    const int count = build_hints(hints);
+    ui_hint_row_layout(&s_hints, hints, count);
     ui_hint_row_draw(&s_hints);
   }
   return next;
