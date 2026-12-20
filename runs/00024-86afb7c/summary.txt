@@ -1,0 +1,2 @@
+run=24 version=0.1.24 branch=vitaplay-0.1 sha=86afb7c7eef865456d12e393a73a6799ce2318e7
+tests=success format=success coreformats=success cppcheck=success build=success
