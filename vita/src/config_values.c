@@ -96,3 +96,24 @@ const char *serialize_resolution_preset(ChiakiVideoResolutionPreset preset) {
       return "540p";
   }
 }
+
+static const char *const BACKGROUND_SCENE_KEYS[VITA_BACKGROUND_COUNT] = {
+    [VITA_BACKGROUND_LUMIERE] = "light", [VITA_BACKGROUND_HALO] = "halo",
+    [VITA_BACKGROUND_SWELL] = "swell",   [VITA_BACKGROUND_CREST] = "crest",
+    [VITA_BACKGROUND_LEGACY] = "legacy",
+};
+
+VitaChiakiBackground parse_background_scene(const char *value) {
+  if (value) {
+    for (int i = 0; i < VITA_BACKGROUND_COUNT; i++)
+      if (strcmp(value, BACKGROUND_SCENE_KEYS[i]) == 0)
+        return (VitaChiakiBackground)i;
+  }
+  return VITA_BACKGROUND_LUMIERE;
+}
+
+const char *serialize_background_scene(VitaChiakiBackground background) {
+  if ((int)background < 0 || background >= VITA_BACKGROUND_COUNT)
+    background = VITA_BACKGROUND_LUMIERE;
+  return BACKGROUND_SCENE_KEYS[background];
+}

@@ -37,7 +37,6 @@ typedef struct UiTheme {
   UiRgb wave_top, wave_mid, wave_bottom;
   UiRgb ribbon_1, ribbon_2, ribbon_3;
   UiRgb horizon;
-  UiRgb glyph_bg_a, glyph_bg_b; /* the Glyphs background (#375) reads these */
   UiRgb ink, wash, deep, deep_edge;
   UiRgb accent, accent_hi, halo;
 } UiTheme;
@@ -299,77 +298,8 @@ typedef enum ui_face_t {
 #define UI_BG_DUST_BOB_TIME 0.0004f
 #define UI_BG_DUST_BOB_AMP 6.0f
 
-/* Blur levels (SPEC C27, FEASIBILITY section 8): the wave is rendered into a BASE target and
- * averaged 2:1 down through the later levels. The base is twice Soft's size on purpose: a target
- * pass has no MSAA, so GXM takes one sample per texel, and averaging each 2x2 block of a bigger
- * picture is what turns that into a real blur instead of a point-sampled, blocky one (#326).
- * Soft shows the 240x136 level and Strong/Dark the 60x34 one, both drawn upscaled with bilinear
- * filtering. Every size divides the screen exactly and each is half the one before, so the
- * upscale factor is VITA_WIDTH / width. */
-#define UI_BG_BLUR_BASE_W 480
-#define UI_BG_BLUR_BASE_H 272
-#define UI_BG_BLUR_SOFT_W 240
-#define UI_BG_BLUR_SOFT_H 136
-#define UI_BG_BLUR_MID_W 120
-#define UI_BG_BLUR_MID_H 68
-#define UI_BG_BLUR_STRONG_W 60
-#define UI_BG_BLUR_STRONG_H 34
-/* GXM reads a linear texture with rows padded to a multiple of this many pixels. */
-#define UI_BG_BLUR_STRIDE_ALIGN 8
-
 /** Depth of every background vertex (vita2d draws 2D shapes at z = 0.5). */
 #define UI_BG_Z 0.5f
-
-/* Glyphs background (#375, paintGlyphs in xmb-wave.js): a corner-to-corner gradient and falling
- * outlined symbols. The symbol colours are fixed (the mock does not theme them); only the gradient
- * follows the theme. UI_GLYPH_COUNT is the first thing to cut if the Vita is not smooth: never the
- * size or the speed. */
-#define UI_GLYPH_COUNT 8
-#define UI_GLYPH_ALPHA_PCT 45
-#define UI_GLYPH_TRIANGLE RGBA8(0xC3, 0xF2, 0xD0, UI_ALPHA_PCT(UI_GLYPH_ALPHA_PCT))
-#define UI_GLYPH_CIRCLE RGBA8(0xF6, 0xC5, 0xD0, UI_ALPHA_PCT(UI_GLYPH_ALPHA_PCT))
-#define UI_GLYPH_X RGBA8(0xB2, 0xDE, 0xFA, UI_ALPHA_PCT(UI_GLYPH_ALPHA_PCT))
-#define UI_GLYPH_SQUARE RGBA8(0xFF, 0xDC, 0x7B, UI_ALPHA_PCT(UI_GLYPH_ALPHA_PCT))
-#define UI_GLYPH_STROKE_W 2.5f
-/* The blur base target (480 x 272) takes one sample per 2 px texel, so the 2.5 px stroke is drawn
- * there as a tent: alpha 0 this far (one texel) either side of the centre line, so neighbouring
- * texels always add up to the same brightness (#400). The peak gain keeps the area under the
- * tent equal to the hard stroke's, so the blurred symbols are as bright as before. */
-#define UI_GLYPH_BLUR_FEATHER_W 2.0f
-#define UI_GLYPH_BLUR_PEAK_GAIN (UI_GLYPH_STROKE_W / UI_GLYPH_BLUR_FEATHER_W)
-#define UI_GLYPH_SIZE_MUL 3.5f
-#define UI_GLYPH_RADIUS_BASE 8.0f
-#define UI_GLYPH_CIRCLE_SEGMENTS 24
-/* Shape outlines in units of the radius: triangle apex up, X and square as in symPath. */
-#define UI_GLYPH_TRI_HALF_W 1.05f
-#define UI_GLYPH_TRI_BASE_Y 0.8f
-#define UI_GLYPH_SQUARE_HALF 0.9f
-/* Motion: one tick is 1/30 s, positions are a pure function of the tick count. */
-#define UI_GLYPH_TICK_MS 33.3
-#define UI_GLYPH_MOTION_MUL 2.0
-#define UI_GLYPH_SLOW_LAYER 0.7
-#define UI_GLYPH_LAYER_SPLIT 0.5
-#define UI_GLYPH_FALL_WRAP 694.0
-#define UI_GLYPH_FALL_TOP (-100.0)
-#define UI_GLYPH_X_WRAP 1010.0
-#define UI_GLYPH_X_OFFSET (-25.0)
-#define UI_GLYPH_SWAY_AMP 2.0
-#define UI_GLYPH_SWAY_TICKS 30.0
-/* Per-faller seed ranges (FALLERS in the mock) and its integer hash. */
-#define UI_GLYPH_Y0_RANGE 700.0
-#define UI_GLYPH_VX_SPAN 0.5
-#define UI_GLYPH_VY_SPAN 1.2
-#define UI_GLYPH_VY_BIAS 0.3
-#define UI_GLYPH_SCALE_BASE 0.3
-#define UI_GLYPH_SCALE_SPAN 0.5
-#define UI_GLYPH_ROT_RANGE_DEG 360.0
-#define UI_GLYPH_PHASE_RANGE 6.28
-#define UI_GLYPH_SWAY_BASE 0.5
-#define UI_GLYPH_HASH_A 374761393.0
-#define UI_GLYPH_HASH_B 668265263.0
-#define UI_GLYPH_HASH_C 1274126177.0
-#define UI_GLYPH_HASH_SHIFT_1 13
-#define UI_GLYPH_HASH_SHIFT_2 16
 
 /* Home vignette: three gradient layers (xmb.css .vig), stops as a percentage along each axis.
  * Right edge: VIG_1 to VIG_2 at 38% to clear at 62%. Left edge: VIG_STRONG to VIG_3 at 50% to

@@ -30,7 +30,8 @@ const char *ui_label_away_bitrate(int away_bitrate, VitaChiakiLatencyMode home_m
 /** ui_label_on_off() - "On" or "Off". */
 const char *ui_label_on_off(bool on);
 
-/** ui_label_background() - "Waves" or "Glyphs" (Waves when out of range). */
+/** ui_label_background() - "Light", "Halo", "Swell", "Crest" or "Legacy VitaRPS5" (Light when out
+ * of range). */
 const char *ui_label_background(VitaChiakiBackground background);
 
 /** ui_label_theme() - "Ocean", "Ember", "Orchid", "Moss" or "Graphite" (Ocean when out of range).

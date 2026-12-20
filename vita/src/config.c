@@ -80,7 +80,8 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->last_session_delay_ms = 0;
   cfg->last_session_height = 0;
   cfg->last_session_fps = 0;
-  cfg->background = VITA_BACKGROUND_WAVES;
+  cfg->background = VITA_BACKGROUND_LUMIERE;
+  cfg->background_animation = true;
   cfg->theme = VITA_THEME_OCEAN;
   cfg->show_button_hints = true;
   cfg->room_icons.count = 0;
@@ -455,10 +456,6 @@ static void parse_theme(VitaChiakiConfig *cfg, toml_table_t *settings) {
   cfg->theme = (VitaChiakiTheme)datum.u.i;
 }
 
-/*
- * parse_background — Reads settings.background. A missing key keeps the default; a value outside
- * the VitaChiakiBackground range is not trusted and resets to Waves.
- */
 /**
  * Load the Away Bitrate (config key away_bitrate): "auto" or a Latency Mode key such as "max".
  * Absent or unknown text keeps the default, Auto.
@@ -473,27 +470,19 @@ static void parse_away_bitrate(VitaChiakiConfig *cfg, toml_table_t *settings) {
   free(datum.u.s);
 }
 
+/*
+ * parse_background — Reads settings.background_scene (text, config_values.c). A missing or unknown
+ * value keeps the default, Light. The old integer `background` (Waves or Glyphs) and the old blur
+ * keys are never read; the next save drops them.
+ */
 static void parse_background(VitaChiakiConfig *cfg, toml_table_t *settings) {
   if (!settings)
     return;
-  toml_datum_t datum = toml_int_in(settings, "background");
+  toml_datum_t datum = toml_string_in(settings, "background_scene");
   if (!datum.ok)
     return;
-  if (datum.u.i < 0 || datum.u.i >= VITA_BACKGROUND_COUNT) {
-    CHIAKI_LOGW(&(context.log), "Ignoring out-of-range background %lld; using %d",
-                (long long)datum.u.i, VITA_BACKGROUND_WAVES);
-    cfg->background = VITA_BACKGROUND_WAVES;
-    return;
-  }
-  cfg->background = (VitaChiakiBackground)datum.u.i;
-}
-
-/* VitaPlay beta 2: Background Blur is gone (Louis, 19/12/2026). A config written before keeps its
- * two blur keys until the next save, which drops them; they are never read. The menus are always
- * drawn sharp, so the renderer's blur chain is never used. */
-VitaChiakiBackgroundBlur config_background_blur(const VitaChiakiConfig *cfg) {
-  (void)cfg;
-  return VITA_BACKGROUND_BLUR_NONE;
+  cfg->background = parse_background_scene(datum.u.s);
+  free(datum.u.s);
 }
 
 static void normalize_controller_map_id(VitaChiakiConfig *cfg) {
@@ -533,6 +522,7 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"faster_input", false, &cfg->faster_input},
       {"report_zero_loss", false, &cfg->report_zero_loss},
       {"show_button_hints", true, &cfg->show_button_hints},
+      {"background_animation", true, &cfg->background_animation},
       {"psn_remoteplay_enabled", false, &cfg->psn_remoteplay_enabled},
       {"enable_logging", false, &cfg->logging.enabled},
   };
@@ -918,13 +908,14 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"faster_input", cfg->faster_input},
       {"report_zero_loss", cfg->report_zero_loss},
       {"show_button_hints", cfg->show_button_hints},
+      {"background_animation", cfg->background_animation},
       {"psn_remoteplay_enabled", cfg->psn_remoteplay_enabled},
       {"enable_logging", cfg->logging.enabled},
   };
   serialize_bool_settings(fp, bool_settings, sizeof(bool_settings) / sizeof(bool_settings[0]));
   fprintf(fp, "latency_mode = \"%s\"\n", serialize_latency_mode(cfg->latency_mode));
   fprintf(fp, "away_bitrate = \"%s\"\n", serialize_away_bitrate(cfg->away_bitrate));
-  fprintf(fp, "background = %d\n", (int)cfg->background);
+  fprintf(fp, "background_scene = \"%s\"\n", serialize_background_scene(cfg->background));
   fprintf(fp, "theme = %d\n", (int)cfg->theme);
 
   // Save 3 custom map slots

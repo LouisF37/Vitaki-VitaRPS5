@@ -348,7 +348,23 @@ Hysteresis: a level is entered at the figure above and left only 5 points past i
 ### C26 EmptyState (display-only)
 Single line T20 TEXT_2 at x 304, y 208, with a 16 px inline spinner for Searching. Used by: Home consoles.
 
-### C27 Background (display-only, one static ribbon state)
+### C27 Background (display-only)
+
+**VitaPlay (20/12/2026).** Settings > Appearance has Background, Theme and Animations. Background has five scenes, all themed by the accent of the chosen Theme (Ocean, Ember, Orchid, Moss, Graphite):
+
+| Scene | Config word | What it is | Draws |
+|---|---|---|---|
+| Light (default) | `light` | Near-black 160 degree diagonal (#12151C to #08090C at 70 %), two faint white panels on the right (3.5 % and 3 %), and one thread of the accent (the PS5's light strip) with a soft glow; it sways about 10 px over 16 s and the glow breathes over 7 s. From the Home mock. | 5 |
+| Halo | `halo` | #06080E with two soft clouds of the accent (560 x 380 at 650, 190, 24 %, clear at 72 %; 420 x 260 at 940, 560, 10 %), drifting and breathing slowly. | 3 |
+| Swell | `swell` | The PS3-style swell of the wave proposal: a sky lighter by day (peak at 13:00, dark at night, from the Vita's clock), a haze and four layered swells with their shadows and a light edge line. | 14 |
+| Crest | `crest` | The dark diagonal, one crest line with a faint echo above and a soft fill below; a light travels along the crest every 6 s. | 5 |
+| Legacy VitaRPS5 | `legacy` | Mauricio's Waves, unchanged (5 ribbons, 36 dust points), with the Home vignette. | 12 + 3 |
+
+Animations (default On) Off holds the scene still at t = 3 s; it is rebuilt only when the scene, the theme or (Swell) the hour changes. Nothing is drawn during a stream. Glyphs and Background Blur are gone; the old saved choice is not read, so everyone starts on Light. The scenes are built by `ui_bg_scenes.c` (pure), checked natively, and `tools/bg_preview.c` renders one to a picture on a PC.
+
+The rest of this section describes Legacy VitaRPS5 as it came from VitaRPS5 4.2.2 (Waves and Glyphs, blur levels); only the Waves part still applies.
+
+#### Legacy VitaRPS5 (formerly C27)
 **Appearance group (CEO-approved 2026-10-10, #375 and #348).** Settings gets a new group **Appearance** with three rows: Background (Waves or Glyphs), Theme and Background Blur. **Display is unchanged** and stays reserved for streaming settings. **Theme** has five presets: **Ocean (default)**, Ember, Orchid, Moss, Graphite. There is one shared Theme for both backgrounds. A theme changes only the waves or Glyphs symbols, the blur veil tint and the accent; text, OK / WARN / ERR and the white focus fill stay fixed. The Theme row shows its name as text only (no colour dot). A rotating monthly theme was considered and is deferred, not part of this design. Mock: `tokens-themes.css` (one token block per preset, `data-theme`), deep links `#settings-appearance`, `?theme=ocean|ember|orchid|moss|graphite`, `?bg=waves|glyphs`, `?glass=none|soft|strong|dark`; screens in `screens/background-theme/`.
 
 5 ribbons, 36 dust points, one fixed palette (section 1.1). The user setting **Background Blur** (Settings > Appearance, choice, default None; applies live, saved immediately; one row, remembered per background) picks one of four modes:

@@ -699,3 +699,18 @@ target_include_directories(press_measure_tests PRIVATE
 )
 
 add_test(NAME vitaplay_press_measure_tests COMMAND press_measure_tests)
+
+# ui_bg_scenes_tests.c checks the VitaPlay background scenes (vita/include/ui/ui_bg_scenes.h): they
+# fit their mesh, stay on screen, cover it, and a still time gives a still picture.
+add_executable(ui_bg_scenes_tests
+    ui_bg_scenes_tests.c
+    ../vita/src/ui/ui_bg_scenes.c
+)
+
+target_include_directories(ui_bg_scenes_tests PRIVATE
+    ${VITARPS5_ROOT}/vita/include
+)
+
+target_link_libraries(ui_bg_scenes_tests PRIVATE m)
+
+add_test(NAME vitaplay_ui_bg_scenes_tests COMMAND ui_bg_scenes_tests)

@@ -24,7 +24,7 @@ bool press_measure_is_clear(const PressSample *s) {
 
 /* Median of @n values (n >= 1), sorted in a copy. */
 static int32_t median(const int32_t *values, uint32_t n) {
-  int32_t sorted[PRESS_MEASURE_TARGET];
+  int32_t sorted[PRESS_MEASURE_TARGET] = {0};
   for (uint32_t i = 0; i < n; i++) {
     int32_t v = values[i];
     uint32_t j = i;
@@ -49,7 +49,7 @@ static void finish(PressMeasure *pm, uint64_t now_us) {
     pm->state = PRESS_MEASURE_FAILED;
     return;
   }
-  int32_t vita[PRESS_MEASURE_TARGET];
+  int32_t vita[PRESS_MEASURE_TARGET] = {0};
   int32_t lo = pm->total_us[0], hi = pm->total_us[0];
   for (uint32_t i = 0; i < pm->n; i++) {
     vita[i] = pm->total_us[i] - pm->first_us[i];

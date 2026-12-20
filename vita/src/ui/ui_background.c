@@ -1,55 +1,21 @@
 /**
  * @file ui_background.c
- * @brief C27 Background: the picture behind every screen (SPEC.md C27, FEASIBILITY.md section 3)
+ * @brief C27 Background: the picture behind every screen (SPEC.md C27)
  *
- * Two scenes, chosen by context.config.background (ticket #375). "The scene" below is whichever
- * one is active; the blur chain, the geometry cadence and the Home vignette treat both alike.
+ * Five scenes, chosen by context.config.background (VitaPlay): Lumiere (the default), Halo,
+ * Swell, Crest and Legacy VitaRPS5. The first four are built by ui_bg_scenes.c (pure) into one
+ * UiBgMesh; Legacy is Mauricio's Waves, a port of paintRibbons (docs/design/ui-mocks/xmb-wave.js)
+ * kept here: a gradient and horizon glow (1 draw), 5 ribbon fills and 5 highlight lines, the dust
+ * (1) = 12 draws, plus the Home vignette (3) on Home.
  *
- * Waves: a port of paintRibbons (docs/design/ui-mocks/xmb-wave.js) at blur level None. The mock
- * draws the ribbons with additive blending; vita2d blends with normal alpha, so the band alpha is
- * multiplied by UI_BG_BLEND_GAIN to land near the same brightness. No GXM state is touched.
- * Draw calls: gradient + glow (1, one triangle list), 5 ribbon fills, 5 highlight lines,
- * dust (1) = 12.
+ * The moving vertices are recomputed on the CPU every UI_BG_UPDATE_US (half rate on the
+ * Connecting screens) and copied into vita2d's per-frame pool to draw (vita2d_draw_array hands the
+ * pointer to the GPU, so the memory must outlive the call); nothing allocates on the heap. With
+ * Animations Off (config background_animation) the scene is built once at a fixed time and only
+ * rebuilt when the scene, the colour theme or (Swell) the hour changes. Nothing is drawn while a
+ * stream runs: the UI loop skips the menus then (ui.c).
  *
- * Glyphs: a port of paintGlyphs, built in ui_background_glyphs.c. Draw calls: the corner-to-corner
- * gradient (1, 6 vertices) and the 8 falling outlined symbols (1, one triangle list, 396
- * vertices) = 2. Only the active scene's moving vertices are computed. The blur base target draws
- * the same two calls, but the symbols are a second, feathered set (792 vertices, built only
- * while a blur level is on or fading in) because the stroke is thinner than a base texel; see
- * ui_background_glyphs.c.
- *
- * The Home vignette is 3 more draw calls over either scene.
- *
- * vita2d_draw_array hands the vertex pointer straight to the GPU, so it needs GPU-visible
- * memory that outlives the call. Every draw copies its vertices into vita2d's per-frame pool.
- * The pool is reset by vita2d each frame; nothing here allocates on the heap.
- *
- * Blur levels Soft, Strong and Dark (tickets #302, #326): the scene is drawn into a 480x272 target
- * (half the screen) and averaged down by exact 2:1 halvings, 480x272 -> 240x136 (Soft) -> 120x68
- * -> 60x34 (Strong and Dark). The main scene then draws the Soft or Strong/Dark result upscaled
- * with bilinear filtering, under a veil. The halvings matter: a target pass without MSAA takes
- * ONE sample per texel, so drawing the scene straight into 240x136 or 60x34 point-samples it
- * (dotted highlight lines, stair-stepped edges) and the upscale turns that into blocks. Drawing
- * big and averaging is what the mock's canvas does. The same one-sample rule is why Glyphs draws
- * feathered symbols into the base target (#400): a hard 2.5 px stroke is 1.25 texels wide, lands
- * on one or two texels depending on where it sits, and the halvings keep that unevenness. Waves
- * draws its wide soft fills unchanged. Five vita2d/GXM facts shape the code:
- *  - A render target needs a scene of its own, so ui_background_prepare() renders them before the
- *    main scene opens. It also does the pool reset, because vita2d_start_drawing() would reset
- *    the pool after the target scenes recorded their vertices, and the main scene would overwrite
- *    them before the GPU read them. vita2d_start_drawing_advanced() does not reset the pool.
- *  - vita2d's colour and texture fragment programs are built for the display's 4x MSAA; a scene
- *    on a non-MSAA target needs programs built for MSAA none. Each pass swaps one in for its
- *    duration.
- *  - vita2d's projection always maps 960x544 to the whole target, so a halving pass draws the
- *    source as a 960x544 quad. Its texture coordinates run 0 to 1 over the whole texture, so with
- *    bilinear filtering every destination texel centre lands on the corner shared by four source
- *    texels: an exact 2x2 average.
- *  - The colour program keeps destination alpha at 1 (alpha blends as "over"), so the upscaled
- *    picture is fully opaque and the clear colour never shows through the ribbons.
- *  - vita2d creates the target surface with a stride of w pixels but the texture reads rows
- *    padded to a multiple of 8, which breaks widths such as 60; the surface is re-initialised
- *    with the padded stride.
+ * VitaPlay removed Glyphs and the blur chain (beta 2 already never used it).
  */
 
 #include <math.h>
@@ -57,13 +23,13 @@
 #include <stdint.h>
 #include <string.h>
 #include <vita2d.h>
-#include <psp2/gxm.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/rtc.h>
 #include <shared.h>
 
 #include "context.h"
 #include "ui/ui_background.h"
-#include "ui/ui_background_glyphs.h"
+#include "ui/ui_bg_scenes.h"
 #include "ui/ui_component.h"
 #include "ui/ui_constants.h"
 #include "ui/ui_theme.h"
@@ -120,6 +86,9 @@ static vita2d_color_vertex s_vig_right[VIG_RIGHT_STOPS * VERTS_PER_STRIP_STOP];
 static vita2d_color_vertex s_vig_left[VIG_LEFT_STOPS * VERTS_PER_STRIP_STOP];
 static vita2d_color_vertex s_vig_vertical[VIG_VERTICAL_STOPS * VERTS_PER_STRIP_STOP];
 
+static bool s_ready = false;
+static bool s_pool_warned = false;
+
 /* The theme the backdrop, glow and vignette vertices were built with (NULL before the first build).
  * Compared by pointer: ui_theme_current() returns the same pointer until the theme changes. */
 static const UiTheme *s_built_theme = NULL;
@@ -129,49 +98,6 @@ static uint32_t ribbon_colour(int i) {
   const uint32_t colours[UI_BG_RIBBON_COLOURS] = {UI_BG_RIBBON_1, UI_BG_RIBBON_2, UI_BG_RIBBON_3};
   return colours[i % UI_BG_RIBBON_COLOURS];
 }
-
-/* The blur chain, each level half the size of the one before: the scene is rendered into BASE, and
- * every later level is a 2:1 average of the previous one. Soft shows SOFT, Strong and Dark SMALL.
- */
-typedef enum { TARGET_BASE = 0, TARGET_SOFT, TARGET_MID, TARGET_SMALL, TARGET_COUNT } BlurTargetId;
-
-typedef struct {
-  vita2d_texture *tex;
-  unsigned int width;
-  unsigned int height;
-  bool valid; /* tex holds the scene for the current vertices */
-} BlurTarget;
-
-static BlurTarget s_targets[TARGET_COUNT] = {
-    {NULL, UI_BG_BLUR_BASE_W, UI_BG_BLUR_BASE_H, false},
-    {NULL, UI_BG_BLUR_SOFT_W, UI_BG_BLUR_SOFT_H, false},
-    {NULL, UI_BG_BLUR_MID_W, UI_BG_BLUR_MID_H, false},
-    {NULL, UI_BG_BLUR_STRONG_W, UI_BG_BLUR_STRONG_H, false},
-};
-static SceGxmFragmentProgram *s_target_colour_program = NULL;
-static SceGxmFragmentProgram *s_target_texture_program = NULL;
-static SceGxmShaderPatcherId s_colour_program_id = NULL;
-static SceGxmShaderPatcherId s_texture_program_id = NULL;
-static bool s_targets_tried = false;
-static bool s_targets_ok = false;
-
-/* The colour shaders are linked into libvita2d; vita2d does not expose their ids. */
-extern const SceGxmProgram color_v_gxp_start;
-extern const SceGxmProgram color_f_gxp_start;
-extern const SceGxmProgram texture_v_gxp_start;
-extern const SceGxmProgram texture_f_gxp_start;
-
-/* The background the geometry and targets were built for (the sentinel before the first sync). */
-#define BACKGROUND_UNSET (-1)
-static int s_built_background = BACKGROUND_UNSET;
-
-static bool s_ready = false;
-static bool s_geometry_valid = false;
-/* True when the built geometry includes the soft Glyphs symbols the blur base target draws. */
-static bool s_geometry_has_soft = false;
-static bool s_pool_warned = false;
-static bool s_crossfade_warned = false;
-static uint64_t s_last_update_us = 0;
 
 /* ============================================================================
  * Helpers
@@ -202,7 +128,7 @@ static void draw_pooled_scaled(SceGxmPrimitiveType mode, const vita2d_color_vert
   vita2d_color_vertex *dst = vita2d_pool_memalign(bytes, sizeof(vita2d_color_vertex));
   if (!dst) {
     if (!s_pool_warned) {
-      LOGE("UI/BACKGROUND vita2d pool exhausted, skipping draw (%zu bytes)", bytes);
+      LOGE("UI/BACKGROUND vita2d pool exhausted, skipping draw (%u bytes)", (unsigned)bytes);
       s_pool_warned = true;
     }
     return;
@@ -394,52 +320,102 @@ static void update_dust(float t) {
   }
 }
 
-/** True when the Glyphs scene is the selected background. */
-static bool glyphs_selected(void) {
-  return context.config.background == VITA_BACKGROUND_GLYPHS;
+/* ============================================================================
+ * Scenes and timing
+ * ============================================================================ */
+
+_Static_assert(sizeof(UiBgVertex) == sizeof(vita2d_color_vertex),
+               "UiBgVertex must match vita2d_color_vertex");
+
+/* Animations Off: every scene is shown as it is at this time (a pleasant moment of each). */
+#define STILL_TIME_S 3.0f
+/* Swell reads the hour this often (its sky changes slowly). */
+#define HOUR_REFRESH_US (60ULL * 1000000ULL)
+
+static UiBgMesh s_mesh;
+static bool s_geometry_valid = false;
+static uint64_t s_last_update_us = 0;
+/* What the current geometry was built for; a change rebuilds it at once. */
+static int s_built_background = -1;
+static float s_built_hour = -1.0f;
+static float s_hour = 21.0f;
+static uint64_t s_hour_read_us = 0;
+
+static bool legacy_selected(void) {
+  return context.config.background == VITA_BACKGROUND_LEGACY;
 }
 
-/**
- * Recomputes every moving vertex of the selected scene for the process time @p now_us. Glyphs
- * also builds its soft symbols when @p need_soft (the blur base target uses them); Waves has no
- * second set, so it reports the set as present to avoid a pointless rebuild.
- */
-static void update_geometry(uint64_t now_us, bool need_soft) {
-  const double now_ms = (double)now_us * UI_BG_MS_PER_US;
-  s_geometry_has_soft = need_soft || !glyphs_selected();
-  if (glyphs_selected()) {
-    ui_glyphs_update(now_ms, need_soft);
-  } else {
-    const float t = (float)now_ms;
+static UiBgScene scene_of(VitaChiakiBackground b) {
+  switch (b) {
+    case VITA_BACKGROUND_HALO:
+      return UI_BG_SCENE_HALO;
+    case VITA_BACKGROUND_SWELL:
+      return UI_BG_SCENE_SWELL;
+    case VITA_BACKGROUND_CREST:
+      return UI_BG_SCENE_CREST;
+    case VITA_BACKGROUND_LUMIERE:
+    default:
+      return UI_BG_SCENE_LUMIERE;
+  }
+}
+
+/* The local hour 0..24, read from the clock at most once a minute. */
+static float local_hour(uint64_t now_us) {
+  if (s_hour_read_us != 0 && now_us - s_hour_read_us < HOUR_REFRESH_US)
+    return s_hour;
+  SceDateTime t;
+  if (sceRtcGetCurrentClockLocalTime(&t) >= 0)
+    s_hour = (float)t.hour + (float)t.minute / 60.0f;
+  s_hour_read_us = now_us;
+  return s_hour;
+}
+
+/** Recomputes the selected scene's vertices for the process time @p now_us. */
+static void update_geometry(uint64_t now_us) {
+  const bool animate = context.config.background_animation;
+  if (legacy_selected()) {
+    const float t = animate ? (float)((double)now_us * UI_BG_MS_PER_US) : STILL_TIME_S * 1000.0f;
     for (int i = 0; i < UI_BG_RIBBON_COUNT; i++)
       update_ribbon(i, t);
     update_dust(t);
+  } else {
+    const UiRgb accent = ui_theme_current()->accent;
+    UiBgParams params = {
+        .t = animate ? (float)((double)now_us / 1000000.0) : STILL_TIME_S,
+        .accent = {accent.r, accent.g, accent.b},
+        .hour = local_hour(now_us),
+        .z = UI_BG_Z,
+    };
+    ui_bg_scene_build(&s_mesh, scene_of(context.config.background), &params);
+    s_built_hour = params.hour;
+    if (s_mesh.overflow && !s_pool_warned) {
+      LOGE("UI/BACKGROUND scene %d does not fit the mesh; some draws are left out",
+           (int)context.config.background);
+      s_pool_warned = true;
+    }
   }
   s_geometry_valid = true;
 }
 
-/**
- * Recomputes the vertices when the update interval has passed, or at once when @p need_soft and
- * the built geometry has no soft Glyphs symbols (the blur was just switched on). @p need_soft is
- * true when the blur base target is, or may be, drawn this frame. Returns true when it
- * recomputed, which also makes every blur target stale.
- */
-static bool refresh_geometry(bool slow, bool need_soft) {
-  uint64_t now_us = sceKernelGetProcessTimeWide();
-  uint64_t interval_us = (slow ? UI_BG_UPDATE_SLOW_US : UI_BG_UPDATE_US) - UI_BG_UPDATE_SLACK_US;
-  const bool soft_missing = need_soft && !s_geometry_has_soft;
-  if (s_geometry_valid && !soft_missing && now_us - s_last_update_us < interval_us)
-    return false;
-
-  update_geometry(now_us, need_soft);
+/** Recomputes the vertices when due. Animations Off: only when stale (scene, theme or hour). */
+static void refresh_geometry(bool slow) {
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (!context.config.background_animation) {
+    const bool hour_moved = context.config.background == VITA_BACKGROUND_SWELL &&
+                            fabsf(local_hour(now_us) - s_built_hour) >= 0.25f;
+    if (s_geometry_valid && !hour_moved)
+      return;
+  } else {
+    const uint64_t interval_us =
+        (slow ? UI_BG_UPDATE_SLOW_US : UI_BG_UPDATE_US) - UI_BG_UPDATE_SLACK_US;
+    if (s_geometry_valid && now_us - s_last_update_us < interval_us)
+      return;
+  }
+  update_geometry(now_us);
   s_last_update_us = now_us;
-  for (int i = 0; i < TARGET_COUNT; i++)
-    s_targets[i].valid = false;
-  return true;
 }
 
-/** Issues the Waves draws: backdrop, ribbons, dust. */
-static void draw_wave(void) {
+static void draw_legacy(void) {
   draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLES, s_backdrop, BACKDROP_VERTS);
   for (int i = 0; i < UI_BG_RIBBON_COUNT; i++) {
     draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, s_fill[i], RIBBON_STRIP_VERTS);
@@ -448,255 +424,19 @@ static void draw_wave(void) {
   draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLES, s_dust_verts, DUST_VERTS);
 }
 
-/**
- * Issues the Glyphs draws: the gradient, then all symbols in one triangle list. @p soft picks
- * the feathered symbols that suit the one-sample-per-texel blur base target (#400); the screen
- * always draws the hard ones.
- */
-static void draw_glyphs(bool soft) {
-  unsigned int count;
-  const vita2d_color_vertex *verts = ui_glyphs_gradient(&count);
-  draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLES, verts, count);
-  verts = soft ? ui_glyphs_symbols_soft(&count) : ui_glyphs_symbols(&count);
-  draw_pooled(SCE_GXM_PRIMITIVE_TRIANGLES, verts, count);
-}
-
-/** Issues the selected scene's draws for the screen. */
-static void draw_scene(void) {
-  if (glyphs_selected())
-    draw_glyphs(false);
-  else
-    draw_wave();
-}
-
-/** Issues the selected scene's draws for the blur base target (Waves is drawn as on screen). */
-static void draw_scene_for_base(void) {
-  if (glyphs_selected())
-    draw_glyphs(true);
-  else
-    draw_wave();
-}
-
-/* ============================================================================
- * Blur targets
- * ============================================================================ */
-
-/**
- * Creates one target: a render-target texture with bilinear filtering and clamped edges.
- * Returns NULL (after freeing) on failure.
- */
-static vita2d_texture *create_target(unsigned int w, unsigned int h) {
-  vita2d_texture *tex =
-      vita2d_create_empty_texture_rendertarget(w, h, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
-  if (!tex) {
-    LOGE("UI/BACKGROUND blur target %ux%u: allocation failed", w, h);
-    return NULL;
-  }
-
-  /* vita2d inits the surface with stride w, the texture reads rows padded to a multiple of 8 */
-  unsigned int stride =
-      (w + UI_BG_BLUR_STRIDE_ALIGN - 1) & ~(unsigned int)(UI_BG_BLUR_STRIDE_ALIGN - 1);
-  int err = sceGxmColorSurfaceInit(&tex->gxm_sfc, SCE_GXM_COLOR_FORMAT_A8B8G8R8,
-                                   SCE_GXM_COLOR_SURFACE_LINEAR, SCE_GXM_COLOR_SURFACE_SCALE_NONE,
-                                   SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT, w, h, stride,
-                                   vita2d_texture_get_datap(tex));
-  if (err < 0) {
-    LOGE("UI/BACKGROUND blur target %ux%u: surface init failed (0x%08x)", w, h, (unsigned)err);
-    vita2d_free_texture(tex);
-    return NULL;
-  }
-
-  vita2d_texture_set_filters(tex, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
-  sceGxmTextureSetUAddrMode(&tex->gxm_tex, SCE_GXM_TEXTURE_ADDR_CLAMP);
-  sceGxmTextureSetVAddrMode(&tex->gxm_tex, SCE_GXM_TEXTURE_ADDR_CLAMP);
-  return tex;
-}
-
-/**
- * Registers @p fragment and builds an MSAA-none fragment program from it with @p vertex and
- * @p blend (NULL replaces the destination). Returns false on failure, leaving nothing registered.
- */
-static bool create_program(const SceGxmProgram *fragment, const SceGxmProgram *vertex,
-                           const SceGxmBlendInfo *blend, SceGxmShaderPatcherId *id,
-                           SceGxmFragmentProgram **program) {
-  SceGxmShaderPatcher *patcher = vita2d_get_shader_patcher();
-  int err = sceGxmShaderPatcherRegisterProgram(patcher, fragment, id);
-  if (err < 0) {
-    LOGE("UI/BACKGROUND blur shader register failed (0x%08x)", (unsigned)err);
-    *id = NULL;
-    return false;
-  }
-  err =
-      sceGxmShaderPatcherCreateFragmentProgram(patcher, *id, SCE_GXM_OUTPUT_REGISTER_FORMAT_UCHAR4,
-                                               SCE_GXM_MULTISAMPLE_NONE, blend, vertex, program);
-  if (err < 0) {
-    LOGE("UI/BACKGROUND blur shader create failed (0x%08x)", (unsigned)err);
-    sceGxmShaderPatcherUnregisterProgram(patcher, *id);
-    *id = NULL;
-    *program = NULL;
-    return false;
-  }
-  return true;
-}
-
-/**
- * Builds the two fragment programs the target passes use, both for MSAA none (what the targets
- * are). The colour one is vita2d's shader with colour blended as normal alpha and destination
- * alpha blended as "over" (source alpha ONE, destination ONE_MINUS_SRC_ALPHA): over an opaque
- * destination that stays exactly 1, where vita2d's SRC_ALPHA factors would drop it to a*a+(1-a)
- * and let the clear colour show through the upscaled ribbons. The texture one copies the source
- * with no blending, so a halving replaces whatever the target held. Returns false on failure.
- */
-static bool create_target_programs(void) {
-  static const SceGxmBlendInfo colour_blend = {
-      .colorFunc = SCE_GXM_BLEND_FUNC_ADD,
-      .alphaFunc = SCE_GXM_BLEND_FUNC_ADD,
-      .colorSrc = SCE_GXM_BLEND_FACTOR_SRC_ALPHA,
-      .colorDst = SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-      .alphaSrc = SCE_GXM_BLEND_FACTOR_ONE,
-      .alphaDst = SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-      .colorMask = SCE_GXM_COLOR_MASK_ALL,
-  };
-  return create_program(&color_f_gxp_start, &color_v_gxp_start, &colour_blend, &s_colour_program_id,
-                        &s_target_colour_program) &&
-         create_program(&texture_f_gxp_start, &texture_v_gxp_start, NULL, &s_texture_program_id,
-                        &s_target_texture_program);
-}
-
-/** Releases whichever target programs exist. */
-static void free_target_programs(void) {
-  SceGxmShaderPatcher *patcher = vita2d_get_shader_patcher();
-  if (s_target_colour_program)
-    sceGxmShaderPatcherReleaseFragmentProgram(patcher, s_target_colour_program);
-  if (s_target_texture_program)
-    sceGxmShaderPatcherReleaseFragmentProgram(patcher, s_target_texture_program);
-  if (s_colour_program_id)
-    sceGxmShaderPatcherUnregisterProgram(patcher, s_colour_program_id);
-  if (s_texture_program_id)
-    sceGxmShaderPatcherUnregisterProgram(patcher, s_texture_program_id);
-  s_target_colour_program = NULL;
-  s_target_texture_program = NULL;
-  s_colour_program_id = NULL;
-  s_texture_program_id = NULL;
-}
-
-/**
- * Creates every target and both programs on first use, so None costs nothing. A failure is logged
- * once, frees everything, and leaves the background at level None for the rest of the run.
- */
-static bool blur_targets_ready(void) {
-  if (s_targets_tried)
-    return s_targets_ok;
-  s_targets_tried = true;
-
-  bool ok = create_target_programs();
-  for (int i = 0; ok && i < TARGET_COUNT; i++) {
-    s_targets[i].tex = create_target(s_targets[i].width, s_targets[i].height);
-    ok = s_targets[i].tex != NULL;
-  }
-  if (!ok) {
-    LOGE("UI/BACKGROUND blur unavailable (targets %ux%u, %ux%u, %ux%u, %ux%u), using blur None",
-         UI_BG_BLUR_BASE_W, UI_BG_BLUR_BASE_H, UI_BG_BLUR_SOFT_W, UI_BG_BLUR_SOFT_H,
-         UI_BG_BLUR_MID_W, UI_BG_BLUR_MID_H, UI_BG_BLUR_STRONG_W, UI_BG_BLUR_STRONG_H);
-    for (int i = 0; i < TARGET_COUNT; i++) {
-      vita2d_free_texture(s_targets[i].tex);
-      s_targets[i].tex = NULL;
-    }
-    free_target_programs();
-  }
-  s_targets_ok = ok;
-  return ok;
-}
-
-/** The blur level to draw this frame: the setting, or None when it is out of range or unusable. */
-static VitaChiakiBackgroundBlur active_blur(void) {
-  VitaChiakiBackgroundBlur blur = config_background_blur(&context.config);
-  if (blur <= VITA_BACKGROUND_BLUR_NONE || blur >= VITA_BACKGROUND_BLUR_COUNT)
-    return VITA_BACKGROUND_BLUR_NONE;
-  return blur_targets_ready() ? blur : VITA_BACKGROUND_BLUR_NONE;
-}
-
-/** The level the main scene draws: Soft shows the 240x136 one; Strong and Dark the 60x34 one. */
-static BlurTarget *target_for(VitaChiakiBackgroundBlur blur) {
-  return &s_targets[blur == VITA_BACKGROUND_BLUR_SOFT ? TARGET_SOFT : TARGET_SMALL];
-}
-
-/** Marks every level after @p id stale: they were averaged from a picture that just changed. */
-static void invalidate_after(int id) {
-  for (int i = id + 1; i < TARGET_COUNT; i++)
-    s_targets[i].valid = false;
-}
-
-/**
- * Renders the scene into the base target in a scene of its own. The scene scales the 960x544
- * geometry to the target size (the default viewport is the whole target), and the swapped-in
- * MSAA-none colour program makes the draws valid for it. Needs no clear: the opaque gradient
- * covers every pixel.
- */
-static void render_base(void) {
-  BlurTarget *base = &s_targets[TARGET_BASE];
-  SceGxmFragmentProgram *saved_program = _vita2d_colorFragmentProgram;
-  vita2d_start_drawing_advanced(base->tex, 0);
-  _vita2d_colorFragmentProgram = s_target_colour_program;
-  draw_scene_for_base();
-  _vita2d_colorFragmentProgram = saved_program;
-  vita2d_end_drawing();
-  base->valid = true;
-  invalidate_after(TARGET_BASE);
-}
-
-/**
- * Averages level @p id - 1 down 2:1 into level @p id, in a scene of its own. The source is drawn
- * as one quad covering the whole 960x544 space (vita2d's projection maps that to the whole
- * target) with texture coordinates 0 to 1, so each destination texel centre sits on the corner
- * shared by four source texels and bilinear filtering returns their exact mean. The no-blend
- * texture program replaces the destination.
- */
-static void render_halving(int id) {
-  BlurTarget *src = &s_targets[id - 1];
-  BlurTarget *dst = &s_targets[id];
-  SceGxmFragmentProgram *saved_program = _vita2d_textureFragmentProgram;
-  vita2d_start_drawing_advanced(dst->tex, 0);
-  _vita2d_textureFragmentProgram = s_target_texture_program;
-  vita2d_draw_texture_scale(src->tex, 0.0f, 0.0f, (float)VITA_WIDTH / (float)src->width,
-                            (float)VITA_HEIGHT / (float)src->height);
-  _vita2d_textureFragmentProgram = saved_program;
-  vita2d_end_drawing();
-  dst->valid = true;
-  invalidate_after(id);
-}
-
-/**
- * Brings the chain up to the level @p last (TARGET_SOFT or TARGET_SMALL) up to date, rendering
- * only the levels whose picture is stale. Levels after @p last are left alone (they stay stale
- * until a setting that needs them), so a live switch never shows a picture built from old
- * geometry.
- */
-static void render_chain(int last) {
-  if (!s_targets[TARGET_BASE].valid)
-    render_base();
-  for (int i = TARGET_BASE + 1; i <= last; i++) {
-    if (!s_targets[i].valid)
-      render_halving(i);
+static void draw_mesh(void) {
+  for (uint32_t i = 0; i < s_mesh.nd; i++) {
+    const UiBgDraw *d = &s_mesh.d[i];
+    draw_pooled(d->mode == UI_BG_DRAW_STRIP ? SCE_GXM_PRIMITIVE_TRIANGLE_STRIP
+                                            : SCE_GXM_PRIMITIVE_TRIANGLES,
+                (const vita2d_color_vertex *)&s_mesh.v[d->first], d->count);
   }
 }
 
-/** Fills the whole screen with @p colour. */
-static void draw_veil(uint32_t colour) {
-  vita2d_draw_rectangle(0.0f, 0.0f, (float)VITA_WIDTH, (float)VITA_HEIGHT, colour);
-}
-
-/* ============================================================================
- * Public API
- * ============================================================================ */
-
 /**
- * Brings the built vertices in line with the theme and the selected background. When the theme
- * changed it rebuilds the vertices that carry theme colours: the Waves backdrop gradient and
- * horizon glow, the Glyphs gradient and the vignette (same build functions, same arrays). The
- * moving vertices take their colour at every geometry update. When either changed, the geometry
- * and every blur target are stale (they hold the old colours or the other scene), so the next
- * frame recomputes them. Two compares when nothing changed.
+ * Brings the built vertices in line with the theme and the selected background: a new theme
+ * rebuilds Legacy's coloured static parts, and either change makes the geometry stale. Two
+ * compares when nothing changed.
  */
 static void sync_theme(void) {
   const UiTheme *theme = ui_theme_current();
@@ -706,112 +446,42 @@ static void sync_theme(void) {
   if (theme != s_built_theme) {
     build_backdrop();
     build_vignette();
-    ui_glyphs_build_gradient();
     s_built_theme = theme;
   }
   s_built_background = background;
   s_geometry_valid = false;
-  for (int i = 0; i < TARGET_COUNT; i++)
-    s_targets[i].valid = false;
 }
+
+/* ============================================================================
+ * Public API
+ * ============================================================================ */
 
 void ui_background_init(void) {
   if (s_ready)
     return;
   build_dust();
-  ui_glyphs_init();
   sync_theme();
   s_ready = true;
 }
 
 void ui_background_prepare(bool slow) {
+  (void)slow;
   vita2d_pool_reset();
-  if (!s_ready)
-    return;
-  sync_theme();
-
-  VitaChiakiBackgroundBlur blur = active_blur();
-  if (blur == VITA_BACKGROUND_BLUR_NONE)
-    return;
-
-  refresh_geometry(slow, true);
-  render_chain(blur == VITA_BACKGROUND_BLUR_SOFT ? TARGET_SOFT : TARGET_SMALL);
 }
 
 void ui_background_draw(bool slow) {
   if (!s_ready)
     return;
   sync_theme();
-
-  VitaChiakiBackgroundBlur blur = active_blur();
-  BlurTarget *target = blur == VITA_BACKGROUND_BLUR_NONE ? NULL : target_for(blur);
-  if (!target || !target->tex) {
-    refresh_geometry(slow, false);
-    draw_scene();
-    return;
-  }
-
-  vita2d_draw_texture_scale(target->tex, 0.0f, 0.0f, (float)VITA_WIDTH / (float)target->width,
-                            (float)VITA_HEIGHT / (float)target->height);
-  if (blur == VITA_BACKGROUND_BLUR_DARK) {
-    draw_veil(UI_GLASS_VEIL_DARK);
-    return;
-  }
-  if (blur == VITA_BACKGROUND_BLUR_STRONG)
-    draw_veil(UI_GLASS_FROST);
-  draw_veil(UI_GLASS_VEIL);
-}
-
-void ui_background_draw_sharp(bool slow) {
-  if (!s_ready)
-    return;
-  sync_theme();
-  refresh_geometry(slow, false);
-  draw_scene();
-}
-
-void ui_background_draw_crossfade(float blur_k) {
-  if (!s_ready)
-    return;
-  sync_theme();
-  if (blur_k >= 1.0f) {
-    ui_background_draw(false);
-    return;
-  }
-  const VitaChiakiBackgroundBlur blur = blur_k > 0.0f ? active_blur() : VITA_BACKGROUND_BLUR_NONE;
-  refresh_geometry(false, blur != VITA_BACKGROUND_BLUR_NONE);
-  draw_scene();
-  if (blur_k <= 0.0f)
-    return;
-
-  if (blur == VITA_BACKGROUND_BLUR_NONE) {
-    const VitaChiakiBackgroundBlur wanted = config_background_blur(&context.config);
-    if (wanted > VITA_BACKGROUND_BLUR_NONE && wanted < VITA_BACKGROUND_BLUR_COUNT &&
-        !s_crossfade_warned) {
-      LOGE("UI/BACKGROUND splash blur crossfade skipped, blur targets unavailable (level %d)",
-           (int)wanted);
-      s_crossfade_warned = true;
-    }
-    return;
-  }
-  const BlurTarget *target = target_for(blur);
-  if (!target->tex)
-    return;
-
-  vita2d_draw_texture_tint_scale(target->tex, 0.0f, 0.0f, (float)VITA_WIDTH / (float)target->width,
-                                 (float)VITA_HEIGHT / (float)target->height,
-                                 ui_color_scale_alpha(UI_WHITE_PCT(100), blur_k));
-  if (blur == VITA_BACKGROUND_BLUR_DARK) {
-    draw_veil(ui_color_scale_alpha(UI_GLASS_VEIL_DARK, blur_k));
-    return;
-  }
-  if (blur == VITA_BACKGROUND_BLUR_STRONG)
-    draw_veil(ui_color_scale_alpha(UI_GLASS_FROST, blur_k));
-  draw_veil(ui_color_scale_alpha(UI_GLASS_VEIL, blur_k));
+  refresh_geometry(slow);
+  if (legacy_selected())
+    draw_legacy();
+  else
+    draw_mesh();
 }
 
 void ui_background_draw_home_vignette(void) {
-  if (!s_ready)
+  if (!s_ready || !legacy_selected())
     return;
   sync_theme();
   const float k = ui_layer_factor();

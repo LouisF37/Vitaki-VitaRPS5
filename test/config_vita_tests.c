@@ -507,8 +507,8 @@ static void test_old_config_gets_new_field_defaults(void) {
 
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
-  assert(cfg.background == VITA_BACKGROUND_WAVES);
-  assert(config_background_blur(&cfg) == VITA_BACKGROUND_BLUR_NONE);
+  assert(cfg.background == VITA_BACKGROUND_LUMIERE);
+  assert(cfg.background_animation == true);
   assert(cfg.theme == VITA_THEME_OCEAN);
   assert(cfg.show_button_hints == true);
   assert(cfg.fps == CHIAKI_VIDEO_FPS_PRESET_60);
@@ -643,51 +643,55 @@ static void test_new_fields_survive_save_and_load(void) {
   assert(loaded.show_button_hints == false);
 }
 
-/* catches: the Glyphs choice being lost on save or load. */
+/* catches: a background or the Animations switch being lost on save or load, for every scene. */
 static void test_background_survives_save_and_load(void) {
-  reset_config_file();
-  VitaChiakiConfig cfg;
-  init_cfg(&cfg);
-  cfg.background = VITA_BACKGROUND_GLYPHS;
-  assert(config_serialize(&cfg));
+  for (int b = 0; b < VITA_BACKGROUND_COUNT; b++) {
+    reset_config_file();
+    VitaChiakiConfig cfg;
+    init_cfg(&cfg);
+    cfg.background = (VitaChiakiBackground)b;
+    cfg.background_animation = (b % 2) == 0;
+    assert(config_serialize(&cfg));
 
-  VitaChiakiConfig loaded;
-  init_cfg(&loaded);
-  assert(loaded.background == VITA_BACKGROUND_GLYPHS);
+    VitaChiakiConfig loaded;
+    init_cfg(&loaded);
+    assert(loaded.background == (VitaChiakiBackground)b);
+    assert(loaded.background_animation == ((b % 2) == 0));
+  }
 }
 
-/* catches (VitaPlay beta 2): a blur level saved before Background Blur was removed coming back,
- * or the old keys being written again. The menus are always sharp. */
+/* catches (VitaPlay): the old integer background (Waves or Glyphs) or blur keys being read or
+ * written again. Everyone moves to the new default, Light; the next save drops the old keys. */
 static void test_old_blur_keys_are_ignored_and_dropped(void) {
   reset_config_file();
   write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
                     "background = 1\nbackground_blur = 2\nbackground_blur_glyphs = 3\n");
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
-  assert(cfg.background == VITA_BACKGROUND_GLYPHS);
-  assert(config_background_blur(&cfg) == VITA_BACKGROUND_BLUR_NONE);
+  assert(cfg.background == VITA_BACKGROUND_LUMIERE);
   assert(config_serialize(&cfg));
   char *text = read_config_text();
   assert(text && strstr(text, "background_blur") == NULL);
+  assert(strstr(text, "\nbackground = ") == NULL);
+  assert(strstr(text, "background_scene = \"light\"") != NULL);
   free(text);
 }
 
-/* catches: a hand-edited or corrupt background value being trusted, which would select a
- * background that does not exist. */
+/* catches: a hand-edited or unknown scene name being trusted. */
 static void test_out_of_range_background_keys_are_rejected(void) {
-  const int bad_backgrounds[] = {-1, 2, 99};
-  for (size_t i = 0; i < sizeof(bad_backgrounds) / sizeof(bad_backgrounds[0]); i++) {
+  const char *bad[] = {"waves", "glyphs", "", "LIGHT"};
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
     char text[200];
     snprintf(text, sizeof(text),
              "[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
-             "background = %d\n",
-             bad_backgrounds[i]);
+             "background_scene = \"%s\"\n",
+             bad[i]);
     reset_config_file();
     write_config_text(text);
 
     VitaChiakiConfig cfg;
     init_cfg(&cfg);
-    assert(cfg.background == VITA_BACKGROUND_WAVES);
+    assert(cfg.background == VITA_BACKGROUND_LUMIERE);
   }
 }
 

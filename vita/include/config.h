@@ -25,16 +25,6 @@
  * PSN OAuth tokens invalidated by migrate_auth_provenance() in config.c. */
 #define PSN_AUTH_PROVENANCE_CURRENT 1
 
-/// Blur levels of the background renderer (SPEC C27). VitaPlay beta 2 removed the setting: only
-/// None is ever used (config_background_blur()).
-typedef enum vita_chiaki_background_blur_t {
-  VITA_BACKGROUND_BLUR_NONE = 0,
-  VITA_BACKGROUND_BLUR_SOFT,
-  VITA_BACKGROUND_BLUR_STRONG,
-  VITA_BACKGROUND_BLUR_DARK,
-  VITA_BACKGROUND_BLUR_COUNT
-} VitaChiakiBackgroundBlur;
-
 /// Colour theme of the XMB UI (issue #348). The integer is what is saved under settings.theme, so
 /// presets may only be appended before THEME_COUNT; reordering or inserting would recolour every
 /// existing user's saved choice.
@@ -47,12 +37,16 @@ typedef enum vita_chiaki_theme_t {
   VITA_THEME_COUNT
 } VitaChiakiTheme;
 
-/// Which picture is drawn behind menus (issue #375). The integer is what is saved under
-/// settings.background, so backgrounds may only be appended before BACKGROUND_COUNT; reordering or
-/// inserting would switch every existing user's saved choice.
+/// Which picture is drawn behind menus (VitaPlay, SPEC C27). Saved as text under
+/// settings.background_scene (config_values.c), so the order here is free. The old integer key
+/// `background` (Waves or Glyphs) is never read and the next save drops it: everyone starts on
+/// Light, the new default; Legacy VitaRPS5 is Mauricio's Waves.
 typedef enum vita_chiaki_background_t {
-  VITA_BACKGROUND_WAVES = 0,
-  VITA_BACKGROUND_GLYPHS,
+  VITA_BACKGROUND_LUMIERE = 0, /* "Light" */
+  VITA_BACKGROUND_HALO,
+  VITA_BACKGROUND_SWELL, /* "Houle" */
+  VITA_BACKGROUND_CREST, /* "Crete" */
+  VITA_BACKGROUND_LEGACY,
   VITA_BACKGROUND_COUNT
 } VitaChiakiBackground;
 
@@ -142,7 +136,8 @@ typedef struct vita_chiaki_config_t {
   VitaChiakiLatencyMode latency_mode;
   int away_bitrate;  // Away Bitrate: VITA_AWAY_BITRATE_AUTO or a VitaChiakiLatencyMode step
   VitaLoggingConfig logging;
-  VitaChiakiBackground background;  // Picture behind menus, default Waves
+  VitaChiakiBackground background;  // Picture behind menus, default Light
+  bool background_animation;        // Animations On (default) or Off: Off holds the picture still
   VitaChiakiTheme theme;            // XMB colour theme, default Ocean
   bool show_button_hints;    // Draw the button hint row on menus (not the in-stream exit hint)
   RoomIconTable room_icons;  // Per-console room icon choices, keyed by console MAC
@@ -153,12 +148,6 @@ void config_parse(VitaChiakiConfig *cfg);
  * (legacy_import.h); bytes_out (may be NULL) receives the size copied. Logged once logging is up.
  */
 LegacyImportResult config_legacy_import_result(size_t *bytes_out);
-
-/**
- * config_background_blur() - Always VITA_BACKGROUND_BLUR_NONE since VitaPlay beta 2, which removed
- * Background Blur; kept for the background renderer, whose blur chain is therefore never used.
- */
-VitaChiakiBackgroundBlur config_background_blur(const VitaChiakiConfig *cfg);
 
 /**
  * config_psn_account_id_in_use() - The account ID pairing and internet connect must use.

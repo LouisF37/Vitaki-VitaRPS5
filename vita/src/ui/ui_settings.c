@@ -287,13 +287,26 @@ static const SettingDef DISPLAY_ROWS[] = {
 
 /* Appearance */
 
+static bool animation_is_on(void) {
+  return context.config.background_animation;
+}
+
+static void animation_change(int step) {
+  (void)step;
+  context.config.background_animation = !context.config.background_animation;
+  ui_settings_persist_config();
+}
+
 static const SettingDef APPEARANCE_ROWS[] = {
     {"Background", UI_SETTING_CHOICE,
-     "The picture behind every menu. Waves is the XMB look. Glyphs is the older look with drifting "
-     "symbols.",
+     "The picture behind every menu. Light, Halo, Swell (lighter by day), Crest, or Legacy "
+     "VitaRPS5's waves.",
      NULL, background_text, background_change},
     {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
      NULL, theme_text, theme_change},
+    {"Animations", UI_SETTING_TOGGLE,
+     "Let the background move. Off holds it still. Nothing moves during a stream either way.",
+     animation_is_on, NULL, animation_change},
 };
 
 /* Controls */

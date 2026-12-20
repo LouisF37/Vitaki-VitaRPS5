@@ -451,7 +451,7 @@ static void splash_frame(bool *more_work) {
       LOGD("PIPE/UI_PREWARM_DONE us=%llu", (unsigned long long)sceKernelGetProcessTimeWide());
   }
   UI_DRAW_STATS_FRAME_BEGIN();
-  ui_background_draw_sharp(false);
+  ui_background_draw(false);
   ui_splash_draw();
   UI_DRAW_STATS_FRAME_END(DRAW_STATS_SPLASH_NAME);
   vita2d_end_drawing();
@@ -867,8 +867,7 @@ void draw_ui() {
       if (frozen) {
         ui_freeze_draw();
       } else if (splash_live) {
-        /* Sharp until Home starts to show, then the user's blur level fades in with it. */
-        ui_background_draw_crossfade(home_k);
+        ui_background_draw(false);
       } else {
         ui_background_draw(screen == UI_SCREEN_TYPE_WAKING ||
                            screen == UI_SCREEN_TYPE_RECONNECTING);

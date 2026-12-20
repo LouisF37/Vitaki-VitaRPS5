@@ -250,6 +250,7 @@ static void build_settings_rows(int group) {
     case UI_SETTINGS_GROUP_APPEARANCE:
       add_row("Background", ui_label_background(cfg->background), 0);
       add_row("Theme", ui_label_theme(cfg->theme), 0);
+      add_toggle_row("Animations", cfg->background_animation);
       break;
     case UI_SETTINGS_GROUP_CONTROLS:
       add_toggle_row("Microphone", cfg->microphone);

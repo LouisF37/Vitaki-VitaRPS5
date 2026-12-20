@@ -80,7 +80,19 @@ const char *ui_label_on_off(bool on) {
 }
 
 const char *ui_label_background(VitaChiakiBackground background) {
-  return background == VITA_BACKGROUND_GLYPHS ? "Glyphs" : "Waves";
+  switch (background) {
+    case VITA_BACKGROUND_HALO:
+      return "Halo";
+    case VITA_BACKGROUND_SWELL:
+      return "Swell";
+    case VITA_BACKGROUND_CREST:
+      return "Crest";
+    case VITA_BACKGROUND_LEGACY:
+      return "Legacy VitaRPS5";
+    case VITA_BACKGROUND_LUMIERE:
+    default:
+      return "Light";
+  }
 }
 
 const char *ui_label_theme(VitaChiakiTheme theme) {
