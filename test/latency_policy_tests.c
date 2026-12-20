@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native (non-Vita) tests for the Latency Mode start-bitrate policy (GH #420): each mode asks
-// the console for its own bitrate, the Internet/PSN cap wins when lower, and the one-time "move
-// everyone to Max" migration fires once without undoing a later user choice.
+// the console for its own bitrate, the Internet/PSN path starts at the Away Bitrate (Auto: three
+// quarters of the mode's bitrate), and the one-time "move everyone to Max" migration fires once
+// without undoing a later user choice.
 // `./tools/build.sh test` only cross-compiles for arm-vita-eabi and never executes, so run
 // these natively:
 //
@@ -13,45 +14,56 @@
 #include <assert.h>
 #include <stdio.h>
 
-#include "host_constants.h"
 #include "latency_policy.h"
 
-/* catches: a step asking for the wrong bitrate on a home network (the Extreme step's 10 Mbps
- * included), or a new step added without a ladder value. Every mode asks for exactly its ladder
- * value, nothing is capped. */
+/* catches: a step asking for the wrong bitrate on a home network (the Max+ step's 8 Mbps and the
+ * Extreme step's 10 Mbps included), or a new step added without a ladder value. Every mode asks
+ * for exactly its ladder value, whatever the Away Bitrate says. */
 static void test_home_network_uses_the_ladder(void) {
-  const unsigned int expected[] = {1500, 2500, 3500, 4500, 6000, 10000};
+  const unsigned int expected[] = {1500, 2500, 3500, 4500, 6000, 8000, 10000};
+  assert(sizeof(expected) / sizeof(expected[0]) == VITA_LATENCY_MODE_COUNT);
   for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
-    unsigned int uncapped = 99;
-    assert(latency_policy_start_kbps((VitaChiakiLatencyMode)mode, false, &uncapped) ==
-           expected[mode]);
-    assert(uncapped == 0);
+    unsigned int home = 99;
+    assert(latency_policy_start_kbps((VitaChiakiLatencyMode)mode, false, VITA_AWAY_BITRATE_AUTO,
+                                     &home) == expected[mode]);
+    assert(home == 0);
+    assert(latency_policy_start_kbps((VitaChiakiLatencyMode)mode, false,
+                                     VITA_LATENCY_MODE_ULTRA_LOW, NULL) == expected[mode]);
   }
 }
 
-/* catches: the Internet/PSN cap not lowering the 10 Mbps Extreme step, or the uncapped value
- * going unreported. The lower of mode and cap wins; the uncapped value is reported only when the
- * cap actually lowered it (the Retrying-at screen and the log use that). */
-static void test_psn_cap_lowest_wins(void) {
-  unsigned int uncapped = 0;
-  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_ULTRA_LOW, true, &uncapped) == 1500);
-  assert(uncapped == 0);
-  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_BALANCED, true, &uncapped) ==
-         PSN_REMOTE_BITRATE_CAP_KBPS);
-  assert(uncapped == 0);
-  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_MAX, true, &uncapped) ==
-         PSN_REMOTE_BITRATE_CAP_KBPS);
-  assert(uncapped == 6000);
-  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_HIGH, true, NULL) ==
-         PSN_REMOTE_BITRATE_CAP_KBPS);
-  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_EXTREME, true, &uncapped) ==
-         PSN_REMOTE_BITRATE_CAP_KBPS);
-  assert(uncapped == 10000);
+/* catches: Auto away not being three quarters of the home bitrate rounded to 100 kbps (VitaMoon's
+ * rule), or the home value going unreported on the PSN path (the log uses it). */
+static void test_psn_auto_is_three_quarters(void) {
+  const unsigned int expected[] = {1100, 1900, 2600, 3400, 4500, 6000, 7500};
+  for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
+    unsigned int home = 0;
+    assert(latency_policy_start_kbps((VitaChiakiLatencyMode)mode, true, VITA_AWAY_BITRATE_AUTO,
+                                     &home) == expected[mode]);
+    assert(home == latency_policy_kbps((VitaChiakiLatencyMode)mode));
+    assert(latency_policy_away_kbps((VitaChiakiLatencyMode)mode, VITA_AWAY_BITRATE_AUTO) ==
+           expected[mode]);
+  }
+}
+
+/* catches: a chosen away step being scaled or capped, or an out-of-range stored value not falling
+ * back to Auto. A fixed step is used as it is, above the home bitrate too. */
+static void test_psn_fixed_step_used_as_is(void) {
+  unsigned int home = 0;
+  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_MAX, true, VITA_LATENCY_MODE_MAX_PLUS,
+                                   &home) == 8000);
+  assert(home == 6000);
+  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_LOW, true, VITA_LATENCY_MODE_EXTREME, NULL) ==
+         10000);
+  assert(latency_policy_start_kbps(VITA_LATENCY_MODE_EXTREME, true, VITA_LATENCY_MODE_BALANCED,
+                                   NULL) == 3500);
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_COUNT) == 4500);
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, -7) == 4500);
 }
 
 /* catches: the one-time Max migration firing again and overwriting a later choice, Extreme
- * included. An old config (marker 0) with any saved mode goes to Max once; after the marker is saved, the
- * user's later choice survives every following load. */
+ * included. An old config (marker 0) with any saved mode goes to Max once; after the marker is
+ * saved, the user's later choice survives every following load. */
 static void test_migration_fires_once_and_choice_sticks(void) {
   VitaChiakiLatencyMode mode = VITA_LATENCY_MODE_ULTRA_LOW;
   int marker = 0;
@@ -71,7 +83,8 @@ static void test_migration_fires_once_and_choice_sticks(void) {
 
 int main(void) {
   test_home_network_uses_the_ladder();
-  test_psn_cap_lowest_wins();
+  test_psn_auto_is_three_quarters();
+  test_psn_fixed_step_used_as_is();
   test_migration_fires_once_and_choice_sticks();
   printf("latency_policy_tests: all passed\n");
   return 0;

@@ -57,6 +57,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->show_network_indicator = true;
   cfg->show_stream_exit_hint = true;
   cfg->latency_mode = VITA_LATENCY_MODE_MAX;
+  cfg->away_bitrate = VITA_AWAY_BITRATE_AUTO;
   cfg->stretch_video = false;
   cfg->send_actual_start_bitrate = true;
   cfg->clamp_soft_restart_bitrate = true;
@@ -458,6 +459,20 @@ static void parse_theme(VitaChiakiConfig *cfg, toml_table_t *settings) {
  * parse_background — Reads settings.background. A missing key keeps the default; a value outside
  * the VitaChiakiBackground range is not trusted and resets to Waves.
  */
+/**
+ * Load the Away Bitrate (config key away_bitrate): "auto" or a Latency Mode key such as "max".
+ * Absent or unknown text keeps the default, Auto.
+ */
+static void parse_away_bitrate(VitaChiakiConfig *cfg, toml_table_t *settings) {
+  if (!settings)
+    return;
+  toml_datum_t datum = toml_string_in(settings, "away_bitrate");
+  if (!datum.ok)
+    return;
+  cfg->away_bitrate = parse_away_bitrate_value(datum.u.s);
+  free(datum.u.s);
+}
+
 static void parse_background(VitaChiakiConfig *cfg, toml_table_t *settings) {
   if (!settings)
     return;
@@ -691,6 +706,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   parse_latency_mode_with_migration(cfg, settings, parsed, &migrated_legacy_settings,
                                     &migrated_root_settings);
   migrate_latency_mode(cfg, &migrated_latency_mode);
+  parse_away_bitrate(cfg, settings);
   parse_background(cfg, settings);
   parse_theme(cfg, settings);
 
@@ -907,6 +923,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   };
   serialize_bool_settings(fp, bool_settings, sizeof(bool_settings) / sizeof(bool_settings[0]));
   fprintf(fp, "latency_mode = \"%s\"\n", serialize_latency_mode(cfg->latency_mode));
+  fprintf(fp, "away_bitrate = \"%s\"\n", serialize_away_bitrate(cfg->away_bitrate));
   fprintf(fp, "background = %d\n", (int)cfg->background);
   fprintf(fp, "theme = %d\n", (int)cfg->theme);
 

@@ -35,10 +35,11 @@ const bannerPill=r=>`<span class="pill warn ban"><span>Streaming stopped:</span>
 
 /* ---------- settings (inventory: all 16 minus Show Navigation Labels) ---------- */
 const GROUPS=['Video','Network','Display','Appearance','Controls','Advanced'];
-const LAT=['Ultra Low (~1.5 Mbps)','Low (~2.5 Mbps)','Balanced (~3.5 Mbps)','High (~4.5 Mbps)','Max (~6 Mbps)','Extreme (~10 Mbps)'];
+const LAT=['Ultra Low (~1.5 Mbps)','Low (~2.5 Mbps)','Balanced (~3.5 Mbps)','High (~4.5 Mbps)','Max (~6 Mbps)','Max+ (~8 Mbps)','Extreme (~10 Mbps)'];
 const SETTINGS=[
  {id:'quality',g:0,label:'Quality Preset',type:'choice',opts:['360p','540p','720p','1080p'],v:1,desc:'Video resolution requested from the console. 1080p is limited to 30 FPS.'},
- {id:'latency',g:0,label:'Latency Mode',type:'choice',opts:LAT,v:2,desc:'Sets the target bitrate. Higher looks better but needs a stronger connection.'},
+ {id:'latency',g:0,label:'Latency Mode',type:'choice',opts:LAT,v:2,desc:'Bitrate on your local network. Higher looks better but needs a stronger connection.'},
+ {id:'away',g:0,label:'Away Bitrate',type:'choice',opts:['Auto (~2.6 Mbps)'].concat(LAT),v:0,desc:'Bitrate when playing over the Internet. Auto is three quarters of the Latency Mode bitrate.'},
  {id:'fps',g:0,label:'FPS Target',type:'choice',opts:['30 FPS','60 FPS'],v:0,desc:'Frame rate requested from the console.'},
  {id:'fill',g:0,label:'Fill Screen',type:'toggle',v:false,desc:'Stretch the video to fill the whole screen.'},
  {id:'disc',g:1,label:'Auto Discovery',type:'toggle',v:true,desc:'Find consoles on your network automatically. Takes effect the next time the app starts.'},

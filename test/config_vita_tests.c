@@ -260,6 +260,45 @@ static void test_latency_mode_roundtrip_every_step(void) {
   }
 }
 
+/* catches: an Away Bitrate value (Auto or any step, Max+ included) the loader does not read back,
+ * an absent key not defaulting to Auto, and an unknown value not falling back to Auto (the latency
+ * parser alone would turn unknown text into Max). */
+static void test_away_bitrate_roundtrip_and_default(void) {
+  for (int away = VITA_AWAY_BITRATE_AUTO; away < VITA_LATENCY_MODE_COUNT; away++) {
+    reset_config_file();
+    VitaChiakiConfig cfg;
+    init_cfg(&cfg);
+    cfg.away_bitrate = away;
+    assert(config_serialize(&cfg));
+
+    VitaChiakiConfig loaded;
+    init_cfg(&loaded);
+    assert(loaded.away_bitrate == away);
+  }
+
+  reset_config_file();
+  write_config_text(
+      "[general]\n"
+      "version = 1\n"
+      "\n"
+      "[settings]\n"
+      "show_latency = true\n");
+  VitaChiakiConfig absent;
+  init_cfg(&absent);
+  assert(absent.away_bitrate == VITA_AWAY_BITRATE_AUTO);
+
+  reset_config_file();
+  write_config_text(
+      "[general]\n"
+      "version = 1\n"
+      "\n"
+      "[settings]\n"
+      "away_bitrate = \"warp\"\n");
+  VitaChiakiConfig unknown;
+  init_cfg(&unknown);
+  assert(unknown.away_bitrate == VITA_AWAY_BITRATE_AUTO);
+}
+
 static void test_legacy_section_migration(void) {
   reset_config_file();
   write_config_text(
@@ -915,6 +954,7 @@ void run_token_crypto_tests(void);
 int main(void) {
   token_crypto_set_test_device_id(DEVICE_ID_A);
   test_latency_mode_roundtrip_every_step();
+  test_away_bitrate_roundtrip_and_default();
   test_legacy_section_migration();
   test_root_level_fallback_migration();
   test_legacy_bool_and_latency_migration();

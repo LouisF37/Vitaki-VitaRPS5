@@ -86,7 +86,8 @@ LossDetectionProfile host_loss_profile_for_mode(VitaChiakiLatencyMode mode) {
       profile.burst_frame_threshold = 6;
       break;
     case VITA_LATENCY_MODE_MAX:
-    case VITA_LATENCY_MODE_EXTREME: /* same loss tolerance as Max */
+    case VITA_LATENCY_MODE_MAX_PLUS: /* same loss tolerance as Max */
+    case VITA_LATENCY_MODE_EXTREME:  /* same loss tolerance as Max */
       profile.window_us = LOSS_PROFILE_WINDOW_MAX_US;
       profile.min_frames = 6;
       profile.event_threshold = 4;
@@ -108,11 +109,12 @@ void host_adjust_loss_profile_with_metrics(LossDetectionProfile *profile) {
     profile->event_threshold--;
   }
 
-  // The bitrate the stream actually started at: on the Internet/PSN path that is the capped value,
-  // so a Max setting capped to 3.5 Mbps is not read as a 40% shortfall.
+  // The bitrate the stream actually started at: on the Internet/PSN path that is the Away Bitrate,
+  // so a lower away start is not read as a shortfall.
   float target_mbps =
       (float)latency_policy_start_kbps(context.config.latency_mode,
-                                       context.stream.last_connect_used_psn_holepunch, NULL) /
+                                       context.stream.last_connect_used_psn_holepunch,
+                                       context.config.away_bitrate, NULL) /
       1000.0f;
   float measured_mbps = context.stream.measured_bitrate_mbps;
   bool bitrate_known = measured_mbps > 0.01f && target_mbps > 0.0f;

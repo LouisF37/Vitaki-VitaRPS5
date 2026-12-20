@@ -14,12 +14,19 @@
 unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode);
 
 /**
- * latency_policy_start_kbps() - The bitrate a connection actually starts at: the mode's kbps,
- * and on the Internet/PSN path never more than PSN_REMOTE_BITRATE_CAP_KBPS (lower wins).
- * @uncapped_kbps: if not NULL, receives the mode's kbps when the cap lowered it, else 0.
+ * latency_policy_away_kbps() - The bitrate a connection over the Internet (the PSN path) starts
+ * at: the step @away_bitrate names, or with VITA_AWAY_BITRATE_AUTO (or any value outside the
+ * steps) three quarters of @mode's bitrate, rounded to the nearest 100 kbps.
+ */
+unsigned int latency_policy_away_kbps(VitaChiakiLatencyMode mode, int away_bitrate);
+
+/**
+ * latency_policy_start_kbps() - The bitrate a connection actually starts at: the mode's kbps on
+ * the local network, latency_policy_away_kbps() on the Internet/PSN path.
+ * @home_kbps: if not NULL, receives the mode's kbps on the PSN path (for the log), else 0.
  */
 unsigned int latency_policy_start_kbps(VitaChiakiLatencyMode mode, bool psn_remote,
-                                       unsigned int *uncapped_kbps);
+                                       int away_bitrate, unsigned int *home_kbps);
 
 /**
  * latency_policy_migrate() - Apply the one-time Max migration.

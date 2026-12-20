@@ -13,6 +13,10 @@ typedef enum migration_source_t {
 ChiakiVideoResolutionPreset parse_resolution_preset(const char *preset);
 VitaChiakiLatencyMode parse_latency_mode(const char *mode);
 const char *serialize_latency_mode(VitaChiakiLatencyMode mode);
+/** "auto" -> VITA_AWAY_BITRATE_AUTO, a Latency Mode key -> that step; anything else -> Auto. */
+int parse_away_bitrate_value(const char *value);
+/** VITA_AWAY_BITRATE_AUTO -> "auto", a step -> its Latency Mode key (Auto when out of range). */
+const char *serialize_away_bitrate(int away_bitrate);
 bool get_circle_btn_confirm_default(void);
 const char *serialize_resolution_preset(ChiakiVideoResolutionPreset preset);
 

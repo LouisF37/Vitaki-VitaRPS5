@@ -216,12 +216,13 @@ uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn
     fps = CHIAKI_VIDEO_FPS_PRESET_30;
   chiaki_connect_video_profile_preset(profile, resolution, fps);
   /* The start bitrate is the user's Latency Mode (GH #420), not the preset's. On the PSN/internet
-   * path it is capped at PSN_REMOTE_BITRATE_CAP_KBPS (3.5 Mbps), lower of the two wins: 6 Mbps
-   * saturates Vita 802.11g Wi-Fi combined with a typical home upstream, and PS5 does not support
-   * mid-session bitrate renegotiation, so the start value is final. */
-  uint32_t uncapped = 0;
-  profile->bitrate = latency_policy_start_kbps(context.config.latency_mode, psn_remote, &uncapped);
-  return uncapped;
+   * path it is the Away Bitrate (VitaPlay): Auto is three quarters of the Latency Mode bitrate, as
+   * in VitaMoon, or the step the user chose. It replaced Mauricio's fixed 3.5 Mbps cap. PS5 does
+   * not support mid-session bitrate renegotiation, so the start value is final. */
+  uint32_t home = 0;
+  profile->bitrate = latency_policy_start_kbps(context.config.latency_mode, psn_remote,
+                                               context.config.away_bitrate, &home);
+  return home;
 }
 
 int host_stream(VitaChiakiHost *host) {
@@ -323,15 +324,16 @@ int host_stream(VitaChiakiHost *host) {
   }
 
   ChiakiConnectVideoProfile profile = {};
-  uint32_t uncapped_kbps = host_default_video_profile(&profile, psn_remote);
+  uint32_t home_kbps = host_default_video_profile(&profile, psn_remote);
   LOGD("Bitrate policy: latency_mode=%s (%u kbps @ %ux%u)",
-       serialize_latency_mode(context.config.latency_mode),
-       uncapped_kbps ? uncapped_kbps : profile.bitrate, profile.width, profile.height);
+       serialize_latency_mode(context.config.latency_mode), home_kbps ? home_kbps : profile.bitrate,
+       profile.width, profile.height);
   if (context.config.resolution == CHIAKI_VIDEO_RESOLUTION_PRESET_1080p)
     LOGD("1080p fps override: resolution=1080p fps_setting=%u requested_fps=%u",
          (unsigned)context.config.fps, profile.max_fps);
-  if (uncapped_kbps)
-    LOGD("PSN path: clamped bitrate %u -> %u kbps", uncapped_kbps, profile.bitrate);
+  if (home_kbps)
+    LOGD("PSN path: away_bitrate=%s, %u kbps (home %u kbps)",
+         serialize_away_bitrate(context.config.away_bitrate), profile.bitrate, home_kbps);
   if (context.stream.recovery_active) {
     LOGD("Recovery reconnect attempt %u/%u (cause: %s): latency-mode bitrate, no recovery override",
          context.stream.loss_retry_attempts, LOSS_RETRY_MAX_ATTEMPTS,
@@ -526,13 +528,16 @@ int host_stream(VitaChiakiHost *host) {
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
-        "latency_mode=%d|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|show_latency=%d|"
+        "latency_mode=%s|away_bitrate=%s|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|"
+        "show_latency=%d|"
         "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
         "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|fast_idr=%d|"
         "smooth_catchup=%d|faster_input=%d|zero_loss=%d|relaunch_pct=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
-        profile.height, profile.max_fps, profile.bitrate, (int)context.config.latency_mode,
+        profile.height, profile.max_fps, profile.bitrate,
+        serialize_latency_mode(context.config.latency_mode),
+        serialize_away_bitrate(context.config.away_bitrate),
         context.config.send_actual_start_bitrate ? 1 : 0,
         context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0,
         context.config.long_decode_queue ? 1 : 0, context.config.spaced_decoder_calls ? 1 : 0,

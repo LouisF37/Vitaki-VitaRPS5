@@ -233,6 +233,7 @@ static void build_settings_rows(int group) {
     case UI_SETTINGS_GROUP_VIDEO:
       add_row("Quality Preset", ui_label_resolution(cfg->resolution), 0);
       add_row("Latency Mode", ui_label_latency_mode(cfg->latency_mode), 0);
+      add_row("Away Bitrate", ui_label_away_bitrate(cfg->away_bitrate, cfg->latency_mode), 0);
       add_row("FPS Target", ui_label_fps(cfg->fps), 0);
       add_toggle_row("Fill Screen", cfg->stretch_video);
       break;

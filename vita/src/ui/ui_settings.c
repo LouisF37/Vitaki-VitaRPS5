@@ -95,6 +95,17 @@ static void latency_change(int step) {
   ui_settings_persist_config();
 }
 
+static const char *away_text(void) {
+  return ui_label_away_bitrate(context.config.away_bitrate, context.config.latency_mode);
+}
+
+/* Auto, then every Latency Mode step from the lowest: index 0 is Auto (VITA_AWAY_BITRATE_AUTO). */
+static void away_change(int step) {
+  const int index = wrap_index(context.config.away_bitrate + 1, step, VITA_LATENCY_MODE_COUNT + 1);
+  context.config.away_bitrate = index - 1;
+  ui_settings_persist_config();
+}
+
 /** FPS Target is locked while the chosen resolution streams at 30 fps whatever it says. */
 static bool fps_is_locked(void) {
   return host_resolution_forces_30fps(context.config.resolution);
@@ -127,8 +138,11 @@ static const SettingDef VIDEO_ROWS[] = {
      "Video resolution requested from the console. 1080p is limited to 30 FPS.", NULL, quality_text,
      quality_change},
     {"Latency Mode", UI_SETTING_CHOICE,
-     "Sets the target bitrate. Higher looks better but needs a stronger connection.", NULL,
+     "Bitrate on your local network. Higher looks better but needs a stronger connection.", NULL,
      latency_text, latency_change},
+    {"Away Bitrate", UI_SETTING_CHOICE,
+     "Bitrate when playing over the Internet. Auto is three quarters of the Latency Mode bitrate.",
+     NULL, away_text, away_change},
     {"FPS Target", UI_SETTING_CHOICE, "Frame rate requested from the console.", NULL, fps_text,
      fps_change, fps_is_locked, FPS_LOCK_TAG,
      "Fixed at 30 FPS at 1080p. The Vita cannot decode 1080p any faster, and above about 42 FPS "

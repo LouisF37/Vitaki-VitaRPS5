@@ -87,10 +87,10 @@ void host_free(VitaChiakiHost *host);
 bool host_in_active_use(const VitaChiakiHost *host);
 
 /* Fills *profile with the video profile a normal connect starts with: the resolution/fps preset
- * (unsupported 720p/1080p forced to 540p), with the start bitrate capped for the PSN/internet
- * path when psn_remote is true. host_stream() and the hard-fallback recovery state both use it,
- * so a recovery reconnect is by construction the same as a fresh connect. Returns the bitrate
- * the PSN cap replaced, or 0 when no cap applied. */
+ * (unsupported 720p/1080p forced to 540p), with the Away Bitrate as start bitrate on the
+ * PSN/internet path when psn_remote is true. host_stream() and the hard-fallback recovery state
+ * both use it, so a recovery reconnect is by construction the same as a fresh connect. Returns
+ * the Latency Mode (home) bitrate when the Away Bitrate applied, or 0 on the local network. */
 uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn_remote);
 
 /* True when @resolution is streamed at 30 fps whatever the FPS Target says (1080p, #473). The

@@ -498,6 +498,7 @@ add_test(NAME vitarps5_manual_host_discovery_tests COMMAND manual_host_discovery
 add_executable(ui_connection_ip_tests
     ui_connection_ip_tests.c
     ../vita/src/ui/ui_value_labels.c
+    ../vita/src/latency_policy.c
     ../vita/src/ui/ui_console_status.c
     ../vita/src/ip_address.c
 )

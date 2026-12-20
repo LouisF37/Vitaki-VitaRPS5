@@ -140,6 +140,7 @@ typedef struct vita_chiaki_config_t {
   int last_session_height;    // 360, 540, 720 or 1080
   int last_session_fps;       // 30 or 60
   VitaChiakiLatencyMode latency_mode;
+  int away_bitrate;  // Away Bitrate: VITA_AWAY_BITRATE_AUTO or a VitaChiakiLatencyMode step
   VitaLoggingConfig logging;
   VitaChiakiBackground background;  // Picture behind menus, default Waves
   VitaChiakiTheme theme;            // XMB colour theme, default Ocean

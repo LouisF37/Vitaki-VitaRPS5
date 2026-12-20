@@ -6,9 +6,11 @@
 #include "ui/ui_value_labels.h"
 
 #include <stddef.h>
+#include <stdio.h>
 #include <time.h>
 
 #include "context.h"
+#include "latency_policy.h"
 #include "psn_auth.h"
 #include "ui/ui_console_cards.h"
 
@@ -48,12 +50,29 @@ const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
       return "High (~4.5 Mbps)";
     case VITA_LATENCY_MODE_MAX:
       return "Max (~6 Mbps)";
+    case VITA_LATENCY_MODE_MAX_PLUS:
+      return "Max+ (~8 Mbps)";
     case VITA_LATENCY_MODE_EXTREME:
       return "Extreme (~10 Mbps)";
     case VITA_LATENCY_MODE_BALANCED:
     default:
       return "Balanced (~3.5 Mbps)";
   }
+}
+
+const char *ui_label_away_bitrate(int away_bitrate, VitaChiakiLatencyMode home_mode) {
+  if (away_bitrate >= 0 && away_bitrate < VITA_LATENCY_MODE_COUNT)
+    return ui_label_latency_mode((VitaChiakiLatencyMode)away_bitrate);
+  /* Auto: the bitrate it gives for the current Latency Mode, e.g. "Auto (~4.5 Mbps)". Formatted
+   * into a static buffer: only the UI thread calls this, and no memory is allocated. */
+  static char auto_label[32];
+  const unsigned int kbps = latency_policy_away_kbps(home_mode, VITA_AWAY_BITRATE_AUTO);
+  if (kbps % 1000u == 0)
+    snprintf(auto_label, sizeof(auto_label), "Auto (~%u Mbps)", kbps / 1000u);
+  else
+    snprintf(auto_label, sizeof(auto_label), "Auto (~%u.%u Mbps)", kbps / 1000u,
+             (kbps % 1000u) / 100u);
+  return auto_label;
 }
 
 const char *ui_label_on_off(bool on) {

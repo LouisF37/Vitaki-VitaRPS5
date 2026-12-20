@@ -26,6 +26,8 @@ VitaChiakiLatencyMode parse_latency_mode(const char *mode) {
     return VITA_LATENCY_MODE_HIGH;
   if (strcmp(mode, "max") == 0)
     return VITA_LATENCY_MODE_MAX;
+  if (strcmp(mode, "max_plus") == 0)
+    return VITA_LATENCY_MODE_MAX_PLUS;
   if (strcmp(mode, "extreme") == 0)
     return VITA_LATENCY_MODE_EXTREME;
   if (strcmp(mode, "balanced") == 0)
@@ -43,12 +45,32 @@ const char *serialize_latency_mode(VitaChiakiLatencyMode mode) {
       return "high";
     case VITA_LATENCY_MODE_MAX:
       return "max";
+    case VITA_LATENCY_MODE_MAX_PLUS:
+      return "max_plus";
     case VITA_LATENCY_MODE_EXTREME:
       return "extreme";
     case VITA_LATENCY_MODE_BALANCED:
     default:
       return "balanced";
   }
+}
+
+#define AWAY_BITRATE_AUTO_KEY "auto"
+
+int parse_away_bitrate_value(const char *value) {
+  if (!value || strcmp(value, AWAY_BITRATE_AUTO_KEY) == 0)
+    return VITA_AWAY_BITRATE_AUTO;
+  /* parse_latency_mode() maps unknown text to Max: accept only a key that round-trips. */
+  VitaChiakiLatencyMode mode = parse_latency_mode(value);
+  if (strcmp(serialize_latency_mode(mode), value) != 0)
+    return VITA_AWAY_BITRATE_AUTO;
+  return (int)mode;
+}
+
+const char *serialize_away_bitrate(int away_bitrate) {
+  if (away_bitrate < 0 || away_bitrate >= VITA_LATENCY_MODE_COUNT)
+    return AWAY_BITRATE_AUTO_KEY;
+  return serialize_latency_mode((VitaChiakiLatencyMode)away_bitrate);
 }
 
 bool get_circle_btn_confirm_default(void) {
