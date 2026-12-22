@@ -120,7 +120,7 @@ libcurl's `getaddrinfo` path is broken on Vita, so Sony hosts and STUN hosts are
 
 ## Known limits and open issues
 
-- **NAT.** Hole punching can fail on networks that do not allow it (phone hotspots are a known case): the log shows `Failed to find reachable candidate for control connection` and the user sees "Failed to establish PSN control channel" (`psn_remote.c`, punch ctrl step). Sony's own app fails the same way there. UPnP helps on home routers. Failure classification and hints are issue #89.
+- **NAT.** Hole punching can fail on networks that do not allow it (phone hotspots are a known case): the log shows `Failed to find reachable candidate for control connection` and, since VitaPlay 0.1.28, the user sees "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's hotspot." (before: "Failed to establish PSN control channel", still shown for other failures of that step; see "VitaPlay 0.1.28" below). Sony's own app fails the same way there. UPnP helps on home routers. Failure classification and hints are issue #89.
 - **No message when a console has no seed host**; it just does not appear (issue #85).
 - **PS5 only** in the device list; the library rejects non-PS5 device-list requests with CHIAKI_ERR_INVALID_DATA (issue #93, fixed in PR #430).
 - **Account id mismatch.** Registration fails with PS5 error CE-110032-7 when the id sent is not the account signed in on the PS5. Startup now refreshes the id from the registry, and pairing is blocked on the Vita (no request sent) when the id is missing or all zero (issue #270). The user can also type an account id instead of using the Vita's (#201, see "Account ids").
@@ -129,6 +129,27 @@ libcurl's `getaddrinfo` path is broken on Vita, so Sony hosts and STUN hosts are
 - **Display:** the Connection card shows the console name, not the IP, for PSN hosts (issue #94).
 - **TLS fragility** until all intermediates are pre-bundled (issue #269).
 - Umbrella tracker: issue #91.
+
+## VitaPlay 0.1.28
+
+Louis's only Internet session (22/12 13:21, phone hotspot, no UPnP) took 48.8 s from Connect to the first picture. Measured in its log: the UPnP search ran twice, 8 s each (the second inside the data punch's `send_offer`); the three STUN servers that did not answer, all on port 19305, cost 1 s each; the session thread waited the full `SESSION_EXPECT_TIMEOUT_MS` (5 s, 3.7 s of it idle) for a session id that over PSN only comes after the data punch; 18 HTTPS requests to Sony took 12 s together (each opens its own connection: `curl_share_init` without `curl_share_setopt`); and four 1 s silences (`WAIT_RESPONSE_TIMEOUT_SEC`). On the local network the connection takes 2.6 s, 1.8 of them waiting for the console: nothing to gain there.
+
+**Faster Internet Connect** (Settings > Advanced, config `fast_connect`, off by default; `chiaki_holepunch_set_fast_connect()`, called by `psn_remote_prepare_connect_host()` before each connection, and `ChiakiSession.fast_connect`). On:
+
+- A UPnP search that finds no gateway is remembered for the launch with the Vita's local address; the next search on the same address is skipped (`[NAT] UPnP: no gateway on this network earlier in this launch; search skipped`).
+- The data punch's `send_offer` does not search again: no gateway for the control channel means none now (`search skipped (send_offer)`), and a gateway found then is used again.
+- STUN: each built-in server remembers whether it answered in this launch (`StunServer.state`, IPv4 queries only); after the usual shuffle, those that answered go first, then those not asked yet with port 19305 last, then those that did not answer (`stun_order_known_first()`, `lib/src/remote/stun.h`).
+- Over PSN the session thread waits for the console's Login success (`ctrl_login_success`, set by `ctrl_message_received_login()`) instead of the session id before punching the data hole (`session_check_state_pred_ctrl_login()`).
+
+Expected: about 49 s down to about 26 s on the session of 22/12 (the first UPnP search stays, as nothing has failed yet in the launch; a second connection on the same network gains it too). The HTTPS connection reuse and the 1 s silences are not in this version.
+
+**Always on (they act only where the session was about to fail):**
+
+- **Router address only when the port opened** (chiaki-ng 55379e1): `send_offer` offered the router's external address even when the port mapping failed; it now does so only after the mapping succeeded, as `create_offer` already did.
+- **Control channel kept through bad packets** (chiaki-ng 65583ae, `ctrl.c`): over PSN a receive error or a packet too small to read ended the control thread, so heartbeat replies stopped and the console ended the session; the packet is now skipped (`Failed to receive Rudp ctrl packet, skipping it`) and the channel is given up only after 10 s of errors in a row (`CTRL_RUDP_ERROR_LIMIT_MS`). A small finish message (0xC0) still ends it.
+- **Heartbeat replies on a timer** (chiaki-ng 0212445): the console ends the session when no heartbeat reply reaches it for 30 s, and over PSN a reply can be lost once its resends run out. Once the console has asked, a reply is also sent every 4.95 s (`CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS`, `heartbeat_rep_last_ms`).
+- **Control request sent twice** (chiaki-ng ab9c953, cc9dcb4, 8313892, `ctrl_connect()`): the only recorded wake from rest mode (14/12, local network) failed with `Failed to receive ctrl request response: Timeout` after 5 s. When the request gets no answer in `CTRL_EXPECT_TIMEOUT`, it is sent once more (`CTRL_REQUEST_TRIES` = 2), over a new TCP connection on the local network (`ctrl_connect_tcp()`), or again over RUDP: `Ctrl request got no answer (try 1 of 2), sending it again`.
+- **Message when the network blocks the direct link**: `chiaki_holepunch_session_probe_failed()` tells whether the last punch failed because none of the console's addresses answered our probes. For the control punch the Vita shows "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's hotspot."; a timeout waiting for the console shows "Your PS5 did not answer over the Internet. Check that it is on, or in rest mode with "Stay connected to the Internet" on."; for the data punch the session ends with the new `CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED`, whose label (`host_quit_reason_label()`) is the same sentence in the disconnect banner.
 
 ## Validating off the LAN
 

@@ -32,6 +32,17 @@
 
 #define CTRL_EXPECT_TIMEOUT 5000
 
+/* VitaPlay 0.1.28 (docs/design/psn.md, after chiaki-ng 65583ae and 0212445). Over PSN a receive
+ * error or a malformed packet on the control channel ended the control thread, so heartbeat
+ * replies stopped and the console ended the session: the packet is now skipped, and the channel is
+ * given up only when receiving keeps failing for CTRL_RUDP_ERROR_LIMIT_MS. The console ends the
+ * session when no heartbeat reply reaches it for 30 s, and over PSN a reply can be lost once its
+ * resends run out: once the console has asked, a reply also leaves every
+ * CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS without being asked. */
+#define CTRL_RUDP_ERROR_LIMIT_MS 10000
+#define CTRL_REQUEST_TRIES 2
+#define CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS 4950
+
 typedef enum ctrl_message_type_t {
 	CTRL_MESSAGE_TYPE_SESSION_ID = 0x33,
 	CTRL_MESSAGE_TYPE_HEARTBEAT_REQ = 0xfe,
@@ -140,6 +151,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_ctrl_init(ChiakiCtrl *ctrl, ChiakiSession *
 	ctrl->cant_displayb = false;
 	ctrl->msg_queue = NULL;
 	ctrl->keyboard_text_counter = 0;
+	ctrl->heartbeat_rep_last_ms = 0;
 	ctrl->sock = CHIAKI_INVALID_SOCKET;
 
 	ChiakiErrorCode err = chiaki_stop_pipe_init(&ctrl->notif_pipe);
@@ -320,6 +332,7 @@ static void *ctrl_thread_func(void *user)
 
 	CHIAKI_LOGI(ctrl->session->log, "Ctrl connected");
 
+	uint64_t rudp_error_since_ms = 0; // 0 while packets are read cleanly
 	while(true)
 	{
 		bool overflow = false;
@@ -353,12 +366,29 @@ static void *ctrl_thread_func(void *user)
 			break;
 		}
 
+		uint64_t select_timeout_ms = UINT64_MAX;
+		if(ctrl->session->rudp && ctrl->heartbeat_rep_last_ms)
+		{
+			uint64_t since_ms = chiaki_time_now_monotonic_ms() - ctrl->heartbeat_rep_last_ms;
+			select_timeout_ms = since_ms < CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS ? CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS - since_ms : 0;
+		}
 		chiaki_mutex_unlock(&ctrl->notif_mutex);
 		if(ctrl->session->rudp)
-			err = chiaki_rudp_stop_pipe_select_single(ctrl->session->rudp, &ctrl->notif_pipe, UINT64_MAX);
+			err = chiaki_rudp_stop_pipe_select_single(ctrl->session->rudp, &ctrl->notif_pipe, select_timeout_ms);
 		else
 			err = chiaki_stop_pipe_select_single(&ctrl->notif_pipe, ctrl->sock, false, UINT64_MAX);
 		chiaki_mutex_lock(&ctrl->notif_mutex);
+
+		if(ctrl->session->rudp && ctrl->heartbeat_rep_last_ms && !ctrl->should_stop
+			&& chiaki_time_now_monotonic_ms() - ctrl->heartbeat_rep_last_ms >= CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS)
+		{
+			chiaki_mutex_unlock(&ctrl->notif_mutex);
+			ctrl_message_send(ctrl, CTRL_MESSAGE_TYPE_HEARTBEAT_REP, NULL, 0);
+			chiaki_mutex_lock(&ctrl->notif_mutex);
+			ctrl->heartbeat_rep_last_ms = chiaki_time_now_monotonic_ms();
+		}
+		if(err == CHIAKI_ERR_TIMEOUT)
+			continue;
 
 		bool msg_queue_updated = false;
 		if(err == CHIAKI_ERR_CANCELED)
@@ -407,19 +437,39 @@ static void *ctrl_thread_func(void *user)
 			RudpMessage message;
 			uint16_t remote_counter = 0;
 			uint16_t ack_counter = 0;
+			memset(&message, 0, sizeof(message));
 			err = chiaki_rudp_recv_only(ctrl->session->rudp, sizeof(ctrl->rudp_recv_buf) - ctrl->recv_buf_size, &message);
 			if(err != CHIAKI_ERR_SUCCESS)
 			{
-				CHIAKI_LOGE(ctrl->session->log, "Failed to receive Rudp ctrl packet");
-				ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
-				break;
+				chiaki_rudp_message_pointers_free(&message);
+				uint64_t now_ms = chiaki_time_now_monotonic_ms();
+				if(!rudp_error_since_ms)
+				{
+					CHIAKI_LOGW(ctrl->session->log, "Failed to receive Rudp ctrl packet, skipping it");
+					rudp_error_since_ms = now_ms;
+				}
+				else if(now_ms - rudp_error_since_ms >= CTRL_RUDP_ERROR_LIMIT_MS)
+				{
+					CHIAKI_LOGE(ctrl->session->log, "Failed to receive Rudp ctrl packets for %d ms, giving up", CTRL_RUDP_ERROR_LIMIT_MS);
+					ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
+					break;
+				}
+				continue;
 			}
-			if(message.data_size < 4)
+			rudp_error_since_ms = 0;
+			if(message.data_size < 4 && !message.subMessage)
 			{
-				CHIAKI_LOGE(ctrl->session->log, "Rudp ctrl message response too small");
+				if(message.subtype == 0xC0)
+				{
+					CHIAKI_LOGI(ctrl->session->log, "Received rudp finish message, stopping ctrl.");
+					chiaki_rudp_message_pointers_free(&message);
+					ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
+					break;
+				}
+				CHIAKI_LOGW(ctrl->session->log, "Rudp ctrl message too small, skipping it");
 				chiaki_rudp_print_message(ctrl->session->rudp, &message);
-				ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
-				break;
+				chiaki_rudp_message_pointers_free(&message);
+				continue;
 			}
 			remote_counter = message.remote_counter;
 			while(true)
@@ -852,6 +902,7 @@ static void ctrl_message_received_heartbeat_req(ChiakiCtrl *ctrl, uint8_t *paylo
 
 	CHIAKI_LOGI(ctrl->session->log, "Ctrl received Heartbeat, sending reply");
 	ctrl_message_send(ctrl, CTRL_MESSAGE_TYPE_HEARTBEAT_REP, NULL, 0);
+	ctrl->heartbeat_rep_last_ms = chiaki_time_now_monotonic_ms();
 }
 
 static void ctrl_message_received_switch_to_stream_connection(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
@@ -944,9 +995,17 @@ static void ctrl_message_received_login(ChiakiCtrl *ctrl, uint8_t *payload, size
 	switch(state)
 	{
 		case CTRL_LOGIN_STATE_SUCCESS:
+		{
 			CHIAKI_LOGI(ctrl->session->log, "Ctrl received Login message: success");
 			ctrl->login_pin_requested = false;
+			ChiakiErrorCode lerr = chiaki_mutex_lock(&ctrl->session->state_mutex);
+			assert(lerr == CHIAKI_ERR_SUCCESS);
+			(void)lerr;
+			ctrl->session->ctrl_login_success = true;
+			chiaki_mutex_unlock(&ctrl->session->state_mutex);
+			chiaki_cond_signal(&ctrl->session->state_cond);
 			break;
+		}
 		case CTRL_LOGIN_STATE_PIN_INCORRECT:
 			CHIAKI_LOGI(ctrl->session->log, "Ctrl received Login message: PIN incorrect");
 			if(ctrl->login_pin_requested)
@@ -1060,6 +1119,74 @@ static void parse_ctrl_response(CtrlResponse *response, ChiakiHttpResponse *http
 	}
 }
 
+/* VitaPlay 0.1.28: the TCP connect of ctrl_connect(), also used to send the ctrl request again
+ * (CTRL_REQUEST_TRIES). Returns CHIAKI_ERR_MEMORY or CHIAKI_ERR_INVALID_DATA without touching the
+ * session (as before); any other failure has called ctrl_failed() where the old code did. */
+static ChiakiErrorCode ctrl_connect_tcp(ChiakiCtrl *ctrl)
+{
+	ChiakiSession *session = ctrl->session;
+	ChiakiErrorCode err;
+		struct addrinfo *addr = session->connect_info.host_addrinfo_selected;
+		struct sockaddr *sa = malloc(addr->ai_addrlen);
+		if(!sa)
+		{
+			CHIAKI_LOGE(session->log, "Ctrl failed to alloc sockaddr");
+			return CHIAKI_ERR_MEMORY;
+		}
+		memcpy(sa, addr->ai_addr, addr->ai_addrlen);
+
+		if(sa->sa_family == AF_INET)
+			((struct sockaddr_in *)sa)->sin_port = htons(SESSION_CTRL_PORT);
+		else if(sa->sa_family == AF_INET6)
+			((struct sockaddr_in6 *)sa)->sin6_port = htons(SESSION_CTRL_PORT);
+		else
+		{
+			free(sa);
+			CHIAKI_LOGE(session->log, "Ctrl got invalid sockaddr");
+			return CHIAKI_ERR_INVALID_DATA;
+		}
+
+		chiaki_socket_t sock = socket(sa->sa_family, SOCK_STREAM, IPPROTO_TCP);
+		if(CHIAKI_SOCKET_IS_INVALID(sock))
+		{
+			free(sa);
+			CHIAKI_LOGE(session->log, "Session ctrl socket creation failed.");
+			ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
+			return CHIAKI_ERR_NETWORK;
+		}
+
+		err = chiaki_socket_set_nonblock(sock, true);
+		if(err != CHIAKI_ERR_SUCCESS)
+			CHIAKI_LOGE(session->log, "Failed to set ctrl socket to non-blocking: %s", chiaki_error_string(err));
+
+		chiaki_mutex_unlock(&ctrl->notif_mutex);
+		err = chiaki_stop_pipe_connect(&ctrl->notif_pipe, sock, sa, addr->ai_addrlen);
+		chiaki_mutex_lock(&ctrl->notif_mutex);
+		free(sa);
+		if(err != CHIAKI_ERR_SUCCESS)
+		{
+			if(err == CHIAKI_ERR_CANCELED)
+			{
+				if(ctrl->should_stop)
+					CHIAKI_LOGI(session->log, "Ctrl requested to stop while connecting");
+				else
+					CHIAKI_LOGE(session->log, "Ctrl notif pipe signaled without should_stop during connect");
+			}
+			else
+			{
+				CHIAKI_LOGE(session->log, "Ctrl connect failed: %s", chiaki_error_string(err));
+				ChiakiQuitReason quit_reason = err == CHIAKI_ERR_CONNECTION_REFUSED ? CHIAKI_QUIT_REASON_CTRL_CONNECTION_REFUSED : CHIAKI_QUIT_REASON_CTRL_UNKNOWN;
+				ctrl_failed(ctrl, quit_reason);
+			}
+			CHIAKI_SOCKET_CLOSE(sock);
+			return err;
+		}
+
+		CHIAKI_LOGI(session->log, "Ctrl connected to %s:%d", session->connect_info.hostname, SESSION_CTRL_PORT);
+		ctrl->sock = sock;
+	return CHIAKI_ERR_SUCCESS;
+}
+
 static ChiakiErrorCode ctrl_connect(ChiakiCtrl *ctrl)
 {
 	ctrl->crypt_counter_local = 0;
@@ -1094,63 +1221,13 @@ static ChiakiErrorCode ctrl_connect(ChiakiCtrl *ctrl)
 	}
 	else
 	{
-		struct addrinfo *addr = session->connect_info.host_addrinfo_selected;
-		struct sockaddr *sa = malloc(addr->ai_addrlen);
-		if(!sa)
-		{
-			CHIAKI_LOGE(session->log, "Ctrl failed to alloc sockaddr");
-			return CHIAKI_ERR_MEMORY;
-		}
-		memcpy(sa, addr->ai_addr, addr->ai_addrlen);
-
-		if(sa->sa_family == AF_INET)
-			((struct sockaddr_in *)sa)->sin_port = htons(SESSION_CTRL_PORT);
-		else if(sa->sa_family == AF_INET6)
-			((struct sockaddr_in6 *)sa)->sin6_port = htons(SESSION_CTRL_PORT);
-		else
-		{
-			CHIAKI_LOGE(session->log, "Ctrl got invalid sockaddr");
-			return CHIAKI_ERR_INVALID_DATA;
-		}
-
-		chiaki_socket_t sock = socket(sa->sa_family, SOCK_STREAM, IPPROTO_TCP);
-		if(CHIAKI_SOCKET_IS_INVALID(sock))
-		{
-			CHIAKI_LOGE(session->log, "Session ctrl socket creation failed.");
-			ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
-			return CHIAKI_ERR_NETWORK;
-		}
-
-		err = chiaki_socket_set_nonblock(sock, true);
-		if(err != CHIAKI_ERR_SUCCESS)
-			CHIAKI_LOGE(session->log, "Failed to set ctrl socket to non-blocking: %s", chiaki_error_string(err));
-
-		chiaki_mutex_unlock(&ctrl->notif_mutex);
-		err = chiaki_stop_pipe_connect(&ctrl->notif_pipe, sock, sa, addr->ai_addrlen);
-		chiaki_mutex_lock(&ctrl->notif_mutex);
-		free(sa);
+		err = ctrl_connect_tcp(ctrl);
 		if(err != CHIAKI_ERR_SUCCESS)
 		{
-			if(err == CHIAKI_ERR_CANCELED)
-			{
-				if(ctrl->should_stop)
-					CHIAKI_LOGI(session->log, "Ctrl requested to stop while connecting");
-				else
-					CHIAKI_LOGE(session->log, "Ctrl notif pipe signaled without should_stop during connect");
-				CHIAKI_SOCKET_CLOSE(sock);
-				sock = CHIAKI_INVALID_SOCKET;
-			}
-			else
-			{
-				CHIAKI_LOGE(session->log, "Ctrl connect failed: %s", chiaki_error_string(err));
-				ChiakiQuitReason quit_reason = err == CHIAKI_ERR_CONNECTION_REFUSED ? CHIAKI_QUIT_REASON_CTRL_CONNECTION_REFUSED : CHIAKI_QUIT_REASON_CTRL_UNKNOWN;
-				ctrl_failed(ctrl, quit_reason);
-			}
+			if(err == CHIAKI_ERR_MEMORY || err == CHIAKI_ERR_INVALID_DATA)
+				return err;
 			goto error;
 		}
-
-		CHIAKI_LOGI(session->log, "Ctrl connected to %s:%d", session->connect_info.hostname, SESSION_CTRL_PORT);
-		ctrl->sock = sock;
 	}
 
 	uint8_t auth_enc[CHIAKI_RPCRYPT_KEY_SIZE];
@@ -1296,22 +1373,40 @@ static ChiakiErrorCode ctrl_connect(ChiakiCtrl *ctrl)
 		if(chiaki_target_is_ps5(session->target))
 			ctrl->crypt_counter_local++;
 	}
-	else
-	{
-		int sent = send(ctrl->sock, (CHIAKI_SOCKET_BUF_TYPE)send_buf, (size_t)request_len, 0);
-		if(sent < 0)
-		{
-			CHIAKI_LOGE(session->log, "Failed to send ctrl request");
-			goto error;
-		}
-	}
 	char buf[512];
 	size_t header_size;
 	size_t received_size;
-	if(session->rudp)
-		err = chiaki_send_recv_http_header_psn(session->rudp, session->log, &remote_counter, send_buf, request_len, buf, sizeof(buf), &header_size, &received_size);
-	else
-		err = chiaki_recv_http_header(ctrl->sock, buf, sizeof(buf), &header_size, &received_size, &ctrl->notif_pipe, CTRL_EXPECT_TIMEOUT);
+	/* VitaPlay 0.1.28 (docs/design/psn.md, after chiaki-ng ab9c953, cc9dcb4 and 8313892): a
+	 * console just woken from rest mode may not answer the first request (the wake attempt of
+	 * 14/12 failed here after 5 s). The request is sent once more, over a new TCP connection on
+	 * the local network. */
+	for(int attempt = 1;; attempt++)
+	{
+		if(session->rudp)
+			err = chiaki_send_recv_http_header_psn(session->rudp, session->log, &remote_counter, send_buf, request_len, buf, sizeof(buf), &header_size, &received_size);
+		else
+		{
+			int sent = send(ctrl->sock, (CHIAKI_SOCKET_BUF_TYPE)send_buf, (size_t)request_len, 0);
+			if(sent < 0)
+			{
+				CHIAKI_LOGE(session->log, "Failed to send ctrl request");
+				goto error;
+			}
+			err = chiaki_recv_http_header(ctrl->sock, buf, sizeof(buf), &header_size, &received_size, &ctrl->notif_pipe, CTRL_EXPECT_TIMEOUT);
+		}
+		if(err != CHIAKI_ERR_TIMEOUT || attempt >= CTRL_REQUEST_TRIES || ctrl->should_stop)
+			break;
+		CHIAKI_LOGW(session->log, "Ctrl request got no answer (try %d of %d), sending it again", attempt, CTRL_REQUEST_TRIES);
+		memset(buf, 0, sizeof(buf));
+		if(!session->rudp)
+		{
+			CHIAKI_SOCKET_CLOSE(ctrl->sock);
+			ctrl->sock = CHIAKI_INVALID_SOCKET;
+			err = ctrl_connect_tcp(ctrl);
+			if(err != CHIAKI_ERR_SUCCESS)
+				goto error;
+		}
+	}
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		if(err != CHIAKI_ERR_CANCELED)

@@ -38,6 +38,10 @@ const char *host_quit_reason_label(ChiakiQuitReason reason) {
       return "PSN registration failed";
     case CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED:
       return "Transport failure";
+    case CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED:
+      /* VitaPlay 0.1.28 (docs/design/psn.md): shown as it is in the disconnect banner. */
+      return "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's "
+             "hotspot.";
     default:
       return "Unspecified";
   }

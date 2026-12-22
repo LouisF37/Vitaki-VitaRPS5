@@ -422,11 +422,334 @@ void chiaki_bitstream_init(ChiakiBitstream *bitstream, ChiakiLog *log, ChiakiCod
 	bitstream->codec = codec;
 }
 
+/* ---- VitaPlay 0.1.28: slice QP for the log (docs/design/streaming.md 15.2) ----
+ * A reader of its own, bounded on both ends: the NAL is unescaped into a small buffer, every read
+ * checks the bits left, and an exp-Golomb code longer than 31 zeros fails, so a truncated or
+ * corrupt unit can only make the parse fail. */
+#define QP_RBSP_MAX 192
+
+typedef struct qp_reader_t
+{
+	uint8_t buf[QP_RBSP_MAX];
+	unsigned bits;
+	unsigned pos;
+	bool bad;
+} QpReader;
+
+/* Copy the NAL payload after its one-byte header (at data[0]) up to the next start code, dropping
+ * emulation-prevention bytes (00 00 03). */
+static void qp_reader_init(QpReader *r, const uint8_t *data, unsigned size)
+{
+	unsigned n = 0, zeros = 0;
+	for(unsigned i = 1; i < size && n < QP_RBSP_MAX; i++)
+	{
+		uint8_t b = data[i];
+		if(zeros >= 2 && b == 0x03)
+		{
+			zeros = 0;
+			continue;
+		}
+		if(zeros >= 2 && b <= 0x01)
+			break; // next start code
+		r->buf[n++] = b;
+		zeros = b == 0 ? zeros + 1 : 0;
+	}
+	r->bits = n * 8;
+	r->pos = 0;
+	r->bad = false;
+}
+
+static uint32_t qp_u(QpReader *r, unsigned bits)
+{
+	uint32_t v = 0;
+	if(bits > 32 || r->pos + bits > r->bits)
+	{
+		r->bad = true;
+		r->pos = r->bits;
+		return 0;
+	}
+	for(unsigned i = 0; i < bits; i++, r->pos++)
+		v = (v << 1) | ((r->buf[r->pos >> 3] >> (7 - (r->pos & 7))) & 1u);
+	return v;
+}
+
+static uint32_t qp_ue(QpReader *r)
+{
+	unsigned zeros = 0;
+	while(!r->bad && qp_u(r, 1) == 0)
+	{
+		if(++zeros > 31)
+		{
+			r->bad = true;
+			return 0;
+		}
+	}
+	if(r->bad)
+		return 0;
+	return (uint32_t)((1ull << zeros) - 1 + qp_u(r, zeros));
+}
+
+static int32_t qp_se(QpReader *r)
+{
+	uint32_t k = qp_ue(r);
+	return (k & 1) ? (int32_t)((k + 1) / 2) : -(int32_t)(k / 2);
+}
+
+/* Next NAL in [data, data+size) from *pos: returns its first byte (the NAL header) and length, or
+ * NULL when no start code is left. The end is searched over @max_len bytes at most (a slice is
+ * kilobytes long and only its header is read); a longer NAL reports @max_len and the next search
+ * resumes there. */
+static const uint8_t *qp_next_nal(const uint8_t *data, unsigned size, unsigned *pos, unsigned *len, unsigned max_len)
+{
+	unsigned i = *pos;
+	while(i + 3 <= size && !(data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1))
+		i++;
+	if(i + 3 > size)
+		return NULL;
+	unsigned start = i + 3;
+	unsigned j = start;
+	const unsigned limit = size - start > max_len ? start + max_len : size;
+	while(j + 3 <= limit && !(data[j] == 0 && data[j + 1] == 0 && (data[j + 2] == 1 || (data[j + 2] == 0 && j + 4 <= size && data[j + 3] == 1))))
+		j++;
+	if(j + 3 > limit)
+		j = limit;
+	*pos = j;
+	*len = j - start;
+	return start < size ? data + start : NULL;
+}
+
+static void qp_skip_scaling_list(QpReader *r, unsigned count)
+{
+	int last = 8, next = 8;
+	for(unsigned j = 0; j < count && !r->bad; j++)
+	{
+		if(next != 0)
+			next = (last + qp_se(r) + 256) % 256;
+		last = next == 0 ? last : next;
+	}
+}
+
+static bool qp_parse_sps(ChiakiBitstream *bitstream, const uint8_t *nal, unsigned len)
+{
+	QpReader r;
+	qp_reader_init(&r, nal, len);
+	unsigned profile_idc = qp_u(&r, 8);
+	qp_u(&r, 16); // constraint flags, reserved, level_idc
+	qp_ue(&r); // seq_parameter_set_id
+	bitstream->h264.qp.separate_colour_plane = false;
+	if(profile_idc == 100 || profile_idc == 110 || profile_idc == 122 || profile_idc == 244 || profile_idc == 44
+		|| profile_idc == 83 || profile_idc == 86 || profile_idc == 118 || profile_idc == 128
+		|| profile_idc == 138 || profile_idc == 139 || profile_idc == 134 || profile_idc == 135)
+	{
+		uint32_t chroma_format_idc = qp_ue(&r);
+		if(chroma_format_idc == 3)
+			bitstream->h264.qp.separate_colour_plane = qp_u(&r, 1) != 0;
+		qp_ue(&r); // bit_depth_luma_minus8
+		qp_ue(&r); // bit_depth_chroma_minus8
+		qp_u(&r, 1); // qpprime_y_zero_transform_bypass_flag
+		if(qp_u(&r, 1)) // seq_scaling_matrix_present_flag
+		{
+			unsigned lists = chroma_format_idc == 3 ? 12 : 8;
+			for(unsigned i = 0; i < lists && !r.bad; i++)
+				if(qp_u(&r, 1))
+					qp_skip_scaling_list(&r, i < 6 ? 16 : 64);
+		}
+	}
+	uint32_t log2_max_frame_num_minus4 = qp_ue(&r);
+	uint32_t poc_type = qp_ue(&r);
+	if(r.bad || log2_max_frame_num_minus4 > 12 || poc_type > 2)
+		return false;
+	bitstream->h264.qp.log2_max_frame_num = (uint8_t)(log2_max_frame_num_minus4 + 4);
+	bitstream->h264.qp.poc_type = (uint8_t)poc_type;
+	bitstream->h264.qp.log2_max_poc_lsb = 0;
+	bitstream->h264.qp.delta_pic_order_always_zero = false;
+	if(poc_type == 0)
+	{
+		uint32_t lsb = qp_ue(&r);
+		if(lsb > 12)
+			return false;
+		bitstream->h264.qp.log2_max_poc_lsb = (uint8_t)(lsb + 4);
+	}
+	else if(poc_type == 1)
+	{
+		bitstream->h264.qp.delta_pic_order_always_zero = qp_u(&r, 1) != 0;
+		qp_se(&r); // offset_for_non_ref_pic
+		qp_se(&r); // offset_for_top_to_bottom_field
+		uint32_t cycle = qp_ue(&r);
+		if(cycle > SPS_MAX_PLAUSIBLE_POC_CYCLE)
+			return false;
+		for(uint32_t i = 0; i < cycle && !r.bad; i++)
+			qp_se(&r);
+	}
+	qp_ue(&r); // max_num_ref_frames
+	qp_u(&r, 1); // gaps_in_frame_num_value_allowed_flag
+	qp_ue(&r); // pic_width_in_mbs_minus1
+	qp_ue(&r); // pic_height_in_map_units_minus1
+	bitstream->h264.qp.frame_mbs_only = qp_u(&r, 1) != 0;
+	return !r.bad;
+}
+
+static bool qp_parse_pps(ChiakiBitstream *bitstream, const uint8_t *nal, unsigned len)
+{
+	QpReader r;
+	qp_reader_init(&r, nal, len);
+	qp_ue(&r); // pic_parameter_set_id
+	qp_ue(&r); // seq_parameter_set_id
+	bitstream->h264.qp.entropy_cabac = qp_u(&r, 1) != 0;
+	bitstream->h264.qp.bottom_field_pic_order_present = qp_u(&r, 1) != 0;
+	if(qp_ue(&r) != 0) // num_slice_groups_minus1: slice groups are not followed
+		return false;
+	qp_ue(&r); // num_ref_idx_l0_default_active_minus1
+	qp_ue(&r); // num_ref_idx_l1_default_active_minus1
+	bitstream->h264.qp.weighted_pred = qp_u(&r, 1) != 0;
+	qp_u(&r, 2); // weighted_bipred_idc
+	int32_t pic_init_qp_minus26 = qp_se(&r);
+	qp_se(&r); // pic_init_qs_minus26
+	qp_se(&r); // chroma_qp_index_offset
+	bitstream->h264.qp.deblocking_control_present = qp_u(&r, 1) != 0;
+	qp_u(&r, 1); // constrained_intra_pred_flag
+	bitstream->h264.qp.redundant_pic_cnt_present = qp_u(&r, 1) != 0;
+	if(r.bad || pic_init_qp_minus26 < -26 || pic_init_qp_minus26 > 25)
+		return false;
+	bitstream->h264.qp.pic_init_qp = (int8_t)(26 + pic_init_qp_minus26);
+	return true;
+}
+
+static void qp_parse_header(ChiakiBitstream *bitstream, const uint8_t *data, unsigned size)
+{
+	bool sps = false, pps = false;
+	unsigned pos = 0, len = 0;
+	const uint8_t *nal;
+	while((nal = qp_next_nal(data, size, &pos, &len, size)) != NULL)
+	{
+		unsigned type = nal[0] & 0x1f;
+		if(type == 7 && !sps)
+			sps = qp_parse_sps(bitstream, nal, len);
+		else if(type == 8 && !pps)
+			pps = qp_parse_pps(bitstream, nal, len);
+	}
+	bitstream->h264.qp.valid = sps && pps;
+}
+
+CHIAKI_EXPORT bool chiaki_bitstream_h264_slice_qp(ChiakiBitstream *bitstream, const uint8_t *data, unsigned size, int *qp, int *deblock_idc)
+{
+	if(bitstream->codec != CHIAKI_CODEC_H264 || !bitstream->h264.qp.valid || !data)
+		return false;
+	unsigned pos = 0, len = 0;
+	const uint8_t *nal = NULL;
+	for(unsigned n = 0; n < 8 && (nal = qp_next_nal(data, size, &pos, &len, QP_RBSP_MAX + 64)) != NULL; n++)
+	{
+		unsigned type = nal[0] & 0x1f;
+		if(type == 1 || type == 5)
+			break;
+		nal = NULL;
+	}
+	if(!nal || len < 2)
+		return false;
+	const bool idr = (nal[0] & 0x1f) == 5;
+	const unsigned nal_ref_idc = (nal[0] >> 5) & 3;
+	QpReader r;
+	qp_reader_init(&r, nal, len);
+	qp_ue(&r); // first_mb_in_slice
+	uint32_t slice_type = qp_ue(&r) % 5; // 0 P, 1 B, 2 I, 3 SP, 4 SI
+	if(r.bad || slice_type == 1 || slice_type > 4)
+		return false;
+	const bool p_like = slice_type == 0 || slice_type == 3;
+	qp_ue(&r); // pic_parameter_set_id
+	if(bitstream->h264.qp.separate_colour_plane)
+		qp_u(&r, 2); // colour_plane_id
+	qp_u(&r, bitstream->h264.qp.log2_max_frame_num); // frame_num
+	bool field_pic = false;
+	if(!bitstream->h264.qp.frame_mbs_only)
+	{
+		field_pic = qp_u(&r, 1) != 0;
+		if(field_pic)
+			qp_u(&r, 1); // bottom_field_flag
+	}
+	if(idr)
+		qp_ue(&r); // idr_pic_id
+	if(bitstream->h264.qp.poc_type == 0)
+	{
+		qp_u(&r, bitstream->h264.qp.log2_max_poc_lsb); // pic_order_cnt_lsb
+		if(bitstream->h264.qp.bottom_field_pic_order_present && !field_pic)
+			qp_se(&r); // delta_pic_order_cnt_bottom
+	}
+	else if(bitstream->h264.qp.poc_type == 1 && !bitstream->h264.qp.delta_pic_order_always_zero)
+	{
+		qp_se(&r); // delta_pic_order_cnt[0]
+		if(bitstream->h264.qp.bottom_field_pic_order_present && !field_pic)
+			qp_se(&r); // delta_pic_order_cnt[1]
+	}
+	if(bitstream->h264.qp.redundant_pic_cnt_present)
+		qp_ue(&r); // redundant_pic_cnt
+	if(p_like)
+	{
+		if(qp_u(&r, 1)) // num_ref_idx_active_override_flag
+			qp_ue(&r); // num_ref_idx_l0_active_minus1
+		if(qp_u(&r, 1)) // ref_pic_list_modification_flag_l0
+		{
+			for(unsigned i = 0; i < 33 && !r.bad; i++)
+			{
+				uint32_t idc = qp_ue(&r);
+				if(idc == 3)
+					break;
+				if(idc > 5 || i == 32)
+					return false;
+				qp_ue(&r); // abs_diff_pic_num_minus1, long_term_pic_num or abs_diff_view_idx_minus1
+			}
+		}
+		if(bitstream->h264.qp.weighted_pred)
+			return false; // pred_weight_table is not followed
+	}
+	if(nal_ref_idc != 0)
+	{
+		if(idr)
+			qp_u(&r, 2); // no_output_of_prior_pics_flag, long_term_reference_flag
+		else if(qp_u(&r, 1)) // adaptive_ref_pic_marking_mode_flag
+		{
+			for(unsigned i = 0; i < 67 && !r.bad; i++)
+			{
+				uint32_t op = qp_ue(&r);
+				if(op == 0)
+					break;
+				if(op > 6 || i == 66)
+					return false;
+				if(op == 1 || op == 3)
+					qp_ue(&r); // difference_of_pic_nums_minus1
+				if(op == 2)
+					qp_ue(&r); // long_term_pic_num
+				if(op == 3 || op == 6)
+					qp_ue(&r); // long_term_frame_idx
+				if(op == 4)
+					qp_ue(&r); // max_long_term_frame_idx_plus1
+			}
+		}
+	}
+	if(bitstream->h264.qp.entropy_cabac && slice_type != 2 && slice_type != 4)
+		qp_ue(&r); // cabac_init_idc
+	int32_t q = bitstream->h264.qp.pic_init_qp + qp_se(&r); // slice_qp_delta
+	if(slice_type == 3 || slice_type == 4)
+	{
+		if(slice_type == 3)
+			qp_u(&r, 1); // sp_for_switch_flag
+		qp_se(&r); // slice_qs_delta
+	}
+	uint32_t dbk = 0;
+	if(bitstream->h264.qp.deblocking_control_present)
+		dbk = qp_ue(&r);
+	if(r.bad || q < 0 || q > 51 || dbk > 2)
+		return false;
+	*qp = (int)q;
+	*deblock_idc = (int)dbk;
+	return true;
+}
+
 bool chiaki_bitstream_header(ChiakiBitstream *bitstream, uint8_t *data, unsigned size)
 {
 	if(bitstream->codec == CHIAKI_CODEC_H264)
 	{
 		memset(&bitstream->h264, 0, sizeof(bitstream->h264));
+		qp_parse_header(bitstream, data, size);
 		return header_h264(bitstream, data, size);
 	}
 	else

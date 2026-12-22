@@ -492,6 +492,28 @@ static void test_lost_mark_stale_mark_is_ignored(void) {
   assert(chiaki_video_lost_uncounted(&mark, 40000, 40001) == 2);
 }
 
+// VitaPlay 0.1.28, Late Packet Wait (docs/design/streaming.md 15.1).
+static void test_late_wait_decisions(void) {
+  // Off, or nothing open, or no buffer: flush at once, as before.
+  assert(chiaki_late_wait_on_newer(false, false, false, true, 0, 0, 1200, true) == CHIAKI_LATE_WAIT_FLUSH_NOW);
+  assert(chiaki_late_wait_on_newer(true, false, false, false, 0, 0, 1200, true) == CHIAKI_LATE_WAIT_FLUSH_NOW);
+  assert(chiaki_late_wait_on_newer(true, false, false, true, 0, 0, 1200, false) == CHIAKI_LATE_WAIT_FLUSH_NOW);
+  // On with an incomplete frame: the wait starts.
+  assert(chiaki_late_wait_on_newer(true, false, false, true, 0, 0, 1200, true) == CHIAKI_LATE_WAIT_START);
+  // Never while the held packets are replayed.
+  assert(chiaki_late_wait_on_newer(true, false, true, true, 0, 0, 1200, true) == CHIAKI_LATE_WAIT_FLUSH_NOW);
+  // Waiting: hold until the time or the slots run out, then give up.
+  assert(chiaki_late_wait_on_newer(true, true, false, true, 5, 3, 1200, true) == CHIAKI_LATE_WAIT_HOLD);
+  assert(chiaki_late_wait_on_newer(true, true, false, true, CHIAKI_LATE_WAIT_MS - 1, 3, 1200, true) == CHIAKI_LATE_WAIT_HOLD);
+  assert(chiaki_late_wait_on_newer(true, true, false, true, CHIAKI_LATE_WAIT_MS, 3, 1200, true) == CHIAKI_LATE_WAIT_GIVE_UP);
+  assert(chiaki_late_wait_on_newer(true, true, false, true, 2, CHIAKI_LATE_WAIT_SLOTS, 1200, true) == CHIAKI_LATE_WAIT_GIVE_UP);
+  assert(chiaki_late_wait_on_newer(true, true, false, true, 2, 3, CHIAKI_LATE_WAIT_SLOT_BYTES + 1, true) == CHIAKI_LATE_WAIT_GIVE_UP);
+  // Turned off during a wait: the wait still ends by its own rule.
+  assert(chiaki_late_wait_on_newer(false, true, false, true, 2, 3, 1200, true) == CHIAKI_LATE_WAIT_HOLD);
+  // A packet that does not fit cannot start a wait.
+  assert(chiaki_late_wait_on_newer(true, false, false, true, 0, 0, CHIAKI_LATE_WAIT_SLOT_BYTES + 1, true) == CHIAKI_LATE_WAIT_FLUSH_NOW);
+}
+
 static void test_lost_mark_wraparound(void) {
   ChiakiVideoLostMark mark = {false, 0};
   assert(chiaki_video_lost_uncounted(&mark, 65534, 65535) == 2);
@@ -531,4 +553,5 @@ void run_packet_path_tests(void) {
   test_lost_mark_new_stall_after_completion();
   test_lost_mark_stale_mark_is_ignored();
   test_lost_mark_wraparound();
+  test_late_wait_decisions();
 }

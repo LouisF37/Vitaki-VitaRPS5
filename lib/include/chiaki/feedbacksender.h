@@ -38,6 +38,20 @@ typedef struct chiaki_feedback_sender_t
 	// default FEEDBACK_STATE_TIMEOUT_MIN_MS). Points at ChiakiSession.feedback_min_ms; set by the
 	// stream connection right after init, read by the sender thread each round (NULL = default).
 	const volatile uint32_t *min_interval_ms_live;
+	// VitaPlay 0.1.28, Resend Inputs (docs/design/streaming.md 15.8, after chiaki-ng bfbb296,
+	// c938844, bc397a7 and 698e0ec). Points at ChiakiSession.resend_inputs (NULL = off), read by the
+	// sender thread. On: each history packet says how many events it holds (less one, as the
+	// console expects), touch events go before button events, and the last history packet is sent
+	// again with its own sequence number at +20, 50, 100 and 200 ms while nothing new comes, so a
+	// lost press or release is applied late instead of never.
+	const volatile bool *resend_inputs_live;
+	uint8_t history_last_packet[0x300];
+	size_t history_last_size;
+	uint8_t history_last_count_byte;
+	ChiakiSeqNum16 history_last_seq_num;
+	uint64_t history_last_sent_ms;
+	unsigned int history_tail_resends;
+	uint32_t history_tail_resent_total;
 	// Reference for the state-packet send decision
 	// (controller_state_equals_for_feedback_state(), sticks/motion fields
 	// only): compared against the current controller_state to suppress

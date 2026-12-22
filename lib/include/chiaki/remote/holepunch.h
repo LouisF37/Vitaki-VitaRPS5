@@ -225,6 +225,20 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_upnp_discover(
     ChiakiHolepunchSession session);
 
 /**
+ * VitaPlay 0.1.28, Faster Internet Connect (docs/design/psn.md): for the next connections, skip the
+ * UPnP search when this network had no gateway earlier in the launch, use the control channel's
+ * gateway again for the data channel instead of searching again, and try the STUN servers that
+ * answered before the others. Call before the session is created.
+ */
+CHIAKI_EXPORT void chiaki_holepunch_set_fast_connect(bool on);
+
+/**
+ * VitaPlay 0.1.28: true when the last hole punch of @session failed because no console candidate
+ * answered our probes (the network in between drops the direct UDP path).
+ */
+CHIAKI_EXPORT bool chiaki_holepunch_session_probe_failed(ChiakiHolepunchSession session);
+
+/**
  * Pre-create the local control offer and candidate list before session start.
  *
  * This must be called after `chiaki_holepunch_session_create` and before

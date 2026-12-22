@@ -34,6 +34,11 @@ void host_apply_live_tests(void) {
   session->heartbeat_reply = context.config.heartbeat_reply;
   session->loss_reports = context.config.loss_reports;
   session->feedback_min_ms = context.config.faster_input ? 4u : 0u;
+  /* VitaPlay 0.1.28 (docs/design/streaming.md 15, psn.md). */
+  session->late_packet_wait = context.config.late_packet_wait;
+  session->extend_damage_reports = context.config.extend_damage_reports;
+  session->resend_inputs = context.config.resend_inputs;
+  session->fast_connect = context.config.fast_connect;
 }
 
 static void request_stream_stop(const char *reason);
@@ -546,7 +551,7 @@ int host_stream(VitaChiakiHost *host) {
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[640];
+    char rec[768];
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
@@ -554,7 +559,9 @@ int host_stream(VitaChiakiHost *host) {
         "show_latency=%d|stats_light=%d|ui_msaa=%d|"
         "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
         "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|"
-        "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s\n",
+        "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s|"
+        "late_wait=%d|extend_reports=%d|late_draw=%d|decoder_catchup=%d|fast_connect=%d|"
+        "resend_inputs=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
         profile.height, profile.max_fps, profile.bitrate,
@@ -569,7 +576,10 @@ int host_stream(VitaChiakiHost *host) {
         context.config.clamp_soft_restart_bitrate ? 1 : 0, context.config.heartbeat_reply ? 1 : 0,
         context.config.smooth_catchup ? 1 : 0, context.config.faster_input ? 1 : 0,
         context.config.loss_reports, context.config.auto_relaunch_pct,
-        host_start_cause_name(context.stream.stream_start_cause));
+        host_start_cause_name(context.stream.stream_start_cause),
+        context.config.late_packet_wait ? 1 : 0, context.config.extend_damage_reports ? 1 : 0,
+        context.config.smooth_late_draw ? 1 : 0, context.config.decoder_catchup ? 1 : 0,
+        context.config.fast_connect ? 1 : 0, context.config.resend_inputs ? 1 : 0);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

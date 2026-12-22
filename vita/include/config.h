@@ -125,12 +125,20 @@ typedef struct vita_chiaki_config_t {
   /* VitaPlay beta 2 tests (docs/design/streaming.md, section 12), in Settings > Advanced; they
    * apply live. Beta 3 (section 14) turned the first three on by default and replaced Fast key
    * frame and Report zero loss with Loss reports. */
-  bool heartbeat_reply;   // answer each console heartbeat at once (12.1), on
-  bool smooth_catchup;    // Smooth drops the oldest picture of a lasting backlog (12.3), on
-  bool faster_input;      // 4 ms floor between two input packets instead of 8 (12.4), on
-  int loss_reports;       // ChiakiLossReports: All (default), Sustained only, None (14.1)
-  int auto_relaunch_pct;  // auto relaunch threshold, 50, 60 or 70 percent of the start target
-  int defaults_rev;       // one-time migration marker of the beta 3 defaults (config.c)
+  bool heartbeat_reply;  // answer each console heartbeat at once (12.1), on
+  bool smooth_catchup;   // Smooth drops the oldest picture of a lasting backlog (12.3), on
+  bool faster_input;     // 4 ms floor between two input packets instead of 8 (12.4), on
+  int loss_reports;      // ChiakiLossReports: All (default), Sustained only, None (14.1)
+  /* VitaPlay 0.1.28 (docs/design/streaming.md 15, psn.md), Settings > Advanced, all off until
+   * Louis's A-B-A tests. */
+  bool late_packet_wait;       // 15.1: up to 16 ms for an incomplete picture's late packets
+  bool extend_damage_reports;  // 15.3: repeat the damage report as it grows (Motion During Loss)
+  bool smooth_late_draw;       // 15.4: Smooth claims each picture just before its vblank
+  bool decoder_catchup;        // 15.5: the two-step decoder catches up when one picture behind
+  bool fast_connect;           // psn.md: Faster Internet Connect
+  bool resend_inputs;          // 15.8: resend presses and releases, numbered
+  int auto_relaunch_pct;       // auto relaunch threshold, 50, 60 or 70 percent of the start target
+  int defaults_rev;            // one-time migration marker of the beta 3 defaults (config.c)
   /* VitaPlay beta 2: the last stream of 30 s or more, for Home ("Last session"). 0 = none. */
   int last_session_date;      // YYYYMMDD, Vita local time
   int last_session_minutes;   // length, rounded

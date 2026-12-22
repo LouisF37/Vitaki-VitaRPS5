@@ -217,7 +217,7 @@ static bool log_open_next_part(void) {
   char header[1536];
   int n = sceClibSnprintf(
       header, sizeof(header),
-      "# VitaPlay session log, format 2, part %u\n"
+      "# VitaPlay session log, format 3, part %u\n"
       "# app=VitaPlay version=%s commit=%s branch=%s dirty=%d built=%s title=%s\n"
       "# launched=%04u-%02u-%02u %02u:%02u:%02u (Vita local time). Times are the process clock "
       "in microseconds.\n"
@@ -227,8 +227,9 @@ static bool log_open_next_part(void) {
       "address in this launch.\n"
       "# H|<us>|key=value|...  facts (launch, stream start, stream end, menu changes)\n"
       "# S|<us>|key=value|...  once per second\n"
-      "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>  "
-      "frame handed to the decode queue (receive thread)\n"
+      "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>|<qp>|"
+      "<deblock>  frame handed to the decode queue (receive thread; qp = the first slice's "
+      "quantiser 0-51, deblock = disable_deblocking_filter_idc, -1 = not read, since format 3)\n"
       "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
       "decoder call (decode thread)\n"
       "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>|<vcount>  picture put on screen "

@@ -447,6 +447,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_mic_packet(ChiakiTakion *takion
  * Thread-safe while Takion is running.
  */
 CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_feedback_history(ChiakiTakion *takion, ChiakiSeqNum16 seq_num, uint8_t *payload, size_t payload_size);
+/* VitaPlay 0.1.28: the same with header byte 3 given (the event count less one; 0 above). */
+CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_feedback_history_count(ChiakiTakion *takion, ChiakiSeqNum16 seq_num, uint8_t count_byte, uint8_t *payload, size_t payload_size);
 
 #define CHIAKI_TAKION_V9_AV_HEADER_SIZE_VIDEO 0x17
 #define CHIAKI_TAKION_V9_AV_HEADER_SIZE_AUDIO 0x12

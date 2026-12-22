@@ -169,8 +169,151 @@ static unsigned make_sps_ref_frames_invalid(uint8_t *out)
 	return make_sps(out, 20, 0);
 }
 
+// VitaPlay 0.1.28: header (SPS + PPS) and slices for chiaki_bitstream_h264_slice_qp().
+static void bw_nal(BitWriter *bw, uint8_t header)
+{
+	bw_u(bw, 0, 24);
+	bw_u(bw, 1, 8);
+	bw_u(bw, header, 8);
+}
+static void bw_trailing(BitWriter *bw)
+{
+	bw_u(bw, 1, 1);
+	while(bw->bitpos % 8)
+		bw_u(bw, 0, 1);
+}
+
+// SPS (baseline, POC type 2, frame_mbs_only) then PPS (CABAC, deblocking control).
+static unsigned make_qp_header(uint8_t *out, int pic_init_qp_minus26)
+{
+	BitWriter bw; memset(&bw, 0, sizeof(bw));
+	bw_nal(&bw, 0x67);
+	bw_u(&bw, 66, 8);    // profile_idc
+	bw_u(&bw, 0, 8);
+	bw_u(&bw, 31, 8);
+	bw_ue(&bw, 0);       // sps id
+	bw_ue(&bw, 4);       // log2_max_frame_num_minus4 -> 8 bits
+	bw_ue(&bw, 2);       // pic_order_cnt_type = 2
+	bw_ue(&bw, 1);       // max_num_ref_frames
+	bw_u(&bw, 0, 1);     // gaps
+	bw_ue(&bw, 59);      // width in mbs - 1
+	bw_ue(&bw, 33);      // height in map units - 1
+	bw_u(&bw, 1, 1);     // frame_mbs_only_flag
+	bw_u(&bw, 0, 1);     // direct_8x8_inference
+	bw_u(&bw, 0, 1);     // frame_cropping
+	bw_u(&bw, 0, 1);     // vui
+	bw_trailing(&bw);
+	bw_nal(&bw, 0x68);
+	bw_ue(&bw, 0);       // pps id
+	bw_ue(&bw, 0);       // sps id
+	bw_u(&bw, 1, 1);     // entropy_coding_mode_flag (CABAC)
+	bw_u(&bw, 0, 1);     // bottom_field_pic_order_in_frame_present
+	bw_ue(&bw, 0);       // num_slice_groups_minus1
+	bw_ue(&bw, 0);       // num_ref_idx_l0_default_active_minus1
+	bw_ue(&bw, 0);       // l1
+	bw_u(&bw, 0, 1);     // weighted_pred_flag
+	bw_u(&bw, 0, 2);     // weighted_bipred_idc
+	bw_se(&bw, pic_init_qp_minus26);
+	bw_se(&bw, 0);       // pic_init_qs_minus26
+	bw_se(&bw, 0);       // chroma_qp_index_offset
+	bw_u(&bw, 1, 1);     // deblocking_filter_control_present_flag
+	bw_u(&bw, 0, 1);     // constrained_intra_pred
+	bw_u(&bw, 0, 1);     // redundant_pic_cnt_present
+	bw_trailing(&bw);
+	memcpy(out, bw.buf, bw.bitpos / 8);
+	return bw.bitpos / 8;
+}
+
+// A slice: P (nal 1, ref idc 2, one ref list modification and one MMCO) or IDR (nal 5).
+static unsigned make_qp_slice(uint8_t *out, bool idr, int qp_delta, unsigned deblock_idc)
+{
+	BitWriter bw; memset(&bw, 0, sizeof(bw));
+	bw_u(&bw, 0, 24); bw_u(&bw, 1, 8);  // start code, then an access unit delimiter first
+	bw_u(&bw, 0x09, 8); bw_u(&bw, 0xf0, 8);
+	bw_nal(&bw, idr ? 0x65 : 0x41);
+	bw_ue(&bw, 0);                // first_mb_in_slice
+	bw_ue(&bw, idr ? 7 : 5);      // slice_type I or P
+	bw_ue(&bw, 0);                // pps id
+	bw_u(&bw, 0x5a, 8);           // frame_num (8 bits)
+	if(idr)
+	{
+		bw_ue(&bw, 3);            // idr_pic_id
+		bw_u(&bw, 0, 1);          // no_output_of_prior_pics
+		bw_u(&bw, 0, 1);          // long_term_reference_flag
+	}
+	else
+	{
+		bw_u(&bw, 1, 1);          // num_ref_idx_active_override_flag
+		bw_ue(&bw, 0);            // num_ref_idx_l0_active_minus1
+		bw_u(&bw, 1, 1);          // ref_pic_list_modification_flag_l0
+		bw_ue(&bw, 0); bw_ue(&bw, 2);  // modification idc 0, abs_diff_pic_num_minus1 2
+		bw_ue(&bw, 3);            // end of list
+		bw_u(&bw, 1, 1);          // adaptive_ref_pic_marking_mode_flag
+		bw_ue(&bw, 1); bw_ue(&bw, 4);  // MMCO 1, difference_of_pic_nums_minus1
+		bw_ue(&bw, 0);            // end of MMCOs
+		bw_ue(&bw, 1);            // cabac_init_idc
+	}
+	bw_se(&bw, qp_delta);
+	bw_ue(&bw, deblock_idc);
+	if(deblock_idc != 1)
+	{
+		bw_se(&bw, -1);
+		bw_se(&bw, 2);
+	}
+	bw_u(&bw, 0xff, 8);           // slice data begins
+	bw_trailing(&bw);
+	memcpy(out, bw.buf, bw.bitpos / 8);
+	return bw.bitpos / 8;
+}
+
+static void test_slice_qp(void)
+{
+	ChiakiBitstream bs;
+	memset(&bs, 0, sizeof(bs));
+	bs.codec = CHIAKI_CODEC_H264;
+	uint8_t header[64];
+	uint8_t slice[64];
+	unsigned hn = make_qp_header(header, -4); // pic_init_qp 22
+	(void)chiaki_bitstream_header(&bs, header, hn);
+	assert(bs.h264.qp.valid);
+	assert(bs.h264.qp.pic_init_qp == 22);
+
+	int qp = -1, dbk = -1;
+	unsigned n = make_qp_slice(slice, false, 6, 0);
+	assert(chiaki_bitstream_h264_slice_qp(&bs, slice, n, &qp, &dbk));
+	assert(qp == 28 && dbk == 0);
+
+	n = make_qp_slice(slice, true, -2, 1);
+	assert(chiaki_bitstream_h264_slice_qp(&bs, slice, n, &qp, &dbk));
+	assert(qp == 20 && dbk == 1);
+
+	// Cut inside the slice header: fails, outputs untouched.
+	n = make_qp_slice(slice, false, 6, 0);
+	qp = dbk = 99;
+	assert(!chiaki_bitstream_h264_slice_qp(&bs, slice, 10, &qp, &dbk));
+	assert(qp == 99 && dbk == 99);
+
+	// A quantiser out of 0..51 is refused.
+	n = make_qp_slice(slice, false, 40, 0);
+	assert(!chiaki_bitstream_h264_slice_qp(&bs, slice, n, &qp, &dbk));
+
+	// No header parsed: refused.
+	ChiakiBitstream none;
+	memset(&none, 0, sizeof(none));
+	none.codec = CHIAKI_CODEC_H264;
+	n = make_qp_slice(slice, false, 6, 0);
+	assert(!chiaki_bitstream_h264_slice_qp(&none, slice, n, &qp, &dbk));
+
+	// All zeros (no start code) and a lone start code: refused, no read past the end.
+	uint8_t zeros[32] = {0};
+	assert(!chiaki_bitstream_h264_slice_qp(&bs, zeros, sizeof(zeros), &qp, &dbk));
+	uint8_t lone[4] = {0, 0, 0, 1};
+	assert(!chiaki_bitstream_h264_slice_qp(&bs, lone, sizeof(lone), &qp, &dbk));
+}
+
 int main(void)
 {
+	test_slice_qp();
 	uint8_t sps[80];
 	ChiakiBitstream bs;
 	memset(&bs, 0, sizeof(bs));

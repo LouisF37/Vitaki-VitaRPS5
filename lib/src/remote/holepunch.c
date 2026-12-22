@@ -401,6 +401,8 @@ typedef struct session_t
     long ws_retry_interval_max;
 
     bool main_should_stop;
+    /* VitaPlay 0.1.28: no console candidate answered our probes (streaming.md 15.7). */
+    bool probe_failed;
 
     ChiakiStopPipe notif_pipe;
     ChiakiStopPipe select_pipe;
@@ -984,9 +986,42 @@ CHIAKI_EXPORT Session* chiaki_holepunch_session_init(
     return session;
 }
 
+/* VitaPlay 0.1.28, Faster Internet Connect (docs/design/psn.md, "Faster Internet Connect"). Set by
+ * the app before each connection; read by the connection's own thread only. */
+static bool g_fast_connect = false;
+/* A search that found no UPnP gateway, kept for the launch with the local address it was made
+ * from: the next search on the same network is skipped. */
+static bool g_upnp_none_valid = false;
+static char g_upnp_none_local_ip[INET6_ADDRSTRLEN];
+
+CHIAKI_EXPORT void chiaki_holepunch_set_fast_connect(bool on)
+{
+    g_fast_connect = on;
+    stun_set_prefer_known(on);
+}
+
+CHIAKI_EXPORT bool chiaki_holepunch_session_probe_failed(Session *session)
+{
+    return session && session->probe_failed;
+}
+
 CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_upnp_discover(Session *session)
 {
 #if CHIAKI_CAN_USE_MINIUPNPC
+    if(g_fast_connect && g_upnp_none_valid)
+    {
+        Candidate here;
+        memset(&here, 0, sizeof(here));
+        if(get_client_addr_local(session, &here, here.addr, sizeof(here.addr)) == CHIAKI_ERR_SUCCESS
+            && strncmp(here.addr, g_upnp_none_local_ip, sizeof(g_upnp_none_local_ip)) == 0)
+        {
+            session->gw_status = GATEWAY_STATUS_NOT_FOUND;
+            session->gw.data = NULL;
+            session->gw.urls = NULL;
+            CHIAKI_LOGI(session->log, "[NAT] UPnP: no gateway on this network earlier in this launch; search skipped");
+            return CHIAKI_ERR_SUCCESS;
+        }
+    }
     session->gw.data = calloc(1, sizeof(struct IGDdatas));
     if(!session->gw.data)
         return CHIAKI_ERR_MEMORY;
@@ -1011,6 +1046,13 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_upnp_discover(Session *session)
         session->gw.data = NULL;
         free(session->gw.urls);
         session->gw.urls = NULL;
+        Candidate here;
+        memset(&here, 0, sizeof(here));
+        if(get_client_addr_local(session, &here, here.addr, sizeof(here.addr)) == CHIAKI_ERR_SUCCESS && here.addr[0])
+        {
+            snprintf(g_upnp_none_local_ip, sizeof(g_upnp_none_local_ip), "%s", here.addr);
+            g_upnp_none_valid = true;
+        }
     }
 #else
     CHIAKI_LOGI(session->log, "[NAT] UPnP: disabled on this platform; will rely on STUN");
@@ -1736,6 +1778,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* sessi
     err = check_candidates(session, local_candidates, console_req->candidates, console_req->num_candidates, &sock, &selected_candidate);
     if (err != CHIAKI_ERR_SUCCESS)
     {
+        session->probe_failed = err != CHIAKI_ERR_CANCELED;
         CHIAKI_LOGI(session->log, "[NAT] Candidate probing FAILED for %s connection: %s",
             port_type == CHIAKI_HOLEPUNCH_PORT_TYPE_CTRL ? "ctrl" : "data",
             chiaki_error_string(err));
@@ -3337,19 +3380,43 @@ static ChiakiErrorCode send_offer(Session *session, int req_id, Candidate *local
         free(upnp_gw.data);
         goto cleanup;
     }
-    err = upnp_get_gateway_info(session->log, &upnp_gw);
+    /* VitaPlay 0.1.28, Faster Internet Connect: the search made for the control channel a few
+     * seconds earlier stands. No gateway then: none now (the search costs 8 s when nothing
+     * answers); a gateway then: it is used again. */
+    bool reuse_gw = false;
+    bool search_skipped = false;
+    if(g_fast_connect && session->gw_status == GATEWAY_STATUS_NOT_FOUND)
+    {
+        CHIAKI_LOGI(session->log, "[NAT] UPnP: no gateway for the control channel; search skipped (send_offer)");
+        search_skipped = true;
+        err = CHIAKI_ERR_NETWORK;
+    }
+    else if(g_fast_connect && session->gw_status == GATEWAY_STATUS_FOUND && session->gw.urls && session->gw.data)
+    {
+        free(upnp_gw.data);
+        free(upnp_gw.urls);
+        upnp_gw = session->gw;
+        reuse_gw = true;
+        err = CHIAKI_ERR_SUCCESS;
+        CHIAKI_LOGI(session->log, "[NAT] UPnP: gateway of the control channel used again (send_offer)");
+    }
+    else
+        err = upnp_get_gateway_info(session->log, &upnp_gw);
     if (err == CHIAKI_ERR_SUCCESS) {
         memcpy(candidate_local->addr, upnp_gw.lan_ip, sizeof(upnp_gw.lan_ip));
-        have_addr = get_client_addr_remote_upnp(session->log, &upnp_gw, candidate_remote->addr);
-        if(have_addr)
-            CHIAKI_LOGI(session->log, "[NAT] UPnP: external IP %s discovered via send_offer", candidate_remote->addr);
-        else
-            CHIAKI_LOGI(session->log, "[NAT] UPnP: gateway found but external IP query failed in send_offer");
+        /* VitaPlay 0.1.28 (chiaki-ng 55379e1): the router's external address is offered only when
+         * the port really opened; otherwise the console would be sent to a closed port. */
         if(upnp_add_udp_port_mapping(session->log, &upnp_gw, local_port, local_port))
         {
             CHIAKI_LOGI(session->log, "Added local UPNP port mapping to port %u", local_port);
             CHIAKI_LOGI(session->log, "[NAT] UPnP: port mapping added external port %u -> local %s:%u (send_offer)", local_port, upnp_gw.lan_ip, local_port);
-            session->gw = upnp_gw;
+            have_addr = get_client_addr_remote_upnp(session->log, &upnp_gw, candidate_remote->addr);
+            if(have_addr)
+                CHIAKI_LOGI(session->log, "[NAT] UPnP: external IP %s discovered via send_offer", candidate_remote->addr);
+            else
+                CHIAKI_LOGI(session->log, "[NAT] UPnP: gateway found but external IP query failed in send_offer");
+            if(!reuse_gw)
+                session->gw = upnp_gw;
         }
         else
         {
@@ -3358,6 +3425,11 @@ static ChiakiErrorCode send_offer(Session *session, int req_id, Candidate *local
         }
     }
     else {
+        if(search_skipped)
+        {
+            free(upnp_gw.data);
+            free(upnp_gw.urls);
+        }
         get_client_addr_local(session, candidate_local, candidate_local->addr, sizeof(candidate_local->addr));
     }
 #else

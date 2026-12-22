@@ -611,6 +611,40 @@ static void test_statistics_view_survives_save_and_load(void) {
   assert(vita_stats_view(&again) == 0 && !again.show_latency);
 }
 
+/* catches: a VitaPlay 0.1.28 switch on by default, lost on save, or written under another key. */
+static void test_new_switches_default_off_and_survive_save(void) {
+  reset_config_file();
+  write_config_text(
+      "[general]\n"
+      "version = 1\n"
+      "\n"
+      "[settings]\n"
+      "controller_map_id = 201\n");
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  assert(!cfg.late_packet_wait && !cfg.extend_damage_reports && !cfg.smooth_late_draw);
+  assert(!cfg.decoder_catchup && !cfg.fast_connect && !cfg.resend_inputs);
+  cfg.late_packet_wait = true;
+  cfg.extend_damage_reports = true;
+  cfg.smooth_late_draw = true;
+  cfg.decoder_catchup = true;
+  cfg.fast_connect = true;
+  cfg.resend_inputs = true;
+  assert(config_serialize(&cfg));
+  char *rewritten = read_config_text();
+  assert(strstr(rewritten, "late_packet_wait = true") != NULL);
+  assert(strstr(rewritten, "extend_damage_reports = true") != NULL);
+  assert(strstr(rewritten, "smooth_late_draw = true") != NULL);
+  assert(strstr(rewritten, "decoder_catchup = true") != NULL);
+  assert(strstr(rewritten, "fast_connect = true") != NULL);
+  assert(strstr(rewritten, "resend_inputs = true") != NULL);
+  free(rewritten);
+  VitaChiakiConfig again;
+  init_cfg(&again);
+  assert(again.late_packet_wait && again.extend_damage_reports && again.smooth_late_draw);
+  assert(again.decoder_catchup && again.fast_connect && again.resend_inputs);
+}
+
 /* catches: the removed Force 30 FPS key breaking load of other settings or being written back. */
 static void test_removed_force_30fps_key_is_ignored_and_dropped(void) {
   reset_config_file();
@@ -1051,6 +1085,7 @@ int main(void) {
   test_old_blur_keys_are_ignored_and_dropped();
   test_room_icons_survive_save_and_load();
   test_statistics_view_survives_save_and_load();
+  test_new_switches_default_off_and_survive_save();
   test_bad_room_icon_entries_are_ignored();
   test_room_icon_set_rules();
   test_pairing_keys_are_encrypted_and_survive_save_and_load();

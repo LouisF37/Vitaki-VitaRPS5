@@ -588,6 +588,72 @@ static void faster_input_change(int step) {
   ui_settings_persist_config();
 }
 
+/* VitaPlay 0.1.28 (docs/design/streaming.md 15, psn.md): the six new switches, off by default.
+ * The live ones go to the running session; the others are read by the UI and decode threads. */
+static bool late_packet_wait_is_on(void) {
+  return context.config.late_packet_wait;
+}
+
+static void late_packet_wait_change(int step) {
+  (void)step;
+  context.config.late_packet_wait = !context.config.late_packet_wait;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool extend_damage_reports_is_on(void) {
+  return context.config.extend_damage_reports;
+}
+
+static void extend_damage_reports_change(int step) {
+  (void)step;
+  context.config.extend_damage_reports = !context.config.extend_damage_reports;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool smooth_late_draw_is_on(void) {
+  return context.config.smooth_late_draw;
+}
+
+static void smooth_late_draw_change(int step) {
+  (void)step;
+  context.config.smooth_late_draw = !context.config.smooth_late_draw;
+  ui_settings_persist_config();
+}
+
+static bool decoder_catchup_is_on(void) {
+  return context.config.decoder_catchup;
+}
+
+static void decoder_catchup_change(int step) {
+  (void)step;
+  context.config.decoder_catchup = !context.config.decoder_catchup;
+  ui_settings_persist_config();
+}
+
+static bool fast_connect_is_on(void) {
+  return context.config.fast_connect;
+}
+
+static void fast_connect_change(int step) {
+  (void)step;
+  context.config.fast_connect = !context.config.fast_connect;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool resend_inputs_is_on(void) {
+  return context.config.resend_inputs;
+}
+
+static void resend_inputs_change(int step) {
+  (void)step;
+  context.config.resend_inputs = !context.config.resend_inputs;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
 /* VitaPlay beta 3 (streaming.md 14.1): which losses the congestion reports pass on. */
 static const char *loss_reports_text(void) {
   return ui_label_loss_reports(context.config.loss_reports);
@@ -1019,6 +1085,30 @@ static const SettingDef ADVANCED_ROWS[] = {
     {"Faster Input", UI_SETTING_TOGGLE,
      "Send button and stick changes 4 ms apart at least, instead of 8.", faster_input_is_on, NULL,
      faster_input_change},
+    {"Late Packet Wait", UI_SETTING_TOGGLE,
+     "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
+     "Fewer damaged pictures; only a picture with missing pieces waits.",
+     late_packet_wait_is_on, NULL, late_packet_wait_change},
+    {"Extend Damage Reports", UI_SETTING_TOGGLE,
+     "With Motion During Loss, tell the PS5 again after 0.5 s that the picture is still damaged, "
+     "so it sends a clean one sooner.",
+     extend_damage_reports_is_on, NULL, extend_damage_reports_change},
+    {"Smooth Late Draw", UI_SETTING_TOGGLE,
+     "In Smooth, draw each picture just before the screen refresh instead of right after the "
+     "previous one, so it does not wait behind it. About 15 ms less delay.",
+     smooth_late_draw_is_on, NULL, smooth_late_draw_change},
+    {"Decoder Catch-up", UI_SETTING_TOGGLE,
+     "With the two-step decoder, when the decoder stays one picture behind after a burst, skip "
+     "one picture to catch up. About 8 ms less delay.",
+     decoder_catchup_is_on, NULL, decoder_catchup_change},
+    {"Faster Internet Connect", UI_SETTING_TOGGLE,
+     "Over the Internet, skip searches that already failed on this network, ask first the "
+     "servers that answered, and open the stream without a 5 s wait.",
+     fast_connect_is_on, NULL, fast_connect_change},
+    {"Resend Inputs", UI_SETTING_TOGGLE,
+     "Send each press and release again 20, 50, 100 and 200 ms later, numbered so the PS5 "
+     "applies it once. A lost release no longer leaves a button held.",
+     resend_inputs_is_on, NULL, resend_inputs_change},
     {"Frame Records", UI_SETTING_TOGGLE,
      "Write one line per frame in the session log. Turn off to measure what the log costs.",
      frame_records_is_on, NULL, frame_records_change},

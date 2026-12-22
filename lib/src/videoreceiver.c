@@ -4,6 +4,7 @@
 #include <chiaki/session.h>
 #include <chiaki/time.h>
 
+#include <stdlib.h>
 #include <string.h>
 #include "videoreceiver_gap.h"
 
@@ -385,6 +386,29 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 	video_receiver->frame_bytes_count = 0;
 	video_receiver->frame_bytes_min = 0;
 	video_receiver->frame_bytes_max = 0;
+	video_receiver->late_slots = NULL;
+	video_receiver->late_pkts = NULL;
+	video_receiver->late_arrival_ms = NULL;
+	video_receiver->late_held = 0;
+	video_receiver->late_waiting = false;
+	video_receiver->late_replaying = false;
+	video_receiver->late_alloc_failed = false;
+	video_receiver->late_wait_start_ms = 0;
+	video_receiver->late_win_waits = 0;
+	video_receiver->late_win_saved = 0;
+	video_receiver->late_win_gave_up = 0;
+	video_receiver->late_win_late_pkts = 0;
+	video_receiver->late_win_held_max = 0;
+	video_receiver->late_win_wait_max_ms = 0;
+	video_receiver->late_total_waits = 0;
+	video_receiver->late_total_saved = 0;
+	video_receiver->late_total_gave_up = 0;
+	video_receiver->cur_frame_qp = -1;
+	video_receiver->cur_frame_deblock = -1;
+	video_receiver->extend_active = false;
+	video_receiver->extend_start = 0;
+	video_receiver->extend_since_ms = 0;
+	video_receiver->extend_win_sent = 0;
 	{
 		// Bootstrap threshold from the negotiated profile; every subsequent
 		// window replaces it with the previous window's measured mean.
@@ -416,6 +440,16 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 
 CHIAKI_EXPORT void chiaki_video_receiver_fini(ChiakiVideoReceiver *video_receiver)
 {
+	if(video_receiver->late_total_waits > 0)
+		CHIAKI_LOGI(video_receiver->log, "PIPE/LATEWAIT totals waits=%u saved=%u gave_up=%u",
+			video_receiver->late_total_waits, video_receiver->late_total_saved,
+			video_receiver->late_total_gave_up);
+	free(video_receiver->late_slots);
+	free(video_receiver->late_pkts);
+	free(video_receiver->late_arrival_ms);
+	video_receiver->late_slots = NULL;
+	video_receiver->late_pkts = NULL;
+	video_receiver->late_arrival_ms = NULL;
 	for(size_t i=0; i<video_receiver->profiles_count; i++)
 		free(video_receiver->profiles[i].header);
 	chiaki_frame_processor_fini(&video_receiver->frame_processor);
@@ -441,11 +475,148 @@ CHIAKI_EXPORT void chiaki_video_receiver_stream_info(ChiakiVideoReceiver *video_
 	}
 }
 
+/* ---- VitaPlay 0.1.28: Late Packet Wait (docs/design/streaming.md 15.1) ---- */
+
+static bool late_slots_ready(ChiakiVideoReceiver *video_receiver)
+{
+	if(video_receiver->late_slots)
+		return true;
+	if(video_receiver->late_alloc_failed)
+		return false;
+	// Allocated once, on the first wait of the stream, and kept until fini:
+	// no allocation on the receive thread after that.
+	video_receiver->late_slots = malloc((size_t)CHIAKI_LATE_WAIT_SLOTS * CHIAKI_LATE_WAIT_SLOT_BYTES);
+	video_receiver->late_pkts = calloc(CHIAKI_LATE_WAIT_SLOTS, sizeof(ChiakiTakionAVPacket));
+	video_receiver->late_arrival_ms = calloc(CHIAKI_LATE_WAIT_SLOTS, sizeof(uint64_t));
+	if(!video_receiver->late_slots || !video_receiver->late_pkts || !video_receiver->late_arrival_ms)
+	{
+		free(video_receiver->late_slots);
+		free(video_receiver->late_pkts);
+		free(video_receiver->late_arrival_ms);
+		video_receiver->late_slots = NULL;
+		video_receiver->late_pkts = NULL;
+		video_receiver->late_arrival_ms = NULL;
+		video_receiver->late_alloc_failed = true;
+		CHIAKI_LOGW(video_receiver->log, "PIPE/LATEWAIT no memory for the held packets, the wait stays off");
+		return false;
+	}
+	return true;
+}
+
+static void late_hold(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms)
+{
+	uint32_t i = video_receiver->late_held++;
+	uint8_t *slot = video_receiver->late_slots + (size_t)i * CHIAKI_LATE_WAIT_SLOT_BYTES;
+	memcpy(slot, packet->data, packet->data_size);
+	video_receiver->late_pkts[i] = *packet;
+	video_receiver->late_pkts[i].data = slot;
+	video_receiver->late_arrival_ms[i] = now_ms;
+	if(video_receiver->late_held > video_receiver->late_win_held_max)
+		video_receiver->late_win_held_max = video_receiver->late_held;
+}
+
+static void video_receiver_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms);
+static void late_wait_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms);
+
+/* Ends the wait: the current frame is flushed if it is still open (FEC then
+ * tries what it has, as without the wait), then the held packets go through in
+ * their order with their own arrival times. No new wait starts while they do. */
+static void late_wait_end(ChiakiVideoReceiver *video_receiver, uint64_t now_ms)
+{
+	uint64_t waited_ms = now_ms >= video_receiver->late_wait_start_ms ? now_ms - video_receiver->late_wait_start_ms : 0;
+	if(waited_ms > video_receiver->late_win_wait_max_ms)
+		video_receiver->late_win_wait_max_ms = waited_ms;
+	video_receiver->late_waiting = false;
+	if(video_receiver->frame_index_cur >= 0 && video_receiver->frame_index_prev != video_receiver->frame_index_cur)
+	{
+		if(video_receiver->cur_frame_alloc_failed)
+			drop_unallocated_frame(video_receiver, now_ms);
+		else
+			chiaki_video_receiver_flush_frame(video_receiver);
+	}
+	uint32_t held = video_receiver->late_held;
+	video_receiver->late_held = 0;
+	video_receiver->late_replaying = true;
+	for(uint32_t i = 0; i < held; i++)
+		late_wait_packet(video_receiver, &video_receiver->late_pkts[i], video_receiver->late_arrival_ms[i]);
+	video_receiver->late_replaying = false;
+}
+
+static void late_wait_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms)
+{
+	bool newer = video_receiver->frame_index_cur >= 0
+		&& chiaki_seq_num_16_gt(packet->frame_index, (ChiakiSeqNum16)video_receiver->frame_index_cur);
+	if(video_receiver->late_waiting && !newer)
+	{
+		if(packet->frame_index == (ChiakiSeqNum16)video_receiver->frame_index_cur)
+			video_receiver->late_win_late_pkts++;
+		video_receiver_packet(video_receiver, packet, now_ms);
+		if(video_receiver->frame_index_prev == video_receiver->frame_index_cur)
+		{
+			// The late packets completed the frame and it was flushed.
+			video_receiver->late_win_saved++;
+			video_receiver->late_total_saved++;
+			late_wait_end(video_receiver, now_ms);
+		}
+		return;
+	}
+	if(newer)
+	{
+		bool enabled = video_receiver->session && video_receiver->session->late_packet_wait;
+		bool cur_open = video_receiver->frame_index_prev != video_receiver->frame_index_cur
+			&& !video_receiver->cur_frame_alloc_failed;
+		bool have_buffer = video_receiver->late_slots != NULL
+			|| (enabled && cur_open && !video_receiver->late_replaying && late_slots_ready(video_receiver));
+		uint64_t waited_ms = now_ms >= video_receiver->late_wait_start_ms ? now_ms - video_receiver->late_wait_start_ms : 0;
+		switch(chiaki_late_wait_on_newer(enabled, video_receiver->late_waiting, video_receiver->late_replaying,
+				cur_open, waited_ms, video_receiver->late_held, packet->data_size, have_buffer))
+		{
+			case CHIAKI_LATE_WAIT_START:
+				video_receiver->late_waiting = true;
+				video_receiver->late_wait_start_ms = now_ms;
+				video_receiver->late_win_waits++;
+				video_receiver->late_total_waits++;
+				late_hold(video_receiver, packet, now_ms);
+				return;
+			case CHIAKI_LATE_WAIT_HOLD:
+				late_hold(video_receiver, packet, now_ms);
+				return;
+			case CHIAKI_LATE_WAIT_GIVE_UP:
+				video_receiver->late_win_gave_up++;
+				video_receiver->late_total_gave_up++;
+				late_wait_end(video_receiver, now_ms);
+				break;
+			case CHIAKI_LATE_WAIT_FLUSH_NOW:
+			default:
+				break;
+		}
+	}
+	video_receiver_packet(video_receiver, packet, now_ms);
+}
+
+CHIAKI_EXPORT void chiaki_video_receiver_poll(ChiakiVideoReceiver *video_receiver)
+{
+	if(!video_receiver || !video_receiver->late_waiting)
+		return;
+	uint64_t now_ms = chiaki_time_now_monotonic_ms();
+	if(now_ms - video_receiver->late_wait_start_ms < CHIAKI_LATE_WAIT_MS)
+		return;
+	video_receiver->late_win_gave_up++;
+	video_receiver->late_total_gave_up++;
+	late_wait_end(video_receiver, now_ms);
+}
+
 CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet)
 {
 	// Called on the stream/takion receive thread; gap report state is local to
 	// this callback path and not mutated from render/UI threads.
-	uint64_t now_ms = chiaki_time_now_monotonic_ms();
+	late_wait_packet(video_receiver, packet, chiaki_time_now_monotonic_ms());
+}
+
+/* The packet path. @now_ms is the packet's arrival: the clock read when it came
+ * in, or for a packet held by the Late Packet Wait, the time it was held. */
+static void video_receiver_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms)
+{
 	flush_pending_gap_report(video_receiver, now_ms, false);
 
 	// old frame?
@@ -550,7 +721,7 @@ CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_re
 
 		video_receiver->frame_index_cur = frame_index;
 		video_receiver->cur_frame_seen_last_unit = false;
-		video_receiver->cur_frame_first_packet_ms = chiaki_time_now_monotonic_ms();
+		video_receiver->cur_frame_first_packet_ms = now_ms;
 
 		// D2: Measure inter-frame cadence gap
 		if (video_receiver->prev_frame_first_packet_ms > 0 &&
@@ -699,6 +870,46 @@ static void drop_unallocated_frame(ChiakiVideoReceiver *video_receiver, uint64_t
 	video_receiver->cur_frame_alloc_failed = false;
 }
 
+/* VitaPlay 0.1.28, Extend Damage Reports (docs/design/streaming.md 15.3).
+ * With Motion During Loss on, frames after a loss are decoded against the wrong
+ * picture and nothing tells the console again: it ignored the first key-frame
+ * request in most episodes and sent the key frame about 1.06 s later, after the
+ * repeat. With Motion During Loss off, the damage report was repeated as the
+ * missing frames grew, and the console sent a key frame within 110 ms of that
+ * repeat in 58 to 92 % of cases. This repeats the report the same way: the
+ * start the console was told about, the end moved to the frame now decoded,
+ * every VIDEO_CORRUPT_REPORT_COOLDOWN_MS (report_corrupt_frame_range() holds
+ * the repeats back), until an I slice, or EXTEND_MAX_MS. */
+#define EXTEND_MAX_MS 3000
+
+static void extend_begin(ChiakiVideoReceiver *video_receiver, ChiakiSeqNum16 start, uint64_t now_ms)
+{
+	if(!video_receiver->session->extend_damage_reports
+		|| !video_receiver->session->connect_info.submit_on_missing_ref)
+		return;
+	video_receiver->extend_active = true;
+	video_receiver->extend_start = (uint16_t)start;
+	video_receiver->extend_since_ms = now_ms;
+}
+
+static void extend_tick(ChiakiVideoReceiver *video_receiver, uint64_t now_ms)
+{
+	if(!video_receiver->extend_active)
+		return;
+	if(!video_receiver->session->extend_damage_reports
+		|| now_ms - video_receiver->extend_since_ms > EXTEND_MAX_MS)
+	{
+		video_receiver->extend_active = false;
+		return;
+	}
+	ChiakiSeqNum16 end = (ChiakiSeqNum16)video_receiver->frame_index_cur;
+	if(!chiaki_seq_num_16_gt(end, (ChiakiSeqNum16)video_receiver->extend_start))
+		return;
+	if(report_corrupt_frame_range(video_receiver, (ChiakiSeqNum16)video_receiver->extend_start, end,
+			"extended", now_ms, false) == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT)
+		video_receiver->extend_win_sent++;
+}
+
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver)
 {
 	uint8_t *frame;
@@ -795,6 +1006,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			// "retiring_start") is what guarantees this range's tail still gets
 			// reported once the stall ends and this start value is retired.
 			report_corrupt_frame_range(video_receiver, next_frame_expected, (ChiakiSeqNum16)video_receiver->frame_index_cur, "fec_failed", flush_start_ms, false /* bypass_cooldown */);
+			extend_begin(video_receiver, next_frame_expected, flush_start_ms);
 			count_lost_through_cur(video_receiver);
 		}
 		video_receiver->frame_index_prev = video_receiver->frame_index_cur;
@@ -820,6 +1032,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			video_receiver->consecutive_missing_ref = 0;
 			video_receiver->drift_submit_streak = 0;
 			video_receiver->cascade_reset_attempts = 0;
+			video_receiver->extend_active = false;
 
 			uint64_t islice_now_ms = chiaki_time_now_monotonic_ms();
 			uint64_t idr_age_ms = (video_receiver->idr_request_pending && islice_now_ms >= video_receiver->idr_request_start_ms)
@@ -886,6 +1099,8 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 						 * lost and do NOT bump the cascade counter: on callback success the
 						 * frame becomes a legitimate reference (add_ref_frame below). */
 						drift_submitted_this_frame = true;
+						if(!video_receiver->extend_active)
+							extend_begin(video_receiver, (ChiakiSeqNum16)(video_receiver->frame_index_prev_complete + 1), idr_now_ms);
 						video_receiver->drift_submit_streak++;
 						video_receiver->drift_submit_window_count++;
 						/* Log only the first frame of a drift-submit episode: an IDR round
@@ -915,6 +1130,19 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 
 	if(succ && video_receiver->session->video_sample_cb)
 	{
+		// VitaPlay 0.1.28 (streaming.md 15.2): the first slice's quantiser and
+		// deblocking flag, for the app's per-frame record (read in its callback).
+		int qp = -1, deblock = -1;
+		if(chiaki_bitstream_h264_slice_qp(&video_receiver->bitstream, frame, (unsigned)frame_size, &qp, &deblock))
+		{
+			video_receiver->cur_frame_qp = (int16_t)qp;
+			video_receiver->cur_frame_deblock = (int8_t)deblock;
+		}
+		else
+		{
+			video_receiver->cur_frame_qp = -1;
+			video_receiver->cur_frame_deblock = -1;
+		}
 		uint64_t submit_start_ms = chiaki_time_now_monotonic_ms();
 		bool cb_succ = video_receiver->session->video_sample_cb(frame, frame_size, video_receiver->frames_lost, recovered, video_receiver->session->video_sample_cb_user);
 		uint64_t submit_end_ms = chiaki_time_now_monotonic_ms();
@@ -935,6 +1163,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			// first episode and PIPE/DRIFT_SUBMIT never logs again.
 			if(!drift_submitted_this_frame)
 				video_receiver->drift_submit_streak = 0;
+			extend_tick(video_receiver, submit_end_ms);
 			CHIAKI_LOGV(video_receiver->log, "Added reference %c frame %d", slice.slice_type == CHIAKI_BITSTREAM_SLICE_I ? 'I' : 'P', (int)video_receiver->frame_index_cur);
 		}
 		if(submit_end_ms >= submit_start_ms)
@@ -944,6 +1173,8 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 	video_receiver->frame_index_prev = video_receiver->frame_index_cur;
 	video_receiver->cur_frame_first_packet_ms = 0;
 	video_receiver->cur_frame_seen_last_unit = false;
+	video_receiver->cur_frame_qp = -1;
+	video_receiver->cur_frame_deblock = -1;
 
 	if(succ) {
 		// M3: only P-frames feed the keyframe-size classifier's EWMA. I-frames are
@@ -1066,6 +1297,25 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 				video_receiver->sizegap_large_count, (unsigned long long)gap_large_avg_ms,
 				video_receiver->frame_bytes_min, frame_bytes_avg, video_receiver->frame_bytes_max);
 		}
+
+		if(video_receiver->late_win_waits > 0 || video_receiver->late_win_gave_up > 0
+			|| video_receiver->extend_win_sent > 0)
+		{
+			CHIAKI_LOGD(video_receiver->log,
+				"PIPE/LATEWAIT waits=%u saved=%u gave_up=%u late_pkts=%u held_max=%u wait_max_ms=%llu extended=%u",
+				video_receiver->late_win_waits, video_receiver->late_win_saved,
+				video_receiver->late_win_gave_up, video_receiver->late_win_late_pkts,
+				video_receiver->late_win_held_max,
+				(unsigned long long)video_receiver->late_win_wait_max_ms,
+				video_receiver->extend_win_sent);
+		}
+		video_receiver->late_win_waits = 0;
+		video_receiver->late_win_saved = 0;
+		video_receiver->late_win_gave_up = 0;
+		video_receiver->late_win_late_pkts = 0;
+		video_receiver->late_win_held_max = 0;
+		video_receiver->late_win_wait_max_ms = 0;
+		video_receiver->extend_win_sent = 0;
 
 		// Cadence max alarm: detect PS5 encoder throttling
 		if (video_receiver->cadence_max_ms > 80) {

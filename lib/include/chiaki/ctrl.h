@@ -61,6 +61,9 @@ typedef struct chiaki_ctrl_t
 	uint64_t crypt_counter_local;
 	uint64_t crypt_counter_remote;
 	uint32_t keyboard_text_counter;
+	/* VitaPlay 0.1.28 (docs/design/psn.md): over PSN, when our last heartbeat reply left (0 until
+	 * the console first asks), so one is also sent every CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS. */
+	uint64_t heartbeat_rep_last_ms;
 } ChiakiCtrl;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_ctrl_init(ChiakiCtrl *ctrl, struct chiaki_session_t *session);

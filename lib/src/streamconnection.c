@@ -410,6 +410,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	stream_connection->feedback_sender_active = true;
 	// VitaPlay beta 2: the floor between two input packets follows the session's live value.
 	stream_connection->feedback_sender.min_interval_ms_live = &session->feedback_min_ms;
+	stream_connection->feedback_sender.resend_inputs_live = &session->resend_inputs;
 	chiaki_feedback_sender_set_controller_state(&stream_connection->feedback_sender, &session->controller_state);
 	chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
 
@@ -1463,10 +1464,16 @@ static void stream_connection_takion_av(ChiakiStreamConnection *stream_connectio
 
 	if(packet->is_video)
 		chiaki_video_receiver_av_packet(stream_connection->video_receiver, packet);
-	else if(packet->is_haptics)
-	    chiaki_audio_receiver_av_packet(stream_connection->haptics_receiver, packet);
 	else
-		chiaki_audio_receiver_av_packet(stream_connection->audio_receiver, packet);
+	{
+		if(packet->is_haptics)
+			chiaki_audio_receiver_av_packet(stream_connection->haptics_receiver, packet);
+		else
+			chiaki_audio_receiver_av_packet(stream_connection->audio_receiver, packet);
+		// VitaPlay 0.1.28: audio comes about every 10 ms, so a late-packet wait
+		// ends on time even when no video packet comes (streaming.md 15.1).
+		chiaki_video_receiver_poll(stream_connection->video_receiver);
+	}
 }
 
 static ChiakiErrorCode stream_connection_send_heartbeat(ChiakiStreamConnection *stream_connection)

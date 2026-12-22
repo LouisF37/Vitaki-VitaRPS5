@@ -526,6 +526,13 @@ typedef enum ui_face_t {
 
 /* Height of Poppins' capitals and figures at 40 px (cap height 0.70 em), above the baseline. */
 #define UI_LOGO_CAP_H 28
+/* The figure's own size and how far it is tucked towards the S (VitaPlay 0.1.28, ui_type_logo.c):
+ * measured on the 2x-baked atlas so its top and foot meet the capitals' and the S-to-figure gap
+ * matches P-to-S. */
+#define UI_LOGO_FIG5_PX 38
+#define UI_LOGO_FIG4_PX 39
+#define UI_LOGO_FIG5_TUCK 2
+#define UI_LOGO_FIG4_TUCK 0
 
 /* ============================================================================
  * C07 PageShell frame (ui_page_frame.c)

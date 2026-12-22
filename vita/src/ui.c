@@ -958,7 +958,10 @@ void draw_ui() {
       const bool stream_vblank = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH;
       if (ui_vblank_wait_is_on() != stream_vblank)
         ui_set_vblank_wait(stream_vblank);
-      if (!vita_video_render_latest_frame()) {
+      if (stream_vblank && context.config.smooth_late_draw) {
+        /* VitaPlay 0.1.28: Smooth Late Draw paces itself on the vblank (streaming.md 15.4). */
+        vita_video_late_draw_pass();
+      } else if (!vita_video_render_latest_frame()) {
         sceKernelDelayThread(1000);  // 1ms sleep to avoid busy-spin
       }
       // Metrics update runs here so the 1Hz sceNetCtlInetGetInfo probe and

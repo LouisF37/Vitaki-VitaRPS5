@@ -118,6 +118,9 @@ typedef enum {
 	// GH #272); appended at the end of the enum to keep existing numeric
 	// quit-reason codes stable.
 	CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED,
+	// VitaPlay 0.1.28: over PSN, none of the console's addresses answered while opening the
+	// data channel: the network in between drops the direct path (docs/design/psn.md).
+	CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED,
 } ChiakiQuitReason;
 
 CHIAKI_EXPORT const char *chiaki_quit_reason_string(ChiakiQuitReason reason);
@@ -254,6 +257,7 @@ typedef struct chiaki_session_t
 	bool should_stop;
 	bool ctrl_failed;
 	bool ctrl_session_id_received;
+	bool ctrl_login_success; // VitaPlay 0.1.28: the console's Login message said success
 	bool ctrl_login_pin_requested;
 	bool ctrl_first_heartbeat_received;
 	bool login_pin_entered;
@@ -284,6 +288,11 @@ typedef struct chiaki_session_t
 	volatile bool heartbeat_reply;       // answer each console HEARTBEAT at once
 	volatile int loss_reports;           // ChiakiLossReports: which losses the reports pass on
 	volatile uint32_t feedback_min_ms;   // floor between two input state packets, 0 = 8 ms
+	/* VitaPlay 0.1.28 (docs/design/streaming.md 15): same rules. */
+	volatile bool late_packet_wait;      // 15.1: wait up to 16 ms for an incomplete frame's late packets
+	volatile bool extend_damage_reports; // 15.3: repeat the damage report as it grows (Motion During Loss)
+	volatile bool resend_inputs;         // 15.8: resend presses and releases in later packets
+	volatile bool fast_connect;          // psn.md: Faster Internet Connect (no wait for the session id before the data punch)
 } ChiakiSession;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_init(ChiakiSession *session, ChiakiConnectInfo *connect_info, ChiakiLog *log);

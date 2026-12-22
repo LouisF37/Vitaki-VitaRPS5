@@ -75,6 +75,13 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->heartbeat_reply = true;
   cfg->smooth_catchup = true;
   cfg->faster_input = true;
+  /* VitaPlay 0.1.28: off until the A-B-A tests (docs/design/streaming.md 15). */
+  cfg->late_packet_wait = false;
+  cfg->extend_damage_reports = false;
+  cfg->smooth_late_draw = false;
+  cfg->decoder_catchup = false;
+  cfg->fast_connect = false;
+  cfg->resend_inputs = false;
   cfg->loss_reports = 0; /* CHIAKI_LOSS_REPORTS_ALL until the Sustained only test decides */
   cfg->auto_relaunch_pct = 50;
   cfg->defaults_rev = 0;
@@ -533,6 +540,12 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"heartbeat_reply", true, &cfg->heartbeat_reply},
       {"smooth_catchup", true, &cfg->smooth_catchup},
       {"faster_input", true, &cfg->faster_input},
+      {"late_packet_wait", false, &cfg->late_packet_wait},
+      {"extend_damage_reports", false, &cfg->extend_damage_reports},
+      {"smooth_late_draw", false, &cfg->smooth_late_draw},
+      {"decoder_catchup", false, &cfg->decoder_catchup},
+      {"fast_connect", false, &cfg->fast_connect},
+      {"resend_inputs", false, &cfg->resend_inputs},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
       {"ui_sounds", false, &cfg->ui_sounds},
@@ -950,6 +963,12 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"heartbeat_reply", cfg->heartbeat_reply},
       {"smooth_catchup", cfg->smooth_catchup},
       {"faster_input", cfg->faster_input},
+      {"late_packet_wait", cfg->late_packet_wait},
+      {"extend_damage_reports", cfg->extend_damage_reports},
+      {"smooth_late_draw", cfg->smooth_late_draw},
+      {"decoder_catchup", cfg->decoder_catchup},
+      {"fast_connect", cfg->fast_connect},
+      {"resend_inputs", cfg->resend_inputs},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
       {"ui_sounds", cfg->ui_sounds},

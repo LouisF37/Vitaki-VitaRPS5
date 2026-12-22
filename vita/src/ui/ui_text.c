@@ -436,6 +436,22 @@ int ui_text_face_width(UiFace face, const char *s) {
   return (int)vita2d_font_text_width(f, (unsigned int)UI_FACE_TABLE[face].pt_size, s);
 }
 
+void ui_text_draw_face_px(UiFace face, int px, int x, int baseline_y, unsigned int color,
+                          const char *s) {
+  vita2d_font *f = face_font(face, "ui_text_draw_face_px");
+  if (!f || !s || px <= 0)
+    return;
+  UI_DRAW_STATS_TEXT(
+      vita2d_font_draw_text(f, x, baseline_y, ui_layer_color(color), (unsigned int)px, s));
+}
+
+int ui_text_face_width_px(UiFace face, int px, const char *s) {
+  vita2d_font *f = face_font(face, "ui_text_face_width_px");
+  if (!f || !s || px <= 0)
+    return 0;
+  return (int)vita2d_font_text_width(f, (unsigned int)px, s);
+}
+
 void ui_text_draw_face_centered_v(UiFace face, int x, int box_y, int box_h, unsigned int color,
                                   const char *s) {
   if (!face_font(face, "ui_text_draw_face_centered_v"))

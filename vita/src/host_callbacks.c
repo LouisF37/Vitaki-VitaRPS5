@@ -138,13 +138,21 @@ static bool host_video_cb_body(uint8_t *buf, size_t buf_size, int32_t frames_los
    * 0 if unavailable (e.g. the profile-header injection call, which runs before
    * cur_frame_first_packet_ms is set for the first frame of a session). */
   uint64_t frame_first_packet_ms = 0;
+  int frame_qp = -1,
+      frame_deblock = -1; /* VitaPlay 0.1.28: the slice's quantiser (streaming.md 15.2) */
   if (context.stream.session_init) {
     ChiakiVideoReceiver *receiver = context.stream.session.stream_connection.video_receiver;
-    if (receiver)
+    if (receiver) {
       frame_first_packet_ms = receiver->cur_frame_first_packet_ms;
+      if (frame_first_packet_ms != 0) {
+        frame_qp = receiver->cur_frame_qp;
+        frame_deblock = receiver->cur_frame_deblock;
+      }
+    }
   }
 
-  int err = vita_h264_decode_frame(buf, buf_size, frame_corrupt, frame_first_packet_ms);
+  int err = vita_h264_decode_frame(buf, buf_size, frame_corrupt, frame_first_packet_ms, frame_qp,
+                                   frame_deblock);
   if (err != 0) {
     LOGE("Error during video decode: %d", err);
     return false;

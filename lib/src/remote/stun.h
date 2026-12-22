@@ -37,23 +37,72 @@
 typedef struct stun_server_t {
     char* host;
     uint16_t port;
+    int8_t state; // VitaPlay 0.1.28: 0 not asked yet this launch, 1 answered, -1 did not
 } StunServer;
 
 StunServer STUN_SERVERS[] = {
-    {"stun.moonlight-stream.org", 3478},
-    {"stun.l.google.com", 19302},
-    {"stun.l.google.com", 19305},
-    {"stun1.l.google.com", 19302},
-    {"stun1.l.google.com", 19305},
-    {"stun2.l.google.com", 19302},
-    {"stun2.l.google.com", 19305},
-    {"stun3.l.google.com", 19302},
-    {"stun3.l.google.com", 19305},
-    {"stun4.l.google.com", 19302},
-    {"stun4.l.google.com", 19305}
+    {"stun.moonlight-stream.org", 3478, 0},
+    {"stun.l.google.com", 19302, 0},
+    {"stun.l.google.com", 19305, 0},
+    {"stun1.l.google.com", 19302, 0},
+    {"stun1.l.google.com", 19305, 0},
+    {"stun2.l.google.com", 19302, 0},
+    {"stun2.l.google.com", 19305, 0},
+    {"stun3.l.google.com", 19302, 0},
+    {"stun3.l.google.com", 19305, 0},
+    {"stun4.l.google.com", 19302, 0},
+    {"stun4.l.google.com", 19305, 0}
 };
 
 static bool stun_get_external_address_from_server(ChiakiLog *log, StunServer *server, char *address, uint16_t *port, chiaki_socket_t *sock, bool ipv4);
+
+/* VitaPlay 0.1.28, Faster Internet Connect (docs/design/psn.md): each built-in server remembers
+ * whether it answered in this launch; with the setting on, after the usual shuffle the ones that
+ * answered go first, then those not asked yet (port 19305 last: in the Internet session of
+ * 22/12 the three servers that did not answer, 1 s each, were all on 19305), then those that did
+ * not answer. */
+static bool stun_prefer_known_flag = false;
+
+static void stun_set_prefer_known(bool on)
+{
+    stun_prefer_known_flag = on;
+}
+
+static int stun_rank(const StunServer *server)
+{
+    if(server->state > 0)
+        return 0;
+    if(server->state < 0)
+        return 3;
+    return server->port == 19305 ? 2 : 1;
+}
+
+static void stun_order_known_first(void)
+{
+    if(!stun_prefer_known_flag)
+        return;
+    size_t n = sizeof(STUN_SERVERS) / sizeof(StunServer);
+    // insertion sort: stable, so the shuffle's order stays within a rank
+    for(size_t i = 1; i < n; i++)
+    {
+        StunServer cur = STUN_SERVERS[i];
+        size_t j = i;
+        while(j > 0 && stun_rank(&STUN_SERVERS[j - 1]) > stun_rank(&cur))
+        {
+            STUN_SERVERS[j] = STUN_SERVERS[j - 1];
+            j--;
+        }
+        STUN_SERVERS[j] = cur;
+    }
+}
+
+static bool stun_query_builtin(ChiakiLog *log, StunServer *server, char *address, uint16_t *port, chiaki_socket_t *sock, bool ipv4)
+{
+    bool ok = stun_get_external_address_from_server(log, server, address, port, sock, ipv4);
+    if(ipv4) // the Vita has no IPv6: its failures say nothing about the server
+        server->state = ok ? 1 : -1;
+    return ok;
+}
 
 /**
  * Get external address and port using STUN.
@@ -88,11 +137,12 @@ static bool stun_get_external_address(ChiakiLog *log, char *address, uint16_t *p
         STUN_SERVERS[i] = STUN_SERVERS[j];
         STUN_SERVERS[j] = temp;
     }
+    stun_order_known_first();
     // Try other servers
     for (int i = 0; i < num_servers; i++) {
         if(CHIAKI_SOCKET_IS_INVALID(*sock))
             return false;
-        if (stun_get_external_address_from_server(log, &STUN_SERVERS[i], address, port, sock, ipv4)) {
+        if (stun_query_builtin(log, &STUN_SERVERS[i], address, port, sock, ipv4)) {
             return true;
         }
         CHIAKI_LOGW(log, "Failed to get external address from %s:%d, retrying with another STUN server...", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
@@ -180,6 +230,7 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
             STUN_SERVERS[i] = STUN_SERVERS[j];
             STUN_SERVERS[j] = temp;
         }
+        stun_order_known_first();
         // Try other servers
         for (int i = 0; i < num_servers; i++)
         {
@@ -187,7 +238,7 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
             {
                 if(CHIAKI_SOCKET_IS_INVALID(*sock))
                     break;
-                if (!stun_get_external_address_from_server(log, &STUN_SERVERS[i], addr1, &port1, sock, true))
+                if (!stun_query_builtin(log, &STUN_SERVERS[i], addr1, &port1, sock, true))
                     CHIAKI_LOGW(log, "Failed to get external address from %s:%d, retrying with another STUN server...", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
                 else
                     CHIAKI_LOGV(log, "Got response from STUN server %s:%d", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
@@ -196,7 +247,7 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
             {
                 if(CHIAKI_SOCKET_IS_INVALID(*sock))
                     break;
-                if (!stun_get_external_address_from_server(log, &STUN_SERVERS[i], addr2, &port2, sock, true))
+                if (!stun_query_builtin(log, &STUN_SERVERS[i], addr2, &port2, sock, true))
                     CHIAKI_LOGW(log, "Failed to get external address from %s:%d, retrying with another STUN server...", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
                 else
                     CHIAKI_LOGV(log, "Got response from STUN server %s:%d", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
@@ -205,7 +256,7 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
             {
                 if(CHIAKI_SOCKET_IS_INVALID(*sock))
                     break;
-                if (!stun_get_external_address_from_server(log, &STUN_SERVERS[i], addr3, &port3, sock, true))
+                if (!stun_query_builtin(log, &STUN_SERVERS[i], addr3, &port3, sock, true))
                     CHIAKI_LOGW(log, "Failed to get external address from %s:%d, retrying with another STUN server...", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
                 else
                     CHIAKI_LOGV(log, "Got response from STUN server %s:%d", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
@@ -214,7 +265,7 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
             {
                 if(CHIAKI_SOCKET_IS_INVALID(*sock))
                     break;
-                if (stun_get_external_address_from_server(log, &STUN_SERVERS[i], addr4, &port4, sock, true))
+                if (stun_query_builtin(log, &STUN_SERVERS[i], addr4, &port4, sock, true))
                 {
                     CHIAKI_LOGV(log, "Got response from STUN server %s:%d", STUN_SERVERS[i].host, STUN_SERVERS[i].port);
                     break;

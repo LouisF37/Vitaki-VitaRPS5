@@ -329,6 +329,8 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     }
   }
 
+  /* VitaPlay 0.1.28, Faster Internet Connect (docs/design/psn.md): read at each connection. */
+  chiaki_holepunch_set_fast_connect(context.config.fast_connect);
   ChiakiHolepunchSession session = chiaki_holepunch_session_init(token, &context.log);
   if (!session) {
     LOGE("PSN remote prepare failed: chiaki_holepunch_session_init failed");
@@ -420,7 +422,17 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
   err = chiaki_holepunch_session_punch_hole(session, CHIAKI_HOLEPUNCH_PORT_TYPE_CTRL);
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("PSN remote prepare failed: punch ctrl: %s", chiaki_error_string(err));
-    psn_remote_set_error("Failed to establish PSN control channel.");
+    /* VitaPlay 0.1.28 (docs/design/psn.md): say what went wrong in words the player can act on. */
+    if (chiaki_holepunch_session_probe_failed(session))
+      psn_remote_set_error(
+          "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's "
+          "hotspot.");
+    else if (err == CHIAKI_ERR_TIMEOUT)
+      psn_remote_set_error(
+          "Your PS5 did not answer over the Internet. Check that it is on, or in rest mode with "
+          "\"Stay connected to the Internet\" on.");
+    else
+      psn_remote_set_error("Failed to establish PSN control channel.");
     chiaki_holepunch_session_fini(session);
     return 1;
   }

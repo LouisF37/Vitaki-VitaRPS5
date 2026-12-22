@@ -6,6 +6,7 @@
 #include <chiaki/seqnum.h>
 #include <chiaki/common.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct chiaki_video_gap_report_state_t
@@ -200,5 +201,47 @@ CHIAKI_EXPORT ChiakiVideoCorruptReportDisposition chiaki_video_corrupt_report_cl
 		uint64_t cooldown_ms,
 		uint32_t growth_bypass_span,
 		uint32_t span_sanity_max);
+
+/* VitaPlay 0.1.28 (docs/design/streaming.md 15.1): waiting for the late packets of an incomplete
+ * frame. A packet of a newer frame comes while the current frame is not complete: today the
+ * current frame is flushed at once (FEC then fails) and its late packets are rejected as old.
+ * With the wait on, the newer frame's packets are held for up to CHIAKI_LATE_WAIT_MS so the late
+ * ones can complete the current frame first. */
+#define CHIAKI_LATE_WAIT_MS 16U
+/* Packets held at most while waiting (about 16 ms of a 10 Mbit/s stream is 14 packets; a burst
+ * after a Wi-Fi freeze brings many more, and then the wait gives up). */
+#define CHIAKI_LATE_WAIT_SLOTS 96U
+/* Largest packet payload one slot holds; a larger one ends the wait. */
+#define CHIAKI_LATE_WAIT_SLOT_BYTES 1536U
+
+typedef enum chiaki_late_wait_action_t
+{
+	CHIAKI_LATE_WAIT_FLUSH_NOW = 0, // flush the current frame and go on (as before)
+	CHIAKI_LATE_WAIT_START,         // hold this packet and start waiting
+	CHIAKI_LATE_WAIT_HOLD,          // hold this packet, keep waiting
+	CHIAKI_LATE_WAIT_GIVE_UP,       // stop waiting: flush the current frame, then the held packets
+} ChiakiLateWaitAction;
+
+/**
+ * chiaki_late_wait_on_newer() - What to do with a packet of a frame newer than the current one.
+ * @enabled:     the setting (session->late_packet_wait), read live.
+ * @waiting:     a wait is under way.
+ * @replaying:   the held packets are being processed: no new wait starts then.
+ * @cur_open:    the current frame was started and is not flushed (and its set-up did not fail).
+ * @waited_ms:   time since the wait started (ignored when not waiting).
+ * @held:        packets already held.
+ * @data_size:   this packet's payload size.
+ * @have_buffer: the slots are allocated.
+ */
+static inline ChiakiLateWaitAction chiaki_late_wait_on_newer(bool enabled, bool waiting, bool replaying,
+		bool cur_open, uint64_t waited_ms, uint32_t held, size_t data_size, bool have_buffer)
+{
+	bool fits = have_buffer && held < CHIAKI_LATE_WAIT_SLOTS && data_size <= CHIAKI_LATE_WAIT_SLOT_BYTES;
+	if(waiting)
+		return (fits && waited_ms < CHIAKI_LATE_WAIT_MS) ? CHIAKI_LATE_WAIT_HOLD : CHIAKI_LATE_WAIT_GIVE_UP;
+	if(enabled && !replaying && cur_open && fits)
+		return CHIAKI_LATE_WAIT_START;
+	return CHIAKI_LATE_WAIT_FLUSH_NOW;
+}
 
 #endif // CHIAKI_VIDEORECEIVER_GAP_H

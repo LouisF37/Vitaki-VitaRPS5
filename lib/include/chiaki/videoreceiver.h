@@ -141,6 +141,40 @@ typedef struct chiaki_video_receiver_t
 	uint32_t frame_bytes_count;
 	uint32_t frame_bytes_min;            // 0 = no sample yet this window
 	uint32_t frame_bytes_max;
+
+	// --- VitaPlay 0.1.28 (docs/design/streaming.md 15) ---
+	// 15.1 Late Packet Wait: packets of newer frames held while the current
+	// frame waits for its late packets (chiaki_late_wait_on_newer(),
+	// videoreceiver_gap.h). Receive thread only. The slots are allocated on the
+	// first wait and freed at fini.
+	uint8_t *late_slots;                 // CHIAKI_LATE_WAIT_SLOTS x CHIAKI_LATE_WAIT_SLOT_BYTES
+	ChiakiTakionAVPacket *late_pkts;     // their headers; data points into late_slots
+	uint64_t *late_arrival_ms;           // when each held packet arrived
+	uint32_t late_held;
+	bool late_waiting;
+	bool late_replaying;
+	bool late_alloc_failed;
+	uint64_t late_wait_start_ms;
+	uint32_t late_win_waits;             // waits started this 1 s window
+	uint32_t late_win_saved;             // waits ended by the frame completing
+	uint32_t late_win_gave_up;           // waits ended by the timeout or full slots
+	uint32_t late_win_late_pkts;         // late packets taken during waits
+	uint32_t late_win_held_max;
+	uint64_t late_win_wait_max_ms;
+	uint32_t late_total_waits;
+	uint32_t late_total_saved;
+	uint32_t late_total_gave_up;
+	// 15.2 Slice QP of the frame being handed to the app (read by the app's
+	// video callback, as cur_frame_first_packet_ms): -1 when not parsed.
+	int16_t cur_frame_qp;
+	int8_t cur_frame_deblock;
+	// 15.3 Extend Damage Reports: with Motion During Loss on, the first frame
+	// of the damage the console was told about, kept until the next I slice
+	// so the report can be repeated with its end moved forward.
+	bool extend_active;
+	uint16_t extend_start;
+	uint64_t extend_since_ms;            // when the extension started; it stops after 3 s
+	uint32_t extend_win_sent;
 } ChiakiVideoReceiver;
 
 CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receiver, struct chiaki_session_t *session, ChiakiPacketStats *packet_stats);
@@ -156,6 +190,12 @@ CHIAKI_EXPORT void chiaki_video_receiver_fini(ChiakiVideoReceiver *video_receive
 CHIAKI_EXPORT void chiaki_video_receiver_stream_info(ChiakiVideoReceiver *video_receiver, ChiakiVideoProfile *profiles, size_t profiles_count);
 
 CHIAKI_EXPORT void chiaki_video_receiver_av_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet);
+
+/**
+ * VitaPlay 0.1.28: end a late-packet wait that has run its time when no video packet comes to do
+ * it. Called by the stream connection for every audio and haptics packet (receive thread).
+ */
+CHIAKI_EXPORT void chiaki_video_receiver_poll(ChiakiVideoReceiver *video_receiver);
 
 static inline ChiakiVideoReceiver *chiaki_video_receiver_new(struct chiaki_session_t *session, ChiakiPacketStats *packet_stats)
 {

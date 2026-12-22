@@ -1005,13 +1005,18 @@ beach:
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_feedback_history(ChiakiTakion *takion, ChiakiSeqNum16 seq_num, uint8_t *payload, size_t payload_size)
 {
+	return chiaki_takion_send_feedback_history_count(takion, seq_num, 0, payload, payload_size);
+}
+
+CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_feedback_history_count(ChiakiTakion *takion, ChiakiSeqNum16 seq_num, uint8_t count_byte, uint8_t *payload, size_t payload_size)
+{
 	size_t buf_size = 0xc + payload_size;
 	uint8_t *buf = malloc(buf_size);
 	if(!buf)
 		return CHIAKI_ERR_MEMORY;
 	buf[0] = TAKION_PACKET_TYPE_FEEDBACK_HISTORY;
 	*((chiaki_unaligned_uint16_t *)(buf + 1)) = htons(seq_num);
-	buf[3] = 0; // TODO
+	buf[3] = count_byte; // VitaPlay 0.1.28: the event count less one with Resend Inputs on, else 0
 	*((chiaki_unaligned_uint32_t *)(buf + 4)) = 0; // key pos
 	*((chiaki_unaligned_uint32_t *)(buf + 8)) = 0; // gmac
 	memcpy(buf + 0xc, payload, payload_size);

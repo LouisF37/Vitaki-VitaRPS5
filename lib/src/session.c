@@ -168,6 +168,8 @@ CHIAKI_EXPORT const char *chiaki_quit_reason_string(ChiakiQuitReason reason)
 			return "The Console Registration using PSN has failed";
 		case CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED:
 			return "Our transport gave up on the Stream Connection; the console did not disconnect us";
+		case CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED:
+			return "This network blocks the direct link to your console. Try another Wi-Fi or your phone's hotspot.";
 		case CHIAKI_QUIT_REASON_NONE:
 		default:
 			return "Unknown";
@@ -487,6 +489,16 @@ static bool session_check_state_pred_ctrl_start(void *user)
 		   || session->ctrl_login_pin_requested;
 }
 
+/* VitaPlay 0.1.28, Faster Internet Connect: over PSN the session id comes only after the data
+ * hole punch, so waiting for it before the punch always ran the full SESSION_EXPECT_TIMEOUT_MS
+ * (3.7 s idle in the Internet session of 22/12). The console's Login success is the sign the ctrl
+ * channel is up. */
+static bool session_check_state_pred_ctrl_login(void *user)
+{
+	ChiakiSession *session = user;
+	return session_check_state_pred_ctrl_start(user) || session->ctrl_login_success;
+}
+
 static bool session_check_state_pred_pin(void *user)
 {
 	ChiakiSession *session = user;
@@ -604,7 +616,8 @@ static void *session_thread_func(void *arg)
 	if(err != CHIAKI_ERR_SUCCESS)
 		QUIT(quit);
 
-	err = chiaki_cond_timedwait_pred(&session->state_cond, &session->state_mutex, SESSION_EXPECT_TIMEOUT_MS, session_check_state_pred_ctrl_start, session);
+	err = chiaki_cond_timedwait_pred(&session->state_cond, &session->state_mutex, SESSION_EXPECT_TIMEOUT_MS,
+		(session->rudp && session->fast_connect) ? session_check_state_pred_ctrl_login : session_check_state_pred_ctrl_start, session);
 	CHECK_STOP(quit_ctrl);
 
 	if(session->ctrl_failed)
@@ -663,6 +676,9 @@ static void *session_thread_func(void *arg)
 			if (err != CHIAKI_ERR_SUCCESS)
 			{
 				CHIAKI_LOGE(session->log, "!! Failed to punch hole for data connection.");
+				if(chiaki_holepunch_session_probe_failed(session->holepunch_session)
+					&& session->quit_reason == CHIAKI_QUIT_REASON_NONE)
+					session->quit_reason = CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED;
 				QUIT(quit_ctrl);
 			}
 			CHIAKI_LOGI(session->log, ">> Punched hole for data connection!");

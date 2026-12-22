@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <chiaki/feedbacksender.h>
+
+#include <string.h>
 #include <chiaki/time.h>
 
 #ifdef __PSVITA__
@@ -58,6 +60,13 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_feedback_sender_init(ChiakiFeedbackSender *
 	feedback_sender->state_seq_num = 0;
 
 	feedback_sender->history_seq_num = 0;
+	feedback_sender->resend_inputs_live = NULL;
+	feedback_sender->history_last_size = 0;
+	feedback_sender->history_last_count_byte = 0;
+	feedback_sender->history_last_seq_num = 0;
+	feedback_sender->history_last_sent_ms = 0;
+	feedback_sender->history_tail_resends = 0;
+	feedback_sender->history_tail_resent_total = 0;
 
 #ifdef __PSVITA__
 	// PIPE/INPUT instrumentation fields (see struct definition in
@@ -267,6 +276,16 @@ static bool controller_state_equals_for_feedback_history(ChiakiControllerState *
 	return true;
 }
 
+/* VitaPlay 0.1.28, Resend Inputs: see resend_inputs_live in feedbacksender.h. */
+static const uint64_t feedback_history_tail_ms[] = { 20, 50, 100, 200 };
+#define FEEDBACK_HISTORY_RESEND_EVENT_COUNT 8
+#define FEEDBACK_HISTORY_TAIL_COUNT (sizeof(feedback_history_tail_ms) / sizeof(feedback_history_tail_ms[0]))
+
+static bool feedback_resend_on(ChiakiFeedbackSender *feedback_sender)
+{
+	return feedback_sender->resend_inputs_live && *feedback_sender->resend_inputs_live;
+}
+
 static void feedback_sender_send_history_packet(ChiakiFeedbackSender *feedback_sender)
 {
 	uint8_t buf[0x300];
@@ -280,7 +299,72 @@ static void feedback_sender_send_history_packet(ChiakiFeedbackSender *feedback_s
 
 	//CHIAKI_LOGD(feedback_sender->log, "Feedback History:");
 	//chiaki_log_hexdump(feedback_sender->log, CHIAKI_LOG_DEBUG, buf, buf_size);
-	chiaki_takion_send_feedback_history(feedback_sender->takion, feedback_sender->history_seq_num++, buf, buf_size);
+	if(!feedback_resend_on(feedback_sender))
+	{
+		chiaki_takion_send_feedback_history(feedback_sender->takion, feedback_sender->history_seq_num++, buf, buf_size);
+		return;
+	}
+	// One packet per event here, so the packet's number is its newest event's: the console takes
+	// as many of its events as the number moved since the last one it applied.
+	size_t events = feedback_sender->history_buf.len;
+	uint8_t count_byte = (uint8_t)(events > 0 ? events - 1 : 0);
+	ChiakiSeqNum16 seq_num = feedback_sender->history_seq_num++;
+	chiaki_takion_send_feedback_history_count(feedback_sender->takion, seq_num, count_byte, buf, buf_size);
+	memcpy(feedback_sender->history_last_packet, buf, buf_size);
+	feedback_sender->history_last_size = buf_size;
+	feedback_sender->history_last_count_byte = count_byte;
+	feedback_sender->history_last_seq_num = seq_num;
+	feedback_sender->history_last_sent_ms = chiaki_time_now_monotonic_ms();
+	feedback_sender->history_tail_resends = 0;
+	// As chiaki-ng: the next packet repeats at most the 8 newest events before its own.
+	if(feedback_sender->history_buf.len > FEEDBACK_HISTORY_RESEND_EVENT_COUNT)
+		feedback_sender->history_buf.len = FEEDBACK_HISTORY_RESEND_EVENT_COUNT;
+}
+
+/* Sends the last history packet again when its next resend is due; returns the ms until the
+ * following one is due, or UINT64_MAX when none is left. Sender thread, under state_mutex. */
+static uint64_t feedback_sender_history_tail(ChiakiFeedbackSender *feedback_sender, uint64_t now_ms)
+{
+	if(!feedback_resend_on(feedback_sender) || feedback_sender->history_last_size == 0)
+		return UINT64_MAX;
+	while(feedback_sender->history_tail_resends < FEEDBACK_HISTORY_TAIL_COUNT)
+	{
+		uint64_t due_ms = feedback_sender->history_last_sent_ms + feedback_history_tail_ms[feedback_sender->history_tail_resends];
+		if(now_ms < due_ms)
+			return due_ms - now_ms;
+		chiaki_takion_send_feedback_history_count(feedback_sender->takion, feedback_sender->history_last_seq_num,
+			feedback_sender->history_last_count_byte, feedback_sender->history_last_packet, feedback_sender->history_last_size);
+		feedback_sender->history_tail_resends++;
+		feedback_sender->history_tail_resent_total++;
+	}
+	return UINT64_MAX;
+}
+
+static void feedback_sender_send_history_touches(ChiakiFeedbackSender *feedback_sender,
+		ChiakiControllerState *state_prev, ChiakiControllerState *state_now)
+{
+	for(size_t i=0; i<CHIAKI_CONTROLLER_TOUCHES_MAX; i++)
+	{
+		if(state_prev->touches[i].id != state_now->touches[i].id && state_prev->touches[i].id >= 0)
+		{
+			ChiakiFeedbackHistoryEvent event;
+			chiaki_feedback_history_event_set_touchpad(&event, false, (uint8_t)state_prev->touches[i].id,
+					state_prev->touches[i].x, state_prev->touches[i].y);
+			chiaki_feedback_history_buffer_push(&feedback_sender->history_buf, &event);
+			feedback_sender_send_history_packet(feedback_sender);
+		}
+		else if(state_now->touches[i].id >= 0
+				&& (state_prev->touches[i].id != state_now->touches[i].id
+					|| state_prev->touches[i].x != state_now->touches[i].x
+					|| state_prev->touches[i].y != state_now->touches[i].y))
+		{
+			ChiakiFeedbackHistoryEvent event;
+			chiaki_feedback_history_event_set_touchpad(&event, true, (uint8_t)state_now->touches[i].id,
+					state_now->touches[i].x, state_now->touches[i].y);
+			chiaki_feedback_history_buffer_push(&feedback_sender->history_buf, &event);
+			feedback_sender_send_history_packet(feedback_sender);
+		}
+	}
 }
 
 static void feedback_sender_send_history(ChiakiFeedbackSender *feedback_sender)
@@ -290,6 +374,11 @@ static void feedback_sender_send_history(ChiakiFeedbackSender *feedback_sender)
 	// the state-packet send -- see the field comments in feedbacksender.h.
 	ChiakiControllerState *state_prev = &feedback_sender->controller_state_history_prev;
 	ChiakiControllerState *state_now = &feedback_sender->controller_state;
+	// VitaPlay 0.1.28 (chiaki-ng 698e0ec): with Resend Inputs on, the finger's events go before
+	// the buttons', so a touchpad click lands where the finger is.
+	const bool touch_first = feedback_resend_on(feedback_sender);
+	if(touch_first)
+		feedback_sender_send_history_touches(feedback_sender, state_prev, state_now);
 	uint64_t buttons_prev = state_prev->buttons;
 	uint64_t buttons_now = state_now->buttons;
 	for(uint8_t i=0; i<CHIAKI_CONTROLLER_BUTTONS_COUNT; i++)
@@ -337,28 +426,8 @@ static void feedback_sender_send_history(ChiakiFeedbackSender *feedback_sender)
 			CHIAKI_LOGE(feedback_sender->log, "Feedback Sender failed to format button history event for R2");
 	}
 
-	for(size_t i=0; i<CHIAKI_CONTROLLER_TOUCHES_MAX; i++)
-	{
-		if(state_prev->touches[i].id != state_now->touches[i].id && state_prev->touches[i].id >= 0)
-		{
-			ChiakiFeedbackHistoryEvent event;
-			chiaki_feedback_history_event_set_touchpad(&event, false, (uint8_t)state_prev->touches[i].id,
-					state_prev->touches[i].x, state_prev->touches[i].y);
-			chiaki_feedback_history_buffer_push(&feedback_sender->history_buf, &event);
-			feedback_sender_send_history_packet(feedback_sender);
-		}
-		else if(state_now->touches[i].id >= 0
-				&& (state_prev->touches[i].id != state_now->touches[i].id
-					|| state_prev->touches[i].x != state_now->touches[i].x
-					|| state_prev->touches[i].y != state_now->touches[i].y))
-		{
-			ChiakiFeedbackHistoryEvent event;
-			chiaki_feedback_history_event_set_touchpad(&event, true, (uint8_t)state_now->touches[i].id,
-					state_now->touches[i].x, state_now->touches[i].y);
-			chiaki_feedback_history_buffer_push(&feedback_sender->history_buf, &event);
-			feedback_sender_send_history_packet(feedback_sender);
-		}
-	}
+	if(!touch_first)
+		feedback_sender_send_history_touches(feedback_sender, state_prev, state_now);
 }
 
 #ifdef __PSVITA__
@@ -555,7 +624,17 @@ static void *feedback_sender_thread_func(void *user)
 		}
 		else
 		{
-			next_timeout = FEEDBACK_STATE_TIMEOUT_MAX_MS;
+			// VitaPlay 0.1.28: with Resend Inputs on, a wake made only for a history resend sends
+			// no state packet ahead of the usual FEEDBACK_STATE_TIMEOUT_MAX_MS.
+			uint64_t since_last_send = chiaki_time_now_monotonic_ms() - last_send_ms;
+			if(feedback_resend_on(feedback_sender) && last_send_ms != 0
+				&& since_last_send < FEEDBACK_STATE_TIMEOUT_MAX_MS)
+			{
+				send_feedback_state = false;
+				next_timeout = FEEDBACK_STATE_TIMEOUT_MAX_MS - since_last_send;
+			}
+			else
+				next_timeout = FEEDBACK_STATE_TIMEOUT_MAX_MS;
 		}
 
 		if(send_feedback_state) {
@@ -637,6 +716,14 @@ static void *feedback_sender_thread_func(void *user)
 		// (nothing changed) never touches it.
 		if(real_change)
 			feedback_sender->controller_state_history_prev = feedback_sender->controller_state;
+
+		// VitaPlay 0.1.28, Resend Inputs: send the last history packet again when due, and wake
+		// up in time for the next resend.
+		{
+			uint64_t tail_wait_ms = feedback_sender_history_tail(feedback_sender, chiaki_time_now_monotonic_ms());
+			if(tail_wait_ms < next_timeout)
+				next_timeout = tail_wait_ms;
+		}
 	}
 
 	chiaki_mutex_unlock(&feedback_sender->state_mutex);
