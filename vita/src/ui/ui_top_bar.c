@@ -38,7 +38,6 @@ static const char CLOCK_WIDEST[] = "00:00";
 /** Wi-Fi icons: one per bar level (index = level), plus the slashed one for a down link. */
 static vita2d_texture *s_wifi_level[UI_WIFI_LEVEL_MAX + 1];
 static vita2d_texture *s_wifi_off = NULL;
-static vita2d_texture *s_battery = NULL;
 /* VitaPlay beta 2: the mark, as two masks tinted at draw time (text colour above the ribbon, the
  * theme accent below it), next to the name in Poppins, as VitaMoon's top bar. */
 static vita2d_texture *s_mark_top = NULL;
@@ -71,7 +70,6 @@ void ui_top_bar_init(void) {
   s_wifi_level[2] = ui_load_png_linear(GLYPH_DIR "wifi_2.png");
   s_wifi_level[3] = ui_load_png_linear(GLYPH_DIR "wifi.png");
   s_wifi_off = ui_load_png_linear(GLYPH_DIR "wifi_off.png");
-  s_battery = ui_load_png_linear(GLYPH_DIR "battery.png");
   s_mark_top = ui_load_png_linear("app0:/assets/mark_top.png");
   s_mark_bottom = ui_load_png_linear("app0:/assets/mark_bottom.png");
   s_sys.next_poll_us = 0;
@@ -100,14 +98,14 @@ static void poll_system(void) {
   const int percent = scePowerGetBatteryLifePercent();
   s_sys.battery_known = percent >= 0;
   if (s_sys.battery_known) {
-    snprintf(s_sys.percent_text, sizeof(s_sys.percent_text), "%d%%", percent);
-    s_sys.percent_w = ui_text_face_width(UI_FACE_T16, s_sys.percent_text);
+    snprintf(s_sys.percent_text, sizeof(s_sys.percent_text), "%d %%", percent);
+    s_sys.percent_w = ui_text_face_width(UI_FACE_T14, s_sys.percent_text);
   }
 
   SceDateTime time;
   if (sceRtcGetCurrentClockLocalTime(&time) >= 0) {
     snprintf(s_sys.clock_text, sizeof(s_sys.clock_text), "%02d:%02d", time.hour, time.minute);
-    s_sys.clock_w = ui_text_face_width(UI_FACE_T20, s_sys.clock_text);
+    s_sys.clock_w = ui_text_face_width(UI_FACE_T16, s_sys.clock_text);
   }
 }
 
@@ -131,42 +129,38 @@ static void build_banner(const char *reason, int slot_w) {
   s_banner.valid = true;
 }
 
-/** Draw the mark and the name; returns their drawn width. */
+/** Draw the mark and the name (beta 3 grid: the mark's 24 px box at (40, 20), the name at x 72);
+ * returns where the name ends. */
 static int draw_logo(void) {
-  int x = UI_MARGIN_X;
   if (s_mark_top && s_mark_bottom) {
     const float scale = (float)UI_TOPBAR_MARK / (float)vita2d_texture_get_height(s_mark_top);
-    const float y = (float)(UI_TOP_Y + (UI_TOPBAR_H - UI_TOPBAR_MARK) / 2);
-    vita2d_draw_texture_tint_scale(s_mark_top, (float)x, y, scale, scale, ui_layer_color(UI_TEXT));
-    vita2d_draw_texture_tint_scale(s_mark_bottom, (float)x, y, scale, scale,
-                                   ui_layer_color(UI_ACCENT));
-    x += UI_TOPBAR_MARK + UI_TOPBAR_MARK_GAP;
+    const float x = (float)UI_TOPBAR_MARK_CX - UI_TOPBAR_MARK / 2.0f;
+    const float y = (float)UI_TOPBAR_MARK_CY - UI_TOPBAR_MARK / 2.0f;
+    vita2d_draw_texture_tint_scale(s_mark_top, x, y, scale, scale, ui_layer_color(UI_TEXT));
+    vita2d_draw_texture_tint_scale(s_mark_bottom, x, y, scale, scale, ui_layer_color(UI_ACCENT));
   }
-  ui_text_draw_face_centered_v(UI_FACE_T20, x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT, UI_APP_NAME);
-  x += ui_text_face_width(UI_FACE_T20, UI_APP_NAME);
-  return x - UI_MARGIN_X;
+  ui_text_draw_face_centered_v(UI_FACE_T20, UI_TB_NAME_X, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT,
+                               UI_APP_NAME);
+  return UI_TB_NAME_X + ui_text_face_width(UI_FACE_T20, UI_APP_NAME);
 }
 
-/** Draw Wi-Fi, battery icon and percent, right-aligned so the group ends at @right. */
+/** Draw Wi-Fi and the battery percent, right-aligned so the group ends at @right. */
 static void draw_status_group(int right) {
   const int icon_y = UI_TOP_Y + (UI_TOPBAR_H - UI_TOPBAR_ICON) / 2;
   int x = right;
 
   if (s_sys.battery_known) {
     x -= s_sys.percent_w;
-    ui_text_draw_face_centered_v(UI_FACE_T16, x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT_2,
+    ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT_3,
                                  s_sys.percent_text);
-    x -= UI_TOPBAR_ICON_GAP + UI_TOPBAR_ICON;
-    if (s_battery)
-      vita2d_draw_texture_tint(s_battery, (float)x, (float)icon_y, ui_layer_color(UI_TEXT_2));
-    x -= UI_TOPBAR_GAP;
+    x -= UI_S2;
   }
   x -= UI_TOPBAR_ICON;
   vita2d_texture *wifi = s_sys.wifi_up ? s_wifi_level[s_sys.wifi_level] : s_wifi_off;
   if (wifi) {
     vita2d_draw_texture_tint(
         wifi, (float)x, (float)icon_y,
-        ui_layer_color(s_sys.wifi_up ? UI_TEXT_2
+        ui_layer_color(s_sys.wifi_up ? UI_TEXT
                                      : ui_color_scale_alpha(
                                            UI_TEXT_2, (float)UI_TOPBAR_OFFLINE_PCT / 100.0f)));
   }
@@ -175,19 +169,19 @@ static void draw_status_group(int right) {
 void ui_top_bar_draw(const char *banner_reason) {
   poll_system();
 
-  const int logo_w = draw_logo();
-  const int clock_x = UI_CONTENT_RIGHT - s_sys.clock_w;
-  ui_text_draw_face_centered_v(UI_FACE_T20, clock_x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT,
+  const int logo_right = draw_logo();
+  const int clock_x = UI_TB_RIGHT - s_sys.clock_w;
+  ui_text_draw_face_centered_v(UI_FACE_T16, clock_x, UI_TOP_Y, UI_TOPBAR_H, UI_TEXT,
                                s_sys.clock_text);
 
   if (!banner_reason) {
-    draw_status_group(clock_x - UI_TOPBAR_GAP);
+    draw_status_group(clock_x - UI_S2);
     return;
   }
 
   /* The slot is sized against the widest clock so the banner never jumps between minutes. */
-  const int widest_clock_x = UI_CONTENT_RIGHT - ui_text_face_width(UI_FACE_T20, CLOCK_WIDEST);
-  const int slot_x = UI_MARGIN_X + logo_w + UI_TOPBAR_SLOT_PAD;
+  const int widest_clock_x = UI_TB_RIGHT - ui_text_face_width(UI_FACE_T16, CLOCK_WIDEST);
+  const int slot_x = logo_right + UI_TOPBAR_SLOT_PAD;
   const int slot_w = widest_clock_x - UI_TOPBAR_SLOT_PAD - slot_x;
   if (!s_banner.valid || s_banner.slot_w != slot_w || strcmp(s_banner.reason, banner_reason) != 0)
     build_banner(banner_reason, slot_w);

@@ -23,17 +23,18 @@
 /* Copy (SPEC 3.7 and the copy deck, "Profile, Account ID (#201)") */
 static const char ID_UNSET[] = "Not Set";
 static const char MANUAL_UNSET[] = "Not set";
-static const char SOURCE_VITA_WORD[] = "Vita";
-static const char SOURCE_MANUAL_WORD[] = "Manual";
+static const char SOURCE_VITA_WORD[] = "From this Vita";
+static const char SOURCE_MANUAL_WORD[] = "Typed in";
 static const char SOURCE_DESCRIPTION[] =
     "Which Account ID the app uses. The other one stays saved.";
 static const char SOURCE_DESCRIPTION_SIGNED_OUT[] =
-    "No PSN account is signed in on this Vita. Sign in to PSN, or switch to Manual.";
+    "No PSN account is signed in on this Vita. Sign in to PSN on the Vita, or choose Typed in.";
 static const char SOURCE_DESCRIPTION_UNREADABLE[] =
-    "The Vita Account ID could not be read. Try Refresh, or switch to Manual.";
-static const char SOURCE_DESCRIPTION_ENTER_MANUAL[] = "Enter a Manual Account ID to use it.";
+    "The Vita Account ID could not be read. Try Read Account ID Again, or choose Typed in.";
+static const char SOURCE_DESCRIPTION_ENTER_MANUAL[] =
+    "Type an Account ID in Typed Account ID to use it.";
 static const char SOURCE_DESCRIPTION_NO_MANUAL[] =
-    "Choose Manual to type an Account ID, for example for a different PS5 account.";
+    "Choose Typed in to type an Account ID, for example for a different PS5 account.";
 static const char MANUAL_DESCRIPTION_NONE[] =
     "Type an Account ID: base64 (12 characters ending in =) or a number.";
 static const char MANUAL_DESCRIPTION_SAVED[] =
@@ -44,7 +45,7 @@ static const char VITA_DESCRIPTION[] = "The Account ID of the PSN account signed
 static const char VITA_DESCRIPTION_SIGNED_OUT[] =
     "No PSN account is signed in on this Vita. Sign in to PSN in System Settings, then refresh.";
 static const char VITA_DESCRIPTION_UNREADABLE[] =
-    "Could not read the Account ID from this Vita. Try Refresh Account ID.";
+    "Could not read the Account ID from this Vita. Try Read Account ID Again.";
 static const char REFRESH_DESCRIPTION[] = "Read the Vita Account ID again from the system profile.";
 static const char REFRESH_DESCRIPTION_UNREADABLE[] =
     "Could not read the Account ID from this Vita. Try again.";
@@ -55,9 +56,9 @@ static const char HINT_ENTER_ID[] = "Enter ID";
 static const char HINT_EDIT_ID[] = "Edit ID";
 static const char KEYBOARD_TITLE[] = "Enter Account ID";
 static const char TOAST_USING_VITA[] = "Using the Vita Account ID";
-static const char TOAST_USING_MANUAL[] = "Using the Manual Account ID";
-static const char TOAST_MANUAL_CHOSEN_NONE[] = "Manual chosen. Enter a Manual Account ID to use it";
-static const char TOAST_SAVED[] = "Manual Account ID saved";
+static const char TOAST_USING_MANUAL[] = "Using the typed Account ID";
+static const char TOAST_MANUAL_CHOSEN_NONE[] = "Typed in chosen. Type an Account ID to use it";
+static const char TOAST_SAVED[] = "Account ID saved";
 static const char TOAST_SAVED_IN_USE[] = "Manual Account ID saved. Now in use";
 static const char TOAST_BAD_FORMAT[] =
     "Invalid Account ID. Use 12 characters ending in =, or a number";
@@ -106,34 +107,8 @@ static bool source_in_use(PsnAccountIdSource source) {
   return is_set(id) && used == source;
 }
 
-bool ui_profile_account_vita_in_use(void) {
-  return source_in_use(PSN_ACCOUNT_ID_SOURCE_VITA);
-}
-
-bool ui_profile_account_manual_in_use(void) {
-  return source_in_use(PSN_ACCOUNT_ID_SOURCE_MANUAL);
-}
-
 bool ui_profile_account_in_use_set(void) {
   return is_set(config_psn_account_id_in_use(&context.config, NULL));
-}
-
-const char *ui_profile_account_identity_text(void) {
-  const char *id = config_psn_account_id_in_use(&context.config, NULL);
-  if (!is_set(id))
-    return ID_UNSET;
-  s_masked[0] = '\0';
-  for (int i = 0; i < MASK_DOTS; i++)
-    strcat(s_masked, MASK_DOT);
-  strcat(s_masked, psn_account_id_fingerprint(id));
-  return s_masked;
-}
-
-const char *ui_profile_account_identity_source(void) {
-  PsnAccountIdSource used;
-  if (!is_set(config_psn_account_id_in_use(&context.config, &used)))
-    return IDENT_NONE;
-  return used == PSN_ACCOUNT_ID_SOURCE_MANUAL ? IDENT_MANUAL : IDENT_VITA;
 }
 
 /* ============================================================================
@@ -169,22 +144,6 @@ const char *ui_profile_account_source_description(void) {
   return has_manual() ? SOURCE_DESCRIPTION : SOURCE_DESCRIPTION_NO_MANUAL;
 }
 
-const char *ui_profile_account_vita_text(void) {
-  if (has_vita_id())
-    return context.config.psn_account_id;
-  return vita_unreadable() ? VITA_NOT_FOUND : VITA_NOT_SIGNED_IN;
-}
-
-uint32_t ui_profile_account_vita_color(void) {
-  return has_vita_id() ? 0 : UI_WARN;
-}
-
-const char *ui_profile_account_vita_description(void) {
-  if (has_vita_id())
-    return VITA_DESCRIPTION;
-  return vita_unreadable() ? VITA_DESCRIPTION_UNREADABLE : VITA_DESCRIPTION_SIGNED_OUT;
-}
-
 const char *ui_profile_account_refresh_description(void) {
   if (has_vita_id())
     return REFRESH_DESCRIPTION;
@@ -199,16 +158,8 @@ const char *ui_profile_account_manual_text(void) {
   return has_manual() ? context.config.psn_account_id_manual : MANUAL_UNSET;
 }
 
-uint32_t ui_profile_account_manual_color(void) {
-  return has_manual() ? 0 : UI_TEXT_3;
-}
-
 const char *ui_profile_account_manual_description(void) {
   return has_manual() ? MANUAL_DESCRIPTION_SAVED : MANUAL_DESCRIPTION_NONE;
-}
-
-const char *ui_profile_account_manual_hint(void) {
-  return has_manual() ? HINT_EDIT_ID : HINT_ENTER_ID;
 }
 
 /* ============================================================================
@@ -343,21 +294,3 @@ void ui_profile_account_change_source(int step) {
 /* ============================================================================
  * Clear
  * ============================================================================ */
-
-void ui_profile_account_clear_manual(void) {
-  if (!has_manual())
-    return;
-  const bool was_in_use = ui_profile_account_manual_in_use();
-  LOGD("Account ID: typed ID ending ...%s cleared%s",
-       psn_account_id_fingerprint(context.config.psn_account_id_manual),
-       was_in_use ? " (was in use)" : "");
-  replace_manual(NULL);
-  context.config.psn_account_id_source = PSN_ACCOUNT_ID_SOURCE_VITA;
-  ui_settings_persist_config();
-  if (!was_in_use)
-    ui_toast_show(TOAST_CLEARED, UI_TOAST_OK);
-  else if (has_vita_id())
-    ui_toast_show(TOAST_CLEARED_USING_VITA, UI_TOAST_OK);
-  else
-    ui_toast_show(TOAST_CLEARED_NO_VITA, UI_TOAST_ERR);
-}

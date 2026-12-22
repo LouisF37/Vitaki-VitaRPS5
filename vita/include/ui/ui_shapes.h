@@ -24,6 +24,7 @@ typedef enum ui_shape3_t {
   UI_SHAPE3_PILL_32,         /**< pill, pill caps */
   UI_SHAPE3_PILL_32_OUTLINE, /**< 1 px outline of the 32 px pill (warn pill) */
   UI_SHAPE3_PILL_24,         /**< toggle track, pill caps */
+  UI_SHAPE3_RING_58,         /**< beta 3: the 2 px focus ring 3 px outside a 48 px pill button */
   UI_SHAPE3_COUNT
 } UiShape3;
 
@@ -40,9 +41,7 @@ typedef enum ui_shape9_t {
 
 /** Fixed-size shapes, one texture and one draw each. */
 typedef enum ui_shape1_t {
-  UI_SHAPE1_PIN_BOX = 0,    /**< the 56 x 72 PIN box, R_SM corners (C17) */
-  UI_SHAPE1_PIN_BOX_BORDER, /**< its 2 px outline */
-  UI_SHAPE1_GRID_CELL,      /**< the 128 x 104 focused cell of the icon grid, R_SM corners (C12) */
+  UI_SHAPE1_GRID_CELL = 0, /**< the 128 x 104 focused cell of the icon grid, R_SM corners (C12) */
   UI_SHAPE1_COUNT
 } UiShape1;
 

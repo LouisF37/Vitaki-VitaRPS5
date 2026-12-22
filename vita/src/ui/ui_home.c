@@ -1,20 +1,22 @@
 /**
  * @file ui_home.c
- * @brief VitaPlay Home: side menu, console hero and card row, and the other sections
+ * @brief VitaPlay Home (beta 3 redesign): side menu, consoles, sessions, settings, help
  *
- * The design of 20/12/2026 (docs/design/ui-mocks/SPEC.md, "VitaPlay Home"): a side menu of seven
- * sections (Consoles, Sessions, Controller, Settings, Profile, Help, Quit) on the left, the
- * section's content on the right. Consoles shows the selected console as a large card with
- * Connect and Options, then a row of all consoles and an Add console card; the focus starts on
- * Connect, so one press of Cross plays. The other sections are lists with an info panel (Help
- * draws its own card). Where the focus goes for each button is home_nav.c (pure, tested): the
- * arrows only move, Cross runs, Circle and Left at the edge go back to the menu, L/R change
- * section from anywhere, Triangle opens a console's options. Every element also works by touch:
- * a tap on a menu entry opens its section, on a list row or a button runs it, on a console card
- * selects it (a second tap connects), and a long press on a console card opens its options.
+ * The mock-ups of 22/12/2026 (docs/design/ui-mocks/SPEC.md "Beta 3 redesign"), on one 8 px grid: a
+ * side menu of five sections (Consoles, Sessions, Settings, Help, and Quit apart at the bottom)
+ * from x 24, the section's content from x 232. Consoles shows the selected console as a large card
+ * (its status, the settings the next connection uses, its last session, Connect and Options), then
+ * a row of all consoles and an Add console card; the focus starts on Connect, so one press of Cross
+ * plays. Triangle opens the quick settings sheet, Square the console's options. A paired console
+ * that is not on this network still shows, with Sign in to PSN. Add console opens a guided page
+ * (Find, Pair, Done). Sessions is a list with the focused stream's card; Settings is the tabbed
+ * page of ui_settings.c; Help is a list of topics with the focused one's card.
  *
- * Popups and the Options column are the same components as before (ui_home_options.c,
- * ui_pair_popup.c, ui_pair_ip.c); while one is open, it takes the input.
+ * Where the focus goes for each button is home_nav.c (pure, tested): the arrows only move, Cross
+ * runs, Circle and Left at the edge go back to the menu, L/R change section from anywhere (in
+ * Settings they change the tab). Every element also works by touch: a tap on a menu entry opens
+ * its section, on a row or a button runs it, on a console card selects it (a second tap
+ * connects), and a long press on a console card opens its options.
  */
 
 #include <stdio.h>
@@ -27,105 +29,155 @@
 #include "app_paths.h"
 #include "context.h"
 #include "host.h"
+#include "host_input.h"
 #include "psn_auth.h"
+#include "psn_background_refresh.h"
 #include "session_history.h"
+#include "version.h"
 #include "ui/home_nav.h"
 #include "ui/ui_background.h"
 #include "ui/ui_component.h"
 #include "ui/ui_connect_failure.h"
 #include "ui/ui_console_status.h"
-#include "ui/ui_controller_page.h"
 #include "ui/ui_freeze.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_home.h"
-#include "ui/ui_home_detail.h"
 #include "ui/ui_home_options.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
+#include "ui/ui_kit.h"
 #include "ui/ui_mic.h"
 #include "ui/ui_motion.h"
 #include "ui/ui_pair_hosts.h"
 #include "ui/ui_pair_ip.h"
-#include "ui/ui_pair_popup.h"
-#include "ui/ui_profile.h"
 #include "ui/ui_room_icons.h"
+#include "ui/ui_scroll_indicator.h"
 #include "ui/ui_settings.h"
 #include "ui/ui_shapes.h"
 #include "ui/ui_sound.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
+#include "ui/ui_toast.h"
 #include "ui/ui_top_bar.h"
 #include "ui/ui_type_logo.h"
 
 /* ============================================================================
- * Sections and their entries
+ * Sections and copy
  * ============================================================================ */
 
-static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {
-    "Consoles", "Sessions", "Controller", "Settings", "Profile", "Help", "Quit"};
-static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {
-    "nav_consoles", "nav_sessions", "nav_controller", "nav_settings",
-    "nav_profile",  "nav_help",     "nav_quit"};
+static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {"Consoles", "Sessions", "Settings",
+                                                           "Help", "Quit"};
+static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {"nav_consoles", "nav_sessions",
+                                                          "nav_settings", "nav_help", "nav_quit"};
+
+/* Help: six topics, each a few numbered steps (a head and a line) or, for About, plain lines. */
+typedef struct {
+  const char *head;
+  const char *text;
+} HelpStep;
 
 typedef struct {
   const char *name;
-  const char *detail;
-} HomeEntry;
+  HelpStep steps[4];
+  int count;
+} HelpTopic;
 
-static const HomeEntry SETTINGS_ENTRIES[UI_SETTINGS_GROUP_COUNT] = {
-    {"Video", "Resolution, bitrate, frame rate"}, {"Network", "Discovery and PSN"},
-    {"Display", "Display mode and overlays"},     {"Appearance", "Background, colour, animations"},
-    {"Controls", "Microphone, buttons, motion"},  {"Advanced", "Tests and diagnostics"},
+#define HELP_COUNT 6
+#define HELP_ABOUT 5
+static const HelpTopic HELP[HELP_COUNT] = {
+    {"Getting started",
+     {{"Pair once", "Consoles, Add console, then Link Device on the PS5."},
+      {"Connect", "Choose your console and press Cross."},
+      {"Stream menu", "L + R + Start, or three fingers on the screen."},
+      {"Quit a stream", "Stream menu, Quit stream."}},
+     4},
+    {"Play away from home",
+     {{"Sign in once", "Settings, Account, PlayStation Network."},
+      {"Before you leave", "PS5 in rest mode, with \"Stay connected to the Internet\" on."},
+      {"Away", "Your PS5 shows \"Internet\": press Connect."},
+      {"If the picture freezes", "Lower Away Bitrate one step."}},
+     4},
+    {"In-game controls",
+     {{"Stream menu", "L + R + Start, or three fingers on the front screen."},
+      {"Microphone", "Hold L + R + Select to mute or unmute."},
+      {"Touch", "The front screen is the touchpad; the rear one gives L2 and R2."},
+      {"Your layout", "Settings, Controller, Edit Layout."}},
+     4},
+    {"Picture and delay",
+     {{"540p", "The Vita's own screen: the sharpest and the fastest."},
+      {"Smooth", "Every picture, one per refresh. Lowest Latency: the newest at once."},
+      {"Statistics", "Stream menu: delay, bitrate, damaged pictures, Wi-Fi."},
+      {"Measure delay", "Stream menu, in a PS5 menu: press left or right."}},
+     4},
+    {"Troubleshooting",
+     {{"Freezes", "Come closer to the box; 5 GHz Wi-Fi; Bluetooth off."},
+      {"Picture got worse", "Stream menu, Relaunch now: full quality again."},
+      {"Console not found", "Same network, PS5 in rest mode, Remote Play on."},
+      {"Away from home", "Sign in to PSN in Settings, Account."}},
+     4},
+    {"About", {{0}}, 0},
 };
-static const HomeEntry CONTROLLER_ENTRIES[UI_CONTROLLER_PRESET_COUNT] = {
-    {"Custom 1", "Your first custom mapping"},
-    {"Custom 2", "Your second custom mapping"},
-    {"Custom 3", "Your third custom mapping"},
+static const char *const ABOUT_LINES[] = {
+    "VitaPlay " VITAPLAY_ABOUT_VERSION ", Remote Play for PS5 and PS4.",
+    "Built on Chiaki and Vitaki, with code from VitaRPS5 by Mauricio and its contributors.",
+    "Free software, AGPL 3.0.",
+    "Source: github.com/LouisF37/Vitaki-VitaRPS5",
+    "Fonts: Inter and Poppins (OFL).",
 };
-static const HomeEntry PROFILE_ENTRIES[UI_PROFILE_GROUP_COUNT] = {
-    {"Account", "PSN Account ID"},
-    {"Connection", "Network, console and stream"},
-    {"PlayStation Network", "Sign in for play over the Internet"},
-};
-#define HELP_COUNT 3
-static const HomeEntry HELP_ENTRIES[HELP_COUNT] = {
-    {"Controls", "Stream menu, back touch, shortcuts"},
-    {"Tips", "Wi-Fi, resolution, playing away"},
-    {"About", "Version, licence and credits"},
-};
-static const HomeEntry QUIT_ENTRY = {"Quit VitaPlay", "Close the app"};
+#define ABOUT_COUNT ((int)(sizeof(ABOUT_LINES) / sizeof(ABOUT_LINES[0])))
 
-#define HELP_LINES 6
-static const char *const HELP_TEXT[HELP_COUNT][HELP_LINES] = {
-    {"Stream menu: L + R + Start, or three", "fingers on the front screen.",
-     "Mute the mic: hold L + R + Select.", "Menus: arrows move, Cross opens,",
-     "Circle goes back, L and R change", "section, Triangle shows options."},
-    {"Play in 540p: the Vita's own screen,", "and the fastest to decode.",
-     "Stay near the box, Bluetooth off.", "Away from home, Away Bitrate sets the",
-     "bitrate (Auto: 3/4 of Latency Mode).", "Measure delay is in the stream menu."},
-    {"VitaPlay " VITAPLAY_ABOUT_VERSION ", Remote Play for PS5 and PS4.",
-     "Built on Chiaki and Vitaki, with code", "from VitaRPS5 by Mauricio and its",
-     "contributors. Free software, AGPL 3.0.", "Source: github.com/LouisF37/",
-     "Vitaki-VitaRPS5. Fonts: Inter, Poppins."},
-};
-
-/* Copy */
 static const char HINT_MOVE[] = "Move";
 static const char HINT_ENTER[] = "Enter";
-static const char HINT_SECTION[] = "Section";
-static const char HINT_MENU[] = "Menu";
+static const char HINT_SECTIONS[] = "Sections";
+static const char HINT_BACK[] = "Back";
 static const char HINT_CONNECT[] = "Connect";
 static const char HINT_WAKE[] = "Wake";
 static const char HINT_PLEASE_WAIT[] = "Please wait";
+static const char HINT_QUICK[] = "Quick settings";
+static const char HINT_CONSOLE_OPTIONS[] = "Console options";
 static const char HINT_OPTIONS[] = "Options";
+static const char HINT_PAIR[] = "Pair";
 static const char HINT_OPEN[] = "Open";
+static const char HINT_DETAILS[] = "Details";
 static const char HINT_ADD[] = "Add console";
 static const char HINT_QUIT[] = "Quit";
+static const char HINT_SIGN_IN[] = "Sign in to PSN";
+static const char HINT_LOOK[] = "Look over the Internet";
 static const char BANNER_DEFAULT_REASON[] = "Connection interrupted";
 static const char NO_CONSOLE_TITLE[] = "No console yet";
-static const char NO_CONSOLE_TEXT[] = "Add your PS5 or PS4 to play.";
+static const char NO_CONSOLE_TEXT[] =
+    "Add your PS5 or PS4 to play. The Vita and the console must "
+    "be on the same network.";
+static const char AWAY_TEXT_SIGNED_OUT[] =
+    "To play away from home, sign in to PlayStation Network once. The PS5 will then show up here "
+    "with Internet.";
+static const char AWAY_TEXT_SIGNED_IN[] =
+    "Not found on the Internet yet. Check that the PS5 is in rest mode and stays connected to the "
+    "Internet, then look again.";
 static const char NO_SESSION_TEXT[] = "Your streams will show here.";
+static const char ADD_TITLE[] = "Add a console";
+static const char *const ADD_STEPS[3] = {"Find", "Pair", "Done"};
+static const char ADD_CARD_TITLE[] = "On the PS5";
+static const char ADD_PATH[] =
+    "Settings \xE2\x80\xBA System \xE2\x80\xBA Remote Play \xE2\x80\xBA Link Device";
+static const char ADD_TEXT[] =
+    "The PS5 shows a code; you will type it next. The Vita and the PS5 must be on the same "
+    "network. On a PS4: Settings \xE2\x80\xBA Remote Play Connection Settings \xE2\x80\xBA Add "
+    "Device.";
+static const char ADD_TEXT_PAIR[] =
+    "The PS5 shows a code: type it on the left. The Vita and the PS5 must be on the same network.";
+static const char ADD_CARD_TITLE_PS4[] = "On the PS4";
+static const char ADD_PATH_PS4[] =
+    "Settings \xE2\x80\xBA Remote Play Connection Settings \xE2\x80\xBA Add Device";
+static const char ADD_TEXT_PAIR_PS4[] =
+    "The PS4 shows a code: type it on the left. The Vita and the PS4 must be on the same network.";
+static const char ADD_SEARCHING[] = "Searching your network...";
+static const char ADD_NONE[] = "No console found yet. Is it on, on the same network?";
+static const char ADD_OFF[] = "Auto Discovery is off: enter the address instead.";
+static const char ADD_ENTER_IP[] = "Enter an IP address";
+static const char QUIT_ROW[] = "Quit VitaPlay";
+static const char QUIT_TEXT[] = "Close the app. Your settings are saved.";
 
 /* ============================================================================
  * State
@@ -134,30 +186,47 @@ static const char NO_SESSION_TEXT[] = "Your streams will show here.";
 static HomeNav s_nav;
 static HomeShape s_shapes[HOME_SEC_COUNT];
 static vita2d_texture *s_menu_icons[HOME_SEC_COUNT];
+static vita2d_texture *s_plus = NULL;
 static UiHintLayout s_hints;
 static UiRect s_menu_hit[HOME_SEC_COUNT];
 static UiRect s_hero_btn_hit[2];
 static UiRect s_card_hit[UI_LIST_MAX_ITEMS + 1];
 static UiRect s_row_hit[HOME_NAV_MAX_ROWS];
-static int s_card_first = 0; /* first card shown in the row */
+static int s_card_first = 0;
 static UiConsoleStatus s_status[UI_LIST_MAX_ITEMS];
 static bool s_internet[UI_LIST_MAX_ITEMS];
 static int s_console_count = 0;
-static uint64_t s_enter_us = 0; /* when the shown section last changed, for its fade-in */
+static uint64_t s_enter_us = 0;
 static int s_shown_section = -1;
 
 static const VitaChiakiHost *s_focus_host = NULL;
 static bool s_focus_pair_item = false;
 static bool s_initial_focus_done = false;
 
-/* Sessions page data, read when the section opens. */
-#define SESSIONS_MAX 20
+/* Sessions */
+#define SESSIONS_MAX 30
 static SessionRecord s_sessions[SESSIONS_MAX];
 static int s_session_count = 0;
 static int s_sessions_first = 0;
 static SessionSummary s_summary;
 static int s_today = 0;
 static bool s_sessions_loaded = false;
+
+/* Add console (the guided page, step Find) */
+static bool s_add_open = false;
+static int s_add_focus = 0;
+static UiPairHost s_add_hosts[8];
+static int s_add_count = 0;
+static UiRect s_add_hit[9];
+static UiRect s_add_ip_hit = {0, 0, 0, 0};
+
+/* Wrapped texts, measured when they change */
+static UiWrapped s_wrap_hero;
+static const char *s_wrap_hero_src = NULL;
+static UiWrapped s_wrap_card;
+static const char *s_wrap_card_src = NULL;
+static UiWrapped s_help_wrap[4];
+static int s_help_wrapped_topic = -1;
 
 static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn);
 
@@ -171,6 +240,7 @@ void ui_home_init(void) {
     snprintf(path, sizeof(path), "app0:/assets/icons/%s.png", SECTION_ICONS[i]);
     s_menu_icons[i] = ui_load_png_linear(path);
   }
+  s_plus = ui_load_png_linear("app0:/assets/icons/plus.png");
   home_nav_init(&s_nav);
   s_nav.zone = HOME_ZONE_CONTENT; /* the focus starts on Connect: one press of Cross plays */
   ui_top_bar_init();
@@ -196,7 +266,6 @@ void ui_home_on_enter(void) {
  * Consoles
  * ============================================================================ */
 
-/** Classify every listed console once per frame (status words, colours, route). */
 static void classify_consoles(const VitaChiakiHost *cooldown) {
   const bool token_ok = psn_auth_token_is_valid((uint64_t)time(NULL));
   s_console_count = ui_cards_get_count();
@@ -218,6 +287,16 @@ static int selected_console(void) {
   return sel < 0 ? 0 : (sel >= s_console_count ? s_console_count - 1 : sel);
 }
 
+static const ConsoleCardInfo *selected_card(void) {
+  const int sel = selected_console();
+  return sel >= 0 ? ui_cards_get_card(sel) : NULL;
+}
+
+static bool card_is_away(int i) {
+  const ConsoleCardInfo *c = ui_cards_get_card(i);
+  return c && c->is_away;
+}
+
 static uint32_t status_colour(UiConsoleStatus status) {
   switch (status) {
     case UI_CONSOLE_READY:
@@ -226,16 +305,32 @@ static uint32_t status_colour(UiConsoleStatus status) {
       return UI_ERR;
     case UI_CONSOLE_UNAVAILABLE:
     case UI_CONSOLE_UNPAIRED:
-      return UI_TEXT_3;
+      return RGBA8(0xC9, 0xD0, 0xDF, 0xFF);
     default:
       return UI_WARN;
   }
 }
 
-static const char *connect_verb(UiConsoleStatus status) {
-  if (status == UI_CONSOLE_STANDBY)
+/* The words of a console's state on Home: PlayStation's "Rest mode", and for a console nothing
+ * lists, "Not found" on its card and "Not on this network" on the large one. */
+static const char *status_word(int i, bool hero) {
+  if (card_is_away(i))
+    return hero ? "Not on this network" : "Not found";
+  if (s_status[i] == UI_CONSOLE_STANDBY)
+    return "Rest mode";
+  return ui_console_status_label(s_status[i]);
+}
+
+static bool psn_signed_in(void) {
+  return psn_auth_token_is_valid((uint64_t)time(NULL));
+}
+
+static const char *connect_verb(int i) {
+  if (card_is_away(i))
+    return psn_signed_in() ? HINT_LOOK : HINT_SIGN_IN;
+  if (s_status[i] == UI_CONSOLE_STANDBY)
     return HINT_WAKE;
-  if (status == UI_CONSOLE_COOLDOWN)
+  if (s_status[i] == UI_CONSOLE_COOLDOWN)
     return HINT_PLEASE_WAIT;
   return HINT_CONNECT;
 }
@@ -249,7 +344,7 @@ static int listed_console_index(const VitaChiakiHost *host) {
 
 static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn) {
   const int index = listed_console_index(host);
-  if (index < 0)
+  if (index < 0 || card_is_away(index))
     return UI_SCREEN_TYPE_MAIN;
   ui_cards_set_selected_index(index);
   context.stream.force_psn_holepunch = force_psn;
@@ -265,13 +360,32 @@ static UiHomeOptionsTarget options_target(void) {
   };
 }
 
-static void open_pair_popup(void) {
-  ui_pair_popup_open();
-  LOGD("Home: Add console popup opened (%d found)", ui_pair_hosts_count());
+static void open_add_console(void) {
+  s_add_open = true;
+  s_add_focus = 0;
+  LOGD("Home: Add console opened (%d found)", ui_pair_hosts_count());
+}
+
+/** Show Settings at @tab, its rows focused. */
+static void open_settings_tab(UiSettingsTab tab) {
+  ui_settings_open(tab);
+  s_nav.section = HOME_SEC_SETTINGS;
+  s_nav.zone = HOME_ZONE_CONTENT;
+}
+
+static void go_sign_in(void) {
+  open_settings_tab(UI_SETTINGS_TAB_ACCOUNT);
+}
+
+static void look_over_internet(void) {
+  if (psn_background_refresh_begin(PSN_REFRESH_PROFILE, NULL))
+    ui_toast_show("Looking for your consoles over the Internet...", UI_TOAST_PLAIN);
+  else
+    ui_toast_show("Could not look over the Internet now", UI_TOAST_ERR);
 }
 
 static bool popup_open(void) {
-  return ui_home_options_popup_open() || ui_pair_popup_is_open() || ui_pair_ip_active();
+  return ui_home_options_popup_open() || ui_pair_ip_active();
 }
 
 /* ============================================================================
@@ -305,31 +419,15 @@ static void build_shapes(void) {
   c->entry_col[1] = selected_console() < 0 ? 0 : selected_console();
   load_sessions();
   set_list_shape(&s_shapes[HOME_SEC_SESSIONS], s_session_count);
-  set_list_shape(&s_shapes[HOME_SEC_CONTROLLER], UI_CONTROLLER_PRESET_COUNT);
-  set_list_shape(&s_shapes[HOME_SEC_SETTINGS], UI_SETTINGS_GROUP_COUNT);
-  set_list_shape(&s_shapes[HOME_SEC_PROFILE], UI_PROFILE_GROUP_COUNT);
+  set_list_shape(&s_shapes[HOME_SEC_SETTINGS], 1); /* the page: it runs its own focus */
   set_list_shape(&s_shapes[HOME_SEC_HELP], HELP_COUNT);
   set_list_shape(&s_shapes[HOME_SEC_QUIT], 1);
   home_nav_clamp(&s_nav, s_shapes);
 }
 
-static void select_section_entry(HomeSection section, int row) {
-  s_nav.section = section;
-  s_nav.zone = HOME_ZONE_CONTENT;
-  s_nav.spot[section].row = row;
-  s_nav.spot[section].col = 0;
-}
-
-void ui_home_select_settings_group(int group) {
-  select_section_entry(HOME_SEC_SETTINGS, group);
-}
-
-void ui_home_select_profile_group(int group) {
-  select_section_entry(HOME_SEC_PROFILE, group);
-}
-
 void ui_home_select_controller_preset(int preset) {
-  select_section_entry(HOME_SEC_CONTROLLER, preset);
+  (void)preset;
+  open_settings_tab(UI_SETTINGS_TAB_CONTROLLER);
 }
 
 void ui_home_focus_console(const VitaChiakiHost *host) {
@@ -343,7 +441,6 @@ void ui_home_focus_pair_item(void) {
   s_focus_host = NULL;
 }
 
-/** Launch: Consoles, Connect on the first console, or Add console when none is paired. */
 static void apply_initial_focus(void) {
   if (s_initial_focus_done)
     return;
@@ -400,14 +497,28 @@ static const VitaChiakiHost *cooldown_host(const char **banner_reason) {
  * Input
  * ============================================================================ */
 
-/** Run the focused content element (Cross, or a tap on it). */
+/** The primary button of the console card: connect, or for a console away, sign in or look. */
+static UIScreenType run_primary(int i) {
+  const ConsoleCardInfo *card = ui_cards_get_card(i);
+  if (!card)
+    return UI_SCREEN_TYPE_MAIN;
+  if (card->is_away) {
+    if (psn_signed_in())
+      look_over_internet();
+    else
+      go_sign_in();
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  return connect_console(card->host, false);
+}
+
 static UIScreenType activate(void) {
   const HomeSpot p = home_nav_focus(&s_nav);
   switch (s_nav.section) {
     case HOME_SEC_CONSOLES: {
       if (p.row == 0) {
         if (s_console_count == 0) {
-          open_pair_popup();
+          open_add_console();
           return UI_SCREEN_TYPE_MAIN;
         }
         if (p.col == 1) {
@@ -415,25 +526,14 @@ static UIScreenType activate(void) {
           ui_home_options_open(&t);
           return UI_SCREEN_TYPE_MAIN;
         }
-        const ConsoleCardInfo *card = ui_cards_get_card(selected_console());
-        return card ? connect_console(card->host, false) : UI_SCREEN_TYPE_MAIN;
+        return run_primary(selected_console());
       }
       if (p.col >= s_console_count) {
-        open_pair_popup();
+        open_add_console();
         return UI_SCREEN_TYPE_MAIN;
       }
-      const ConsoleCardInfo *card = ui_cards_get_card(p.col);
-      return card ? connect_console(card->host, false) : UI_SCREEN_TYPE_MAIN;
+      return run_primary(p.col);
     }
-    case HOME_SEC_CONTROLLER:
-      ui_controller_page_open(p.row);
-      return UI_SCREEN_TYPE_CONTROLLER;
-    case HOME_SEC_SETTINGS:
-      ui_settings_open(p.row);
-      return UI_SCREEN_TYPE_SETTINGS;
-    case HOME_SEC_PROFILE:
-      ui_profile_open(p.row);
-      return UI_SCREEN_TYPE_PROFILE;
     case HOME_SEC_QUIT:
       context.quit_requested = true;
       return UI_SCREEN_TYPE_MAIN;
@@ -442,7 +542,6 @@ static UIScreenType activate(void) {
   }
 }
 
-/** After a move in the card row, the hero follows the focused console. */
 static void follow_card_focus(void) {
   const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
   if (p.row == 1 && p.col < s_console_count)
@@ -481,28 +580,50 @@ static void note_section_change(void) {
   }
 }
 
+static void open_quick_settings(void) {
+  const ConsoleCardInfo *card = selected_card();
+  ui_settings_quick_open(card ? card->name : "");
+}
+
+static void open_console_options(void) {
+  if (s_console_count == 0)
+    return;
+  const UiHomeOptionsTarget t = options_target();
+  ui_home_options_open(&t);
+}
+
 static UIScreenType buttons_input(const UiInput *in) {
   static const uint32_t ORDER[] = {UI_BTN_UP,    UI_BTN_DOWN,    UI_BTN_LEFT,
                                    UI_BTN_RIGHT, UI_BTN_CONFIRM, UI_BTN_CANCEL,
                                    UI_BTN_L,     UI_BTN_R,       UI_BTN_OPTIONS};
+  /* Square: the console's options, from anywhere in Consoles. */
+  if ((in->pressed & UI_BTN_CLEAR) && s_nav.section == HOME_SEC_CONSOLES && s_console_count > 0) {
+    ui_sound_play(UI_SOUND_OPEN);
+    open_console_options();
+    return UI_SCREEN_TYPE_MAIN;
+  }
   for (size_t i = 0; i < sizeof(ORDER) / sizeof(ORDER[0]); i++) {
     const uint32_t bit = ORDER[i];
     const bool fired = (bit & UI_BTN_DPAD) ? (in->repeat & bit) != 0 : (in->pressed & bit) != 0;
     if (!fired)
       continue;
+    /* Triangle in Consoles: the quick settings of the selected console. */
+    if (bit == UI_BTN_OPTIONS && s_nav.section == HOME_SEC_CONSOLES) {
+      if (s_console_count > 0) {
+        ui_sound_play(UI_SOUND_OPEN);
+        open_quick_settings();
+      }
+      return UI_SCREEN_TYPE_MAIN;
+    }
     const HomeNavEvent ev = home_nav_key(&s_nav, key_of(bit), s_shapes);
     if (ev == HOME_NAV_MOVED || ev == HOME_NAV_SECTION)
       ui_sound_play(UI_SOUND_MOVE);
-    else if (ev == HOME_NAV_ENTER || ev == HOME_NAV_ACTIVATE || ev == HOME_NAV_OPTIONS)
+    else if (ev == HOME_NAV_ENTER || ev == HOME_NAV_ACTIVATE)
       ui_sound_play(UI_SOUND_OPEN);
     else if (ev == HOME_NAV_BACK)
       ui_sound_play(UI_SOUND_BACK);
     if (ev == HOME_NAV_ACTIVATE)
       return activate();
-    if (ev == HOME_NAV_OPTIONS && s_nav.section == HOME_SEC_CONSOLES && s_console_count > 0) {
-      const UiHomeOptionsTarget t = options_target();
-      ui_home_options_open(&t);
-    }
     if (ev == HOME_NAV_MOVED)
       follow_card_focus();
     note_section_change();
@@ -512,14 +633,13 @@ static UIScreenType buttons_input(const UiInput *in) {
 }
 
 static UIScreenType touch_input(const UiInput *in) {
-  if (in->touch.long_press) {
+  if (in->touch.long_press && s_nav.section == HOME_SEC_CONSOLES) {
     for (int i = 0; i < s_console_count; i++) {
       if (ui_rect_contains(s_card_hit[i], in->touch.x, in->touch.y)) {
         ui_cards_set_selected_index(i);
         s_nav.zone = HOME_ZONE_CONTENT;
         s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){1, i};
-        const UiHomeOptionsTarget t = options_target();
-        ui_home_options_open(&t);
+        open_console_options();
         ui_input_consume_touch();
         return UI_SCREEN_TYPE_MAIN;
       }
@@ -555,11 +675,15 @@ static UIScreenType touch_input(const UiInput *in) {
       s_nav.zone = HOME_ZONE_CONTENT;
       s_nav.spot[HOME_SEC_CONSOLES] = (HomeSpot){1, i};
       follow_card_focus();
-      /* A first tap on a console selects it; Add console, or a second tap, runs it. */
       if (focused || i == s_console_count)
         return activate();
       return UI_SCREEN_TYPE_MAIN;
     }
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  if (s_nav.section == HOME_SEC_SETTINGS) {
+    if (ui_settings_page_tap(in))
+      s_nav.zone = HOME_ZONE_CONTENT;
     return UI_SCREEN_TYPE_MAIN;
   }
   for (int r = 0; r < s_shapes[s_nav.section].rows && r < HOME_NAV_MAX_ROWS; r++) {
@@ -572,35 +696,103 @@ static UIScreenType touch_input(const UiInput *in) {
   return UI_SCREEN_TYPE_MAIN;
 }
 
-static UIScreenType update_pair_popup(const UiInput *in) {
-  VitaChiakiHost *chosen = NULL;
-  switch (ui_pair_popup_input(in, &chosen)) {
-    case UI_PAIR_POPUP_PAIR:
-      ui_pair_popup_close();
-      LOGD("Home: pairing %s", chosen->hostname);
-      return ui_screens_pair_host(chosen);
-    case UI_PAIR_POPUP_ENTER_IP:
-      ui_pair_popup_close();
-      ui_pair_ip_start();
-      break;
-    case UI_PAIR_POPUP_CLOSE:
-      ui_pair_popup_close();
-      break;
-    case UI_PAIR_POPUP_NONE:
-      break;
+/* Add console, step Find: the consoles found and Enter an IP address. */
+static UIScreenType add_input(const UiInput *in) {
+  const int items = s_add_count + 1;
+  int chosen = -1;
+  if (ui_touch_tap(in)) {
+    for (int i = 0; i < s_add_count; i++)
+      if (ui_rect_contains(s_add_hit[i], in->touch.x, in->touch.y))
+        chosen = i;
+    if (ui_rect_contains(s_add_ip_hit, in->touch.x, in->touch.y))
+      chosen = s_add_count;
+    for (int i = 0; i < HOME_SEC_COUNT; i++)
+      if (ui_rect_contains(s_menu_hit[i], in->touch.x, in->touch.y)) {
+        s_add_open = false;
+        return UI_SCREEN_TYPE_MAIN;
+      }
   }
-  return UI_SCREEN_TYPE_MAIN;
+  if ((in->repeat & UI_BTN_UP) && s_add_focus > 0) {
+    s_add_focus--;
+    ui_sound_play(UI_SOUND_MOVE);
+  }
+  if ((in->repeat & UI_BTN_DOWN) && s_add_focus + 1 < items) {
+    s_add_focus++;
+    ui_sound_play(UI_SOUND_MOVE);
+  }
+  if (in->pressed & UI_BTN_CONFIRM)
+    chosen = s_add_focus;
+  if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) {
+    ui_sound_play(UI_SOUND_BACK);
+    s_add_open = false;
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  if (chosen < 0)
+    return UI_SCREEN_TYPE_MAIN;
+  ui_sound_play(UI_SOUND_OPEN);
+  s_add_focus = chosen;
+  if (chosen == s_add_count) {
+    s_add_open = false;
+    ui_pair_ip_start();
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  s_add_open = false;
+  LOGD("Home: pairing %s", s_add_hosts[chosen].name);
+  return ui_screens_pair_host(s_add_hosts[chosen].host);
+}
+
+static UIScreenType settings_input(const UiInput *in) {
+  UIScreenType next = UI_SCREEN_TYPE_MAIN;
+  /* The side menu stays reachable by touch while the page has the focus. */
+  if (ui_touch_tap(in)) {
+    for (int i = 0; i < HOME_SEC_COUNT; i++) {
+      if (ui_rect_contains(s_menu_hit[i], in->touch.x, in->touch.y)) {
+        s_nav.section = (HomeSection)i;
+        s_nav.zone = HOME_ZONE_MENU;
+        note_section_change();
+        return UI_SCREEN_TYPE_MAIN;
+      }
+    }
+  }
+  switch (ui_settings_page_input(in, &next)) {
+    case UI_SETTINGS_BACK:
+      s_nav.zone = HOME_ZONE_MENU;
+      return UI_SCREEN_TYPE_MAIN;
+    case UI_SETTINGS_SCREEN:
+      return next;
+    default:
+      return UI_SCREEN_TYPE_MAIN;
+  }
+}
+
+static UIScreenType quick_input(const UiInput *in) {
+  switch (ui_settings_quick_input(in)) {
+    case UI_QUICK_CONNECT: {
+      const int sel = selected_console();
+      return sel >= 0 ? run_primary(sel) : UI_SCREEN_TYPE_MAIN;
+    }
+    case UI_QUICK_ALL_SETTINGS:
+      open_settings_tab(UI_SETTINGS_TAB_VIDEO);
+      note_section_change();
+      return UI_SCREEN_TYPE_MAIN;
+    default:
+      return UI_SCREEN_TYPE_MAIN;
+  }
 }
 
 static UIScreenType update_input(const UiInput *in) {
-  if (ui_pair_popup_is_open())
-    return update_pair_popup(in);
   if (ui_pair_ip_active())
     return ui_pair_ip_input(in);
   if (ui_home_options_popup_open() || ui_home_options_column_open()) {
     const UiHomeOptionsTarget t = options_target();
     return ui_home_options_input(in, &t);
   }
+  if (ui_settings_quick_is_open())
+    return quick_input(in);
+  if (s_add_open)
+    return add_input(in);
+  if (s_nav.section == HOME_SEC_SETTINGS && s_nav.zone == HOME_ZONE_CONTENT)
+    return settings_input(in);
   UIScreenType next = touch_input(in);
   if (next != UI_SCREEN_TYPE_MAIN)
     return next;
@@ -611,36 +803,24 @@ static void open_pending_failure(void) {
   if (popup_open())
     return;
   UiConnectFailure failure;
-  if (ui_connect_failure_take(&failure))
-    ui_home_options_open_failure(&failure, listed_console_index(failure.host) >= 0);
+  if (!ui_connect_failure_take(&failure))
+    return;
+  const int i = listed_console_index(failure.host);
+  /* Use Internet: the console has an Internet route besides the local one that just failed. */
+  const ConsoleCardInfo *card = i >= 0 ? ui_cards_get_card(i) : NULL;
+  const bool internet =
+      card && card->has_internet && card->host && card->host->source != VITA_HOST_SOURCE_PSN_REMOTE;
+  ui_home_options_open_failure(&failure, i >= 0, internet);
 }
 
 /* ============================================================================
- * Draw helpers
+ * Draw: the menu
  * ============================================================================ */
 
 static bool in_content(void) {
   return s_nav.zone == HOME_ZONE_CONTENT;
 }
 
-static void focus_ring(UiRect r) {
-  const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
-  UiRect ring = {r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g};
-  ui_shape9_draw(UI_SHAPE9_FOCUS, ring, UI_HM_FOCUS_RING);
-}
-
-static void card(UiRect r, bool focused) {
-  ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-  if (focused)
-    focus_ring(r);
-}
-
-static void status_dot(int x, int cy, uint32_t colour) {
-  ui_draw_circle(x, cy, 4, colour);
-}
-
-/** Opacity and rise of the content while a section fades in (ui_motion ease-out). */
 static float enter_k(void) {
   const uint64_t now = sceKernelGetProcessTimeWide();
   const float t = (float)(now - s_enter_us) / (UI_HM_ENTER_MS * 1000.0f);
@@ -649,20 +829,21 @@ static float enter_k(void) {
   return ui_bezier_ease(t < 0.0f ? 0.0f : t, 0.2f, 0.0f, 0.0f, 1.0f);
 }
 
-static void draw_menu(void) {
+/** The menu column; @can_focus false for a page drawn over Home (Add a console's Pair step). */
+static void draw_menu_with(bool can_focus) {
   for (int i = 0; i < HOME_SEC_COUNT; i++) {
     const int y = i == HOME_SEC_QUIT ? UI_HM_MENU_QUIT_Y : UI_HM_MENU_Y + i * UI_HM_MENU_PITCH;
     UiRect row = {UI_HM_MENU_X, y, UI_HM_MENU_W, UI_HM_MENU_ROW_H};
     s_menu_hit[i] = row;
     const bool current = (int)s_nav.section == i;
-    const bool focused = current && !in_content();
-    if (focused) {
-      ui_shape9_draw(UI_SHAPE9_SM, row, UI_HM_MENU_FOCUS_FILL);
-      focus_ring(row);
-    }
-    if (current)
+    const bool focused = can_focus && current && !in_content() && !s_add_open;
+    if (current) {
+      ui_shape9_draw(UI_SHAPE9_LG, row, UI_HM_MENU_FOCUS_FILL);
       ui_draw_rounded_rect(UI_HM_MENU_X, y + (UI_HM_MENU_ROW_H - UI_HM_MENU_BAR_H) / 2,
                            UI_HM_MENU_BAR_W, UI_HM_MENU_BAR_H, 1, UI_ACCENT);
+    }
+    if (focused)
+      ui_kit_ring(row);
     const uint32_t colour = current ? UI_TEXT : UI_TEXT_3;
     if (s_menu_icons[i])
       vita2d_draw_texture_tint_scale(
@@ -678,26 +859,29 @@ static void draw_menu(void) {
                         (float)(UI_HM_RULE_BOTTOM - UI_HM_MENU_Y), ui_layer_color(UI_HM_RULE));
 }
 
-static void draw_title(const char *title, int dy) {
-  ui_text_draw_face_centered_v(UI_FACE_T28, UI_HM_CONTENT_X, UI_HM_TITLE_Y + dy, UI_HM_TITLE_H,
-                               UI_TEXT, title);
+static void draw_menu(void) {
+  draw_menu_with(true);
 }
 
-/* "Today 19:46", "Yesterday 21:10" or "Dec 18 10:02" for a session's date and time. */
+/* "Today 19:46", "Yesterday 21:10" or "Sun 17:37" (this week) or "Dec 18 10:02". */
 static void when_text(char *out, size_t size, int date, int hhmm) {
   static const char *const MONTHS[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  static const char *const DAYS[7] = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};
   const int age = s_today ? session_history_days_between(date, s_today) : 99;
   if (age == 0)
     snprintf(out, size, "Today %02d:%02d", hhmm / 100, hhmm % 100);
   else if (age == 1)
     snprintf(out, size, "Yesterday %02d:%02d", hhmm / 100, hhmm % 100);
+  else if (age > 1 && age < 7)
+    snprintf(out, size, "%s %02d:%02d",
+             DAYS[((session_history_days_between(19700101, date) % 7) + 7) % 7], hhmm / 100,
+             hhmm % 100);
   else
     snprintf(out, size, "%s %d %02d:%02d", MONTHS[((date / 100) % 100 + 11) % 12], date % 100,
              hhmm / 100, hhmm % 100);
 }
 
-/* The newest session of the console named @name, or NULL. */
 static const SessionRecord *last_session_of(const char *name) {
   load_sessions();
   for (int i = 0; i < s_session_count; i++)
@@ -706,244 +890,447 @@ static const SessionRecord *last_session_of(const char *name) {
   return NULL;
 }
 
+static void mbps_text(char *out, size_t size, int kbps) {
+  const int t = (kbps + 50) / 100;
+  snprintf(out, size, "%d.%d", t / 10, t % 10);
+}
+
 /* ============================================================================
- * Consoles section
+ * Draw: Consoles
  * ============================================================================ */
 
-static void draw_pill_button(UiRect r, bool primary, bool focused, uint32_t glyph,
-                             const char *label, bool dim) {
-  uint32_t fill = primary ? UI_ACCENT : (focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_BTN_FILL);
-  if (dim)
-    fill = ui_color_scale_alpha(fill, 0.5f);
-  ui_shape3_draw(UI_SHAPE3_PILL_48, r.x, r.y, r.w, fill);
-  if (focused) {
-    const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
-    UiRect ring = {r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g};
-    ui_shape9_draw(UI_SHAPE9_FOCUS, ring, UI_HM_FOCUS_RING);
+static void draw_psn_chip(int dy) {
+  const PsnAuthState st = psn_auth_state((uint64_t)time(NULL));
+  if (psn_auth_device_login_active())
+    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_WARN, "PSN signing in");
+  else if (st == PSN_AUTH_STATE_TOKEN_VALID)
+    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_OK, "PSN signed in");
+  else
+    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_WARN, "PSN not signed in");
+}
+
+static void draw_tile(UiRect tile, const ConsoleCardInfo *c) {
+  ui_shape9_draw(UI_SHAPE9_LG, tile, UI_HM_TILE_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, tile, UI_HM_CARD_BORDER);
+  if (!c) {
+    /* No console yet: the Add console plus, as on its card. */
+    if (s_plus)
+      vita2d_draw_texture_tint_scale(
+          s_plus, (float)(tile.x + (tile.w - 40) / 2), (float)(tile.y + (tile.h - 40) / 2),
+          40.0f / (float)vita2d_texture_get_width(s_plus),
+          40.0f / (float)vita2d_texture_get_height(s_plus), ui_layer_color(UI_TEXT_3));
+    return;
   }
-  const int gw = ui_hint_row_glyph_width(glyph);
-  const int tw = ui_text_face_width(UI_FACE_T16, label);
-  const int gap = 10;
-  int x = r.x + (r.w - gw - gap - tw) / 2;
-  ui_hint_row_glyph_draw(glyph, x, r.y, r.h, UI_TEXT);
-  ui_text_draw_face_centered_v(UI_FACE_T16, x + gw + gap, r.y, r.h, dim ? UI_TEXT_3 : UI_TEXT,
-                               label);
+  const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
+  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
+  const int h = UI_HM_TILE_LOGO_H;
+  const int w = ui_type_logo_width(kind, h);
+  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, tile.x + (tile.w - w) / 2,
+                    tile.y + (tile.h - h) / 2, h, c->is_away ? UI_TEXT_3 : UI_TEXT);
 }
 
 static void draw_hero(int dy) {
   const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
-  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES;
+  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES && !s_add_open;
   UiRect hero = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy, UI_HM_CONTENT_W, UI_HM_HERO_H};
-  ui_shape9_draw(UI_SHAPE9_LG, hero, UI_HM_CARD_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, hero, UI_HM_CARD_BORDER);
+  ui_kit_card(hero, false);
   const int tx = hero.x + UI_HM_HERO_TEXT_X;
-  UiRect b0 = {tx, hero.y + UI_HM_BTN_Y, UI_HM_BTN_CONNECT_W, UI_HM_BTN_H};
-  UiRect b1 = {b0.x + b0.w + UI_HM_BTN_GAP, b0.y, UI_HM_BTN_OPTIONS_W, UI_HM_BTN_H};
-  s_hero_btn_hit[0] = b0;
-  s_hero_btn_hit[1] = s_console_count > 0 ? b1 : (UiRect){0, 0, 0, 0};
-  UiRect tile = {hero.x + UI_HM_TILE_INSET, hero.y + (UI_HM_HERO_H - UI_HM_TILE_H) / 2,
-                 UI_HM_TILE_W, UI_HM_TILE_H};
-  ui_shape9_draw(UI_SHAPE9_LG, tile, UI_HM_TILE_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, tile, UI_HM_CARD_BORDER);
-
+  const int text_w = hero.x + hero.w - UI_S3 - tx;
+  UiRect tile = {hero.x + UI_HM_TILE_INSET, hero.y + UI_HM_TILE_INSET, UI_HM_TILE_W, UI_HM_TILE_H};
   const int sel = selected_console();
-  if (sel < 0) {
-    ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + 24, 40, UI_TEXT, NO_CONSOLE_TITLE);
-    ui_text_draw_face_centered_v(UI_FACE_T16, tx, hero.y + 72, 24, UI_TEXT_3, NO_CONSOLE_TEXT);
-    draw_pill_button(b0, true, content && p.row == 0, UI_BTN_CONFIRM, HINT_ADD, false);
+  const ConsoleCardInfo *c = sel >= 0 ? ui_cards_get_card(sel) : NULL;
+  draw_tile(tile, c);
+
+  UiRect b0 = {tx, hero.y + UI_HM_BTN_DY, UI_HM_BTN_CONNECT_W, UI_HM_BTN_H};
+  if (!c) {
+    ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + UI_HM_HERO_NAME_DY, 36, UI_TEXT,
+                                 NO_CONSOLE_TITLE);
+    if (s_wrap_hero_src != NO_CONSOLE_TEXT) {
+      s_wrap_hero_src = NO_CONSOLE_TEXT;
+      ui_kit_wrap(NO_CONSOLE_TEXT, UI_FACE_T16, text_w, 3, &s_wrap_hero);
+    }
+    ui_kit_wrapped(&s_wrap_hero, UI_FACE_T16, tx, hero.y + UI_HM_HERO_STATUS_DY, 24, UI_TEXT_2);
+    b0.w = UI_HM_BTN_WIDE_W;
+    s_hero_btn_hit[0] = b0;
+    s_hero_btn_hit[1] = (UiRect){0, 0, 0, 0};
+    ui_kit_button(b0, HINT_ADD, true, content && p.row == 0, false);
     return;
   }
-  const ConsoleCardInfo *c = ui_cards_get_card(sel);
-  const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
-  const int logo_h = 44;
-  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
-  const int logo_w = ui_type_logo_width(kind, logo_h);
-  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, tile.x + (tile.w - logo_w) / 2,
-                    tile.y + (tile.h - logo_h) / 2, logo_h, UI_TEXT);
 
-  ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + 20, 40, UI_TEXT, c->name);
-  const UiConsoleStatus st = s_status[sel];
-  const int sy = hero.y + 66;
-  status_dot(tx + 4, sy + 12, status_colour(st));
-  const char *label = ui_console_status_label(st);
-  ui_text_draw_face_centered_v(UI_FACE_T16, tx + 16, sy, 24, UI_TEXT_2, label);
-  const int lw = ui_text_face_width(UI_FACE_T16, label);
-  ui_text_draw_face_centered_v(
-      UI_FACE_T16, tx + 16 + lw + 8, sy, 24, UI_TEXT_3,
-      s_internet[sel] && !c->is_discovered ? "\xC2\xB7 Internet" : "\xC2\xB7 Local network");
-  const SessionRecord *last = last_session_of(c->name);
-  if (last) {
-    char when[32], line[96];
-    when_text(when, sizeof(when), last->date, last->hhmm);
-    snprintf(line, sizeof(line), "Last session %s \xC2\xB7 %d min \xC2\xB7 Real delay %d ms", when,
-             last->minutes, last->delay_ms);
-    ui_text_draw_face_centered_v(UI_FACE_T14, tx, hero.y + 100, 24, UI_TEXT_3, line);
+  ui_text_draw_face_centered_v(UI_FACE_T28, tx, hero.y + UI_HM_HERO_NAME_DY, 36, UI_TEXT, c->name);
+  /* Status line: dot, state, then the routes. */
+  const int sy = hero.y + UI_HM_HERO_STATUS_DY;
+  ui_kit_dot(tx + 4, sy + 12, status_colour(s_status[sel]));
+  int x = tx + 16;
+  const char *word = status_word(sel, true);
+  ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_2, word);
+  x += ui_text_face_width(UI_FACE_T16, word);
+  if (!c->is_away) {
+    if (c->is_discovered) {
+      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, " \xC2\xB7 Local network");
+      x += ui_text_face_width(UI_FACE_T16, " \xC2\xB7 Local network");
+    }
+    if (s_internet[sel]) {
+      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, " \xC2\xB7 ");
+      x += ui_text_face_width(UI_FACE_T16, " \xC2\xB7 ");
+      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_INTERNET, "Internet");
+    }
   }
-  draw_pill_button(b0, true, content && p.row == 0 && p.col == 0, UI_BTN_CONFIRM, connect_verb(st),
-                   st == UI_CONSOLE_COOLDOWN);
-  draw_pill_button(b1, false, content && p.row == 0 && p.col == 1, UI_BTN_OPTIONS, HINT_OPTIONS,
-                   false);
+  const SessionRecord *last = last_session_of(c->name);
+  if (c->is_away) {
+    /* Not on this network: when it was last seen, and what to do. */
+    if (last) {
+      char when[32], seen[48];
+      when_text(when, sizeof(when), last->date, last->hhmm);
+      snprintf(seen, sizeof(seen), " \xC2\xB7 Last played %s", when);
+      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, seen);
+    }
+    const char *text = psn_signed_in() ? AWAY_TEXT_SIGNED_IN : AWAY_TEXT_SIGNED_OUT;
+    if (s_wrap_hero_src != text) {
+      s_wrap_hero_src = text;
+      ui_kit_wrap(text, UI_FACE_T14, text_w, 3, &s_wrap_hero);
+    }
+    ui_kit_wrapped(&s_wrap_hero, UI_FACE_T14, tx, hero.y + UI_HM_HERO_SETUP_DY, 22, UI_TEXT_2);
+    b0.w = UI_HM_BTN_WIDE_W;
+  } else {
+    /* What the next connection uses, and Triangle to change it. */
+    const int ly = hero.y + UI_HM_HERO_SETUP_DY;
+    const char *summary = ui_settings_summary(s_internet[sel] && !c->is_discovered);
+    ui_text_draw_face_centered_v(UI_FACE_T16, tx, ly, 24, UI_TEXT_2, summary);
+    int cx = tx + ui_text_face_width(UI_FACE_T16, summary) + UI_S3;
+    ui_hint_row_glyph_draw(UI_BTN_OPTIONS, cx, ly, 24, UI_TEXT);
+    cx += ui_hint_row_glyph_width(UI_BTN_OPTIONS) + 6;
+    ui_text_draw_face_centered_v(UI_FACE_T14, cx, ly, 24, UI_TEXT_3, "Change");
+    if (last) {
+      char when[32], line[112], shown[16];
+      when_text(when, sizeof(when), last->date, last->hhmm);
+      snprintf(shown, sizeof(shown), "%d.%d", last->shown_x10 / 10, last->shown_x10 % 10);
+      snprintf(line, sizeof(line),
+               "Last session %s \xC2\xB7 %d min \xC2\xB7 delay %d ms \xC2\xB7 %s fps", when,
+               last->minutes, last->delay_ms, shown);
+      ui_text_draw_face_centered_v(UI_FACE_T14, tx, hero.y + UI_HM_HERO_LAST_DY, 24, UI_TEXT_3,
+                                   line);
+    }
+  }
+  UiRect b1 = {b0.x + b0.w + UI_HM_BTN_GAP, b0.y, UI_HM_BTN_OPTIONS_W, UI_HM_BTN_H};
+  s_hero_btn_hit[0] = b0;
+  s_hero_btn_hit[1] = b1;
+  ui_kit_button(b0, connect_verb(sel), true, content && p.row == 0 && p.col == 0,
+                s_status[sel] == UI_CONSOLE_COOLDOWN);
+  ui_kit_button(b1, HINT_OPTIONS, false, content && p.row == 0 && p.col == 1, false);
 }
 
 static void draw_console_cards(int dy) {
   const HomeSpot p = s_nav.spot[HOME_SEC_CONSOLES];
-  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES;
-  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X, UI_HM_ROW_LABEL_Y + dy, 20, UI_TEXT_3,
-                               "All consoles");
+  const bool content = in_content() && s_nav.section == HOME_SEC_CONSOLES && !s_add_open;
+  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X, UI_HM_ROW_LABEL_Y + dy, 24, UI_TEXT_3,
+                               "YOUR CONSOLES");
   const int total = s_console_count + 1;
-  /* Keep the focused card in view; the row scrolls a card at a time. */
   if (p.row == 1) {
     if (p.col < s_card_first)
       s_card_first = p.col;
-    if (p.col >= s_card_first + UI_HM_CARDS_VISIBLE)
-      s_card_first = p.col - UI_HM_CARDS_VISIBLE + 1;
+    if (p.col >= s_card_first + 4)
+      s_card_first = p.col - 4 + 1;
   }
-  if (s_card_first > total - UI_HM_CARDS_VISIBLE)
-    s_card_first = total - UI_HM_CARDS_VISIBLE;
+  if (s_card_first > total - 4)
+    s_card_first = total - 4;
   if (s_card_first < 0)
     s_card_first = 0;
   for (int i = 0; i <= UI_LIST_MAX_ITEMS && i < total + 1; i++)
     s_card_hit[i] = (UiRect){0, 0, 0, 0};
-  for (int i = s_card_first; i < total && i < s_card_first + UI_HM_CARDS_VISIBLE; i++) {
+  for (int i = s_card_first; i < total && i < s_card_first + 4; i++) {
     const int slot = i - s_card_first;
-    UiRect r = {UI_HM_CONTENT_X + slot * (UI_HM_CARD_W + UI_HM_CARD_GAP), UI_HM_CARD_Y + dy,
-                UI_HM_CARD_W, UI_HM_CARD_H};
+    UiRect r = {UI_HM_CONTENT_X + slot * UI_HM_CARD_PITCH, UI_HM_CARD_Y + dy, UI_HM_CARD_W,
+                UI_HM_CARD_H};
     s_card_hit[i] = r;
     const bool focused = content && p.row == 1 && p.col == i;
     if (i == s_console_count) {
-      card(r, focused);
-      const int w = ui_text_face_width(UI_FACE_T16, "+ Add console");
-      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + (r.w - w) / 2, r.y, r.h,
-                                   focused ? UI_TEXT : UI_TEXT_2, "+ Add console");
+      ui_kit_dashed_card(r, focused);
+      if (s_plus)
+        vita2d_draw_texture_tint_scale(s_plus, (float)(r.x + (r.w - 40) / 2), (float)(r.y + 20),
+                                       40.0f / (float)vita2d_texture_get_width(s_plus),
+                                       40.0f / (float)vita2d_texture_get_height(s_plus),
+                                       ui_layer_color(focused ? UI_TEXT : UI_TEXT_2));
+      const int w = ui_text_face_width(UI_FACE_T16, HINT_ADD);
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + (r.w - w) / 2, r.y + 68, 24,
+                                   focused ? UI_TEXT : UI_TEXT_2, HINT_ADD);
       continue;
     }
     const ConsoleCardInfo *c = ui_cards_get_card(i);
     const bool selected = i == selected_console();
-    card(r, focused);
-    if (selected && !focused)
-      ui_draw_rounded_rect(r.x + 12, r.y + r.h - 4, r.w - 24, 2, 1, UI_ACCENT);
-    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 14, r.y + 10, 24, UI_TEXT, c->name);
+    if (selected && !focused) {
+      ui_shape9_draw(UI_SHAPE9_LG, r, UI_WHITE_PCT(7));
+      ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_WHITE_PCT(22));
+    } else {
+      ui_kit_card(r, focused);
+    }
+    const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
+    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + UI_S2, r.y + UI_S2, 24, UI_TEXT_3,
+                                 ps5 ? "PS5" : "PS4");
     vita2d_texture *icon = ui_room_icons_get(ui_room_icon_for_host(c->host), ROOM_ICON_SIZE_ROW);
     if (icon)
-      vita2d_draw_texture_tint_scale(icon, (float)(r.x + r.w - 14 - 22), (float)(r.y + 10),
-                                     22.0f / (float)vita2d_texture_get_width(icon),
-                                     22.0f / (float)vita2d_texture_get_height(icon),
-                                     ui_layer_color(UI_TEXT_2));
-    const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
-    char line[48];
-    snprintf(line, sizeof(line), "%s \xC2\xB7 %s", ps5 ? "PS5" : "PS4",
-             ui_console_status_label(s_status[i]));
-    status_dot(r.x + 18, r.y + r.h - 22, status_colour(s_status[i]));
-    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 28, r.y + r.h - 34, 24, UI_TEXT_2, line);
+      vita2d_draw_texture_tint_scale(icon, (float)(r.x + r.w - UI_S2 - 20), (float)(r.y + 18),
+                                     20.0f / (float)vita2d_texture_get_width(icon),
+                                     20.0f / (float)vita2d_texture_get_height(icon),
+                                     ui_layer_color(UI_TEXT_3));
+    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_S2, r.y + 52, 24,
+                                 c->is_away ? UI_TEXT_2 : UI_TEXT, c->name);
+    ui_kit_dot(r.x + UI_S2 + 4, r.y + 92, status_colour(s_status[i]));
+    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + UI_S2 + 16, r.y + 80, 24, UI_TEXT_2,
+                                 status_word(i, false));
   }
+}
+
+/* Add console, step Find (mock-up 5's layout). */
+/** The "On the PS5" card of Add a console, for @step (0 Find, 1 Pair, 2 Done) and the console
+ * being paired (@ps4: its own menu path); returns its IP row. */
+static UiRect draw_add_card(int dy, int step, bool ps4, bool ip_focused) {
+  const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, UI_HM_SIDE_H};
+  ui_kit_side_card(c);
+  const int x = c.x + UI_HM_SIDE_PAD, w = c.w - 2 * UI_HM_SIDE_PAD;
+  ps4 = ps4 && step > 0;
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, c.y + 20, 28, UI_TEXT,
+                               ps4 ? ADD_CARD_TITLE_PS4 : ADD_CARD_TITLE);
+  /* [0] Find, [1] Pair on a PS5, [2] Pair on a PS4; wrapped once. */
+  static UiWrapped path[2], text[3];
+  static bool wrapped = false;
+  if (!wrapped) {
+    wrapped = true;
+    ui_kit_wrap(ADD_PATH, UI_FACE_T16, w, 3, &path[0]);
+    ui_kit_wrap(ADD_PATH_PS4, UI_FACE_T16, w, 3, &path[1]);
+    ui_kit_wrap(ADD_TEXT, UI_FACE_T14, w, 5, &text[0]);
+    ui_kit_wrap(ADD_TEXT_PAIR, UI_FACE_T14, w, 4, &text[1]);
+    ui_kit_wrap(ADD_TEXT_PAIR_PS4, UI_FACE_T14, w, 4, &text[2]);
+  }
+  const UiWrapped *p = &path[ps4 ? 1 : 0];
+  const UiWrapped *body = &text[step == 0 ? 0 : (ps4 ? 2 : 1)];
+  ui_kit_wrapped(p, UI_FACE_T16, x, c.y + 60, 24, UI_TEXT_2);
+  ui_kit_wrapped(body, UI_FACE_T14, x, c.y + 60 + p->count * 24 + 12, 20, UI_TEXT_3);
+  const UiRect ip = {x, c.y + c.h - 20 - UI_HM_LIST_ROW_H, w, UI_HM_LIST_ROW_H};
+  ui_kit_row(ip, ADD_ENTER_IP, NULL, UI_KIT_ROW_ACTION, false, ip_focused, false);
+  return ip;
+}
+
+static void draw_add(int dy) {
+  ui_kit_title(ADD_TITLE, dy);
+  ui_kit_steps(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, ADD_STEPS, 3, 0);
+  s_add_count = 0;
+  UiPairHost all[UI_PAIR_HOSTS_MAX];
+  const int found = ui_pair_hosts_collect(all);
+  for (int i = 0; i < found && s_add_count < (int)(sizeof(s_add_hosts) / sizeof(s_add_hosts[0]));
+       i++)
+    s_add_hosts[s_add_count++] = all[i];
+  if (s_add_focus > s_add_count)
+    s_add_focus = s_add_count;
+  ui_text_draw_face_centered_v(UI_FACE_T20, UI_HM_CONTENT_X, UI_HM_BODY_Y + dy, 28, UI_TEXT,
+                               "Choose your console");
+  const int list_y = UI_HM_BODY_Y + 48 + dy;
+  for (int i = 0; i < 9; i++)
+    s_add_hit[i] = (UiRect){0, 0, 0, 0};
+  for (int i = 0; i < s_add_count && i < 6; i++) {
+    UiRect r = {UI_HM_CONTENT_X, list_y + i * UI_HM_LIST_PITCH, UI_HM_LIST_W, UI_HM_LIST_ROW_H};
+    s_add_hit[i] = r;
+    char label[96];
+    snprintf(label, sizeof(label), "%s", s_add_hosts[i].name);
+    ui_kit_row(r, label, s_add_hosts[i].ps5 ? "PS5" : "PS4", UI_KIT_ROW_ACTION, false,
+               s_add_focus == i, false);
+  }
+  if (s_add_count == 0) {
+    const UiPairPhase phase = ui_pair_hosts_item_phase(0);
+    const char *note = phase == UI_PAIR_PHASE_OFF         ? ADD_OFF
+                       : phase == UI_PAIR_PHASE_SEARCHING ? ADD_SEARCHING
+                                                          : ADD_NONE;
+    if (s_wrap_card_src != note) {
+      s_wrap_card_src = note;
+      ui_kit_wrap(note, UI_FACE_T16, UI_HM_LIST_W, 3, &s_wrap_card);
+    }
+    ui_kit_wrapped(&s_wrap_card, UI_FACE_T16, UI_HM_CONTENT_X, list_y, 24, UI_TEXT_3);
+  }
+  s_add_ip_hit = draw_add_card(dy, 0, false, s_add_focus == s_add_count);
+}
+
+void ui_home_draw_add_frame(int step, bool ps4, bool ip_focused, UiRect *ip_hit) {
+  ui_background_draw_home_vignette();
+  ui_top_bar_draw(NULL);
+  draw_menu_with(false);
+  ui_kit_title(ADD_TITLE, 0);
+  ui_kit_steps(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y, ADD_STEPS, 3, step);
+  const UiRect ip = draw_add_card(0, step, ps4, ip_focused);
+  if (ip_hit)
+    *ip_hit = ip;
 }
 
 /* ============================================================================
- * Other sections
+ * Draw: Sessions, Help, Quit
  * ============================================================================ */
 
-static void draw_list(const HomeEntry *entries, int count, int dy) {
-  const HomeSpot p = home_nav_focus(&s_nav);
-  for (int r = 0; r < HOME_NAV_MAX_ROWS; r++)
-    s_row_hit[r] = (UiRect){0, 0, 0, 0};
-  for (int i = 0; i < count && i < HOME_NAV_MAX_ROWS; i++) {
-    UiRect row = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy + i * UI_HM_LIST_PITCH, UI_HM_LIST_W,
-                  UI_HM_LIST_ROW_H};
-    s_row_hit[i] = row;
-    const bool focused = in_content() && p.row == i;
-    card(row, focused);
-    const uint32_t colour = focused ? UI_TEXT : UI_TEXT_2;
-    if (entries[i].detail) {
-      ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y + 4, 24, colour, entries[i].name);
-      ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 16, row.y + 26, 20, UI_TEXT_3,
-                                   entries[i].detail);
-    } else {
-      ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y, row.h, colour, entries[i].name);
-    }
+static const char *cause_text(int cause) {
+  switch (cause) {
+    case HOST_START_AUTO_RELAUNCH:
+      return "Auto relaunch";
+    case HOST_START_RELAUNCH_NOW:
+      return "Relaunch now";
+    case HOST_START_RECONNECT:
+      return "Reconnect";
+    default:
+      return "Connect";
   }
-}
-
-static void draw_help_card(int dy) {
-  const int topic = home_nav_focus(&s_nav).row;
-  UiRect r = {UI_HM_HELP_CARD_X, UI_HM_BODY_Y + dy, UI_HM_HELP_CARD_W, 6 * 26 + 64};
-  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-  ui_text_draw_face_centered_v(UI_FACE_T20, r.x + 20, r.y + 14, 28, UI_TEXT,
-                               HELP_ENTRIES[topic].name);
-  for (int l = 0; l < HELP_LINES; l++)
-    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 20, r.y + 52 + l * 26, 24, UI_TEXT_2,
-                                 HELP_TEXT[topic][l]);
-}
-
-static void draw_stat(int x, int y, int w, const char *value, const char *label) {
-  UiRect r = {x, y, w, UI_HM_STAT_H};
-  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-  ui_text_draw_face_centered_v(UI_FACE_T28, x + 16, y + 8, 36, UI_TEXT, value);
-  ui_text_draw_face_centered_v(UI_FACE_T14, x + 16, y + 46, 20, UI_TEXT_3, label);
 }
 
 static void draw_sessions(int dy) {
   load_sessions();
-  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X + UI_HM_CONTENT_W - 120,
-                               UI_HM_TITLE_Y + dy, UI_HM_TITLE_H, UI_TEXT_3, "Last 30 days");
-  char a[24], b[24], c[24];
-  const int y = UI_HM_BODY_Y + dy;
-  const int w = (UI_HM_CONTENT_W - 2 * 12) / 3;
-  if (s_summary.count > 0) {
-    snprintf(a, sizeof(a), "%d ms", s_summary.delay_ms_median);
-    snprintf(b, sizeof(b), "%d.%d /s", s_summary.shown_x10_avg / 10, s_summary.shown_x10_avg % 10);
-    snprintf(c, sizeof(c), "%d.%d /h", s_summary.freezes_per_hour_x10 / 10,
-             s_summary.freezes_per_hour_x10 % 10);
-  } else {
-    snprintf(a, sizeof(a), "-");
-    snprintf(b, sizeof(b), "-");
-    snprintf(c, sizeof(c), "-");
-  }
-  draw_stat(UI_HM_CONTENT_X, y, w, a, "Real delay, median");
-  draw_stat(UI_HM_CONTENT_X + w + 12, y, w, b, "Pictures shown");
-  draw_stat(UI_HM_CONTENT_X + 2 * (w + 12), y, w, c, "Freezes");
+  ui_kit_title("Sessions", dy);
+  char chip[48];
+  snprintf(chip, sizeof(chip), "Last 30 days \xC2\xB7 %d", s_summary.count);
+  ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, 0, chip);
   for (int r = 0; r < HOME_NAV_MAX_ROWS; r++)
     s_row_hit[r] = (UiRect){0, 0, 0, 0};
-  const int list_y = y + UI_HM_STAT_H + 28;
+  const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, UI_HM_SIDE_H};
   if (s_session_count == 0) {
-    ui_text_draw_face_centered_v(UI_FACE_T16, UI_HM_CONTENT_X, list_y, 32, UI_TEXT_3,
+    ui_text_draw_face_centered_v(UI_FACE_T16, UI_HM_CONTENT_X, UI_HM_BODY_Y + dy, 24, UI_TEXT_3,
                                  NO_SESSION_TEXT);
     return;
   }
   const int focus = home_nav_focus(&s_nav).row;
   if (focus < s_sessions_first)
     s_sessions_first = focus;
-  if (focus >= s_sessions_first + UI_HM_SESS_VISIBLE)
-    s_sessions_first = focus - UI_HM_SESS_VISIBLE + 1;
-  const int cx[3] = {UI_HM_CONTENT_X + UI_HM_CONTENT_W - 250,
-                     UI_HM_CONTENT_X + UI_HM_CONTENT_W - 160,
-                     UI_HM_CONTENT_X + UI_HM_CONTENT_W - 70};
-  ui_text_draw_face_centered_v(UI_FACE_T14, cx[0], list_y - 22, 20, UI_TEXT_3, "Delay");
-  ui_text_draw_face_centered_v(UI_FACE_T14, cx[1], list_y - 22, 20, UI_TEXT_3, "Pictures/s");
-  ui_text_draw_face_centered_v(UI_FACE_T14, cx[2], list_y - 22, 20, UI_TEXT_3, "Freezes");
-  for (int i = s_sessions_first; i < s_session_count && i < s_sessions_first + UI_HM_SESS_VISIBLE;
+  if (focus >= s_sessions_first + UI_HM_LIST_VISIBLE)
+    s_sessions_first = focus - UI_HM_LIST_VISIBLE + 1;
+  for (int i = s_sessions_first; i < s_session_count && i < s_sessions_first + UI_HM_LIST_VISIBLE;
        i++) {
     const SessionRecord *s = &s_sessions[i];
-    UiRect row = {UI_HM_CONTENT_X, list_y + (i - s_sessions_first) * UI_HM_SESS_PITCH,
-                  UI_HM_CONTENT_W, UI_HM_SESS_ROW_H};
+    UiRect r = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy + (i - s_sessions_first) * UI_HM_LIST_PITCH,
+                UI_HM_LIST_W, UI_HM_LIST_ROW_H};
     if (i < HOME_NAV_MAX_ROWS)
-      s_row_hit[i] = row;
-    const bool focused = in_content() && focus == i;
-    card(row, focused);
-    char when[32], v[24];
+      s_row_hit[i] = r;
+    ui_kit_card(r, in_content() && focus == i);
+    char when[32], right[48], a[8], b[8];
     when_text(when, sizeof(when), s->date, s->hhmm);
-    ui_text_draw_face_centered_v(UI_FACE_T16, row.x + 16, row.y, row.h, UI_TEXT, when);
-    snprintf(v, sizeof(v), "%d min", s->minutes);
-    ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 176, row.y, row.h, UI_TEXT_2, s->console);
-    ui_text_draw_face_centered_v(UI_FACE_T14, row.x + 330, row.y, row.h, UI_TEXT_3, v);
-    snprintf(v, sizeof(v), "%d ms", s->delay_ms);
-    ui_text_draw_face_centered_v(UI_FACE_T14, cx[0], row.y, row.h, UI_TEXT, v);
-    snprintf(v, sizeof(v), "%d.%d", s->shown_x10 / 10, s->shown_x10 % 10);
-    ui_text_draw_face_centered_v(UI_FACE_T14, cx[1], row.y, row.h, UI_TEXT, v);
-    snprintf(v, sizeof(v), "%d", s->freezes);
-    ui_text_draw_face_centered_v(UI_FACE_T14, cx[2], row.y, row.h, UI_TEXT, v);
+    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_HM_ROW_PAD, r.y, r.h, UI_TEXT, when);
+    int rx = r.x + r.w - UI_HM_ROW_PAD;
+    if (s->start_kbps > 0) {
+      mbps_text(a, sizeof(a), s->start_kbps);
+      mbps_text(b, sizeof(b), s->end_kbps);
+      snprintf(right, sizeof(right), "%s \xE2\x86\x92 %s", a, b);
+      const int w = ui_text_face_width(UI_FACE_T14, right);
+      ui_text_draw_face_centered_v(UI_FACE_T14, rx - w, r.y, r.h, UI_TEXT_2, right);
+      rx -= w + UI_S2;
+    }
+    snprintf(right, sizeof(right), "%d min", s->minutes);
+    const int w = ui_text_face_width(UI_FACE_T14, right);
+    ui_text_draw_face_centered_v(UI_FACE_T14, rx - w, r.y, r.h, UI_TEXT_3, right);
   }
+  if (s_session_count > UI_HM_LIST_VISIBLE)
+    ui_scroll_indicator_draw(UI_HM_CONTENT_X + UI_HM_LIST_W + 6, UI_HM_BODY_Y + dy,
+                             UI_HM_LIST_VISIBLE * UI_HM_LIST_PITCH - 8, s_session_count,
+                             UI_HM_LIST_VISIBLE, s_sessions_first);
+  /* The focused stream's card */
+  ui_kit_side_card(c);
+  const SessionRecord *s = &s_sessions[focus < s_session_count ? focus : 0];
+  const int x = c.x + UI_HM_SIDE_PAD, right = c.x + c.w - UI_HM_SIDE_PAD;
+  char t[96], v[48], a[8], b[8];
+  char when[32];
+  when_text(when, sizeof(when), s->date, s->hhmm);
+  snprintf(t, sizeof(t), "%s \xC2\xB7 %s", when, s->console);
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, c.y + 20, 28, UI_TEXT, t);
+  snprintf(t, sizeof(t), "%s \xC2\xB7 %dp \xC2\xB7 %d fps",
+           s->internet ? "Internet" : "Local network", s->height, s->fps);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, c.y + 48, 20, UI_TEXT_3, t);
+  ui_kit_rule(x, c.y + 80, right - x);
+  int y = c.y + 92;
+  snprintf(v, sizeof(v), "%d min", s->minutes);
+  ui_kit_kv(x, right, y, "Duration", v);
+  y += 32;
+  snprintf(v, sizeof(v), "%d ms", s->delay_ms);
+  ui_kit_kv(x, right, y, "Delay on the Vita", v);
+  y += 32;
+  snprintf(v, sizeof(v), "%d.%d / s", s->shown_x10 / 10, s->shown_x10 % 10);
+  ui_kit_kv(x, right, y, "Pictures shown", v);
+  y += 32;
+  if (s->rtt_ms > 0)
+    snprintf(v, sizeof(v), "%d ms", s->rtt_ms);
+  else
+    snprintf(v, sizeof(v), "-");
+  ui_kit_kv(x, right, y, "Round trip", v);
+  y += 32;
+  if (s->start_kbps > 0) {
+    mbps_text(a, sizeof(a), s->start_kbps);
+    mbps_text(b, sizeof(b), s->end_kbps);
+    snprintf(v, sizeof(v), "%s \xE2\x86\x92 %s Mbit/s", a, b);
+  } else {
+    snprintf(v, sizeof(v), "-");
+  }
+  ui_kit_kv(x, right, y, "Bitrate start \xE2\x86\x92 end", v);
+  y += 32;
+  ui_kit_kv(x, right, y, "Started by", cause_text(s->cause));
+  y += 32;
+  snprintf(v, sizeof(v), "%d", s->freezes);
+  ui_kit_kv(x, right, y, "Freezes", v);
+}
+
+static void draw_list_rows(const char *const *names, int count, int dy) {
+  const HomeSpot p = home_nav_focus(&s_nav);
+  for (int r = 0; r < HOME_NAV_MAX_ROWS; r++)
+    s_row_hit[r] = (UiRect){0, 0, 0, 0};
+  for (int i = 0; i < count && i < HOME_NAV_MAX_ROWS; i++) {
+    UiRect r = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy + i * UI_HM_LIST_PITCH, UI_HM_LIST_W,
+                UI_HM_LIST_ROW_H};
+    s_row_hit[i] = r;
+    ui_kit_row(r, names[i], NULL,
+               s_nav.section == HOME_SEC_HELP ? UI_KIT_ROW_PLAIN : UI_KIT_ROW_ACTION, false,
+               in_content() && p.row == i, false);
+  }
+}
+
+static void draw_help(int dy) {
+  ui_kit_title("Help", dy);
+  const char *names[HELP_COUNT];
+  for (int i = 0; i < HELP_COUNT; i++)
+    names[i] = HELP[i].name;
+  draw_list_rows(names, HELP_COUNT, dy);
+  const int topic = home_nav_focus(&s_nav).row;
+  const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, UI_HM_SIDE_H};
+  ui_kit_side_card(c);
+  const int x = c.x + UI_HM_SIDE_PAD, right = c.x + c.w - UI_HM_SIDE_PAD;
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, c.y + 20, 28, UI_TEXT, HELP[topic].name);
+  if (topic == HELP_ABOUT) {
+    static UiWrapped about[ABOUT_COUNT];
+    static bool wrapped = false;
+    if (!wrapped) {
+      wrapped = true;
+      for (int i = 0; i < ABOUT_COUNT; i++)
+        ui_kit_wrap(ABOUT_LINES[i], UI_FACE_T14, right - x, 3, &about[i]);
+    }
+    int y = c.y + 64;
+    for (int i = 0; i < ABOUT_COUNT; i++) {
+      ui_kit_wrapped(&about[i], UI_FACE_T14, x, y, 20, i == 0 ? UI_TEXT : UI_TEXT_2);
+      y += about[i].count * 20 + 10;
+    }
+    return;
+  }
+  if (s_help_wrapped_topic != topic) {
+    s_help_wrapped_topic = topic;
+    for (int i = 0; i < HELP[topic].count; i++)
+      ui_kit_wrap(HELP[topic].steps[i].text, UI_FACE_T14, right - x - 36, 2, &s_help_wrap[i]);
+  }
+  int y = c.y + 64;
+  for (int i = 0; i < HELP[topic].count; i++) {
+    ui_kit_number(x, y, i + 1);
+    ui_text_draw_face_centered_v(UI_FACE_T16, x + 36, y, 24, UI_TEXT, HELP[topic].steps[i].head);
+    ui_kit_wrapped(&s_help_wrap[i], UI_FACE_T14, x + 36, y + 24, 20, UI_TEXT_3);
+    y += 24 + s_help_wrap[i].count * 20 + 16;
+  }
+}
+
+static void draw_quit(int dy) {
+  ui_kit_title("Quit", dy);
+  const char *names[1] = {QUIT_ROW};
+  draw_list_rows(names, 1, dy);
+  const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, 104};
+  ui_kit_side_card(c);
+  ui_text_draw_face_centered_v(UI_FACE_T20, c.x + UI_HM_SIDE_PAD, c.y + 20, 28, UI_TEXT, QUIT_ROW);
+  ui_text_draw_face_centered_v(UI_FACE_T14, c.x + UI_HM_SIDE_PAD, c.y + 56, 20, UI_TEXT_2,
+                               QUIT_TEXT);
 }
 
 static void draw_section(void) {
@@ -951,38 +1338,28 @@ static void draw_section(void) {
   const int dy = (int)((1.0f - k) * UI_HM_ENTER_RISE);
   const float behind = ui_home_options_behind_alpha();
   ui_layer_set_alpha(behind * k);
-  draw_title(SECTION_LABELS[s_nav.section], dy);
-  const HomeSpot p = home_nav_focus(&s_nav);
   switch (s_nav.section) {
     case HOME_SEC_CONSOLES:
-      draw_hero(dy);
-      draw_console_cards(dy);
+      if (s_add_open) {
+        draw_add(dy);
+      } else {
+        ui_kit_title("Consoles", dy);
+        draw_psn_chip(dy);
+        draw_hero(dy);
+        draw_console_cards(dy);
+      }
       break;
     case HOME_SEC_SESSIONS:
       draw_sessions(dy);
       break;
-    case HOME_SEC_CONTROLLER:
-      draw_list(CONTROLLER_ENTRIES, UI_CONTROLLER_PRESET_COUNT, dy);
-      ui_home_detail_draw_entry(UI_HOME_DETAIL_CONTROLLER, CONTROLLER_ENTRIES[p.row].name,
-                                CONTROLLER_ENTRIES[p.row].detail, p.row);
-      break;
     case HOME_SEC_SETTINGS:
-      draw_list(SETTINGS_ENTRIES, UI_SETTINGS_GROUP_COUNT, dy);
-      ui_home_detail_draw_entry(UI_HOME_DETAIL_SETTINGS, SETTINGS_ENTRIES[p.row].name,
-                                SETTINGS_ENTRIES[p.row].detail, p.row);
-      break;
-    case HOME_SEC_PROFILE:
-      draw_list(PROFILE_ENTRIES, UI_PROFILE_GROUP_COUNT, dy);
-      ui_home_detail_draw_entry(UI_HOME_DETAIL_PROFILE, PROFILE_ENTRIES[p.row].name,
-                                PROFILE_ENTRIES[p.row].detail, p.row);
+      ui_settings_page_draw(in_content(), dy);
       break;
     case HOME_SEC_HELP:
-      draw_list(HELP_ENTRIES, HELP_COUNT, dy);
-      draw_help_card(dy);
+      draw_help(dy);
       break;
     case HOME_SEC_QUIT:
-      draw_list(&QUIT_ENTRY, 1, dy);
-      ui_home_detail_draw_entry(UI_HOME_DETAIL_QUIT, QUIT_ENTRY.name, QUIT_ENTRY.detail, 0);
+      draw_quit(dy);
       break;
     default:
       break;
@@ -995,18 +1372,26 @@ static void draw_section(void) {
  * ============================================================================ */
 
 static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
-  if (ui_pair_popup_is_open())
-    return ui_pair_popup_hints(out);
   if (ui_pair_ip_active())
     return ui_pair_ip_hints(out);
   int n = ui_home_options_hints(out);
   if (n > 0)
     return n;
+  if (ui_settings_quick_is_open())
+    return ui_settings_quick_hints(out);
+  if (s_add_open) {
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
+                            .label = s_add_focus < s_add_count ? HINT_PAIR : HINT_OPEN};
+    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
+    return n;
+  }
+  if (s_nav.section == HOME_SEC_SETTINGS && in_content())
+    return ui_settings_page_hints(out);
   if (!in_content()) {
     out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
     if (s_shapes[s_nav.section].rows > 0)
       out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_ENTER};
-    out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTION};
+    out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTIONS};
     return n;
   }
   const HomeSpot p = home_nav_focus(&s_nav);
@@ -1020,25 +1405,32 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
       } else {
         const int c = p.row == 1 ? p.col : sel;
         out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
-                                .label = connect_verb(s_status[c]),
+                                .label = connect_verb(c),
                                 .dim = s_status[c] == UI_CONSOLE_COOLDOWN};
-        out[n++] = (UiHintItem){.action = UI_BTN_OPTIONS, .label = HINT_OPTIONS};
       }
-      break;
+      if (sel >= 0) {
+        out[n++] = (UiHintItem){.action = UI_BTN_OPTIONS, .label = HINT_QUICK};
+        out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = HINT_CONSOLE_OPTIONS};
+      }
+      out[n++] =
+          (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTIONS, .low_priority = true};
+      return n;
     }
     case HOME_SEC_SESSIONS:
+      out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_DETAILS};
+      break;
     case HOME_SEC_HELP:
+      out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
       break;
     case HOME_SEC_QUIT:
       out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_QUIT};
       break;
     default:
-      out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_OPEN};
       break;
   }
-  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_MENU};
+  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
   out[n++] =
-      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTION, .low_priority = true};
+      (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_SECTIONS, .low_priority = true};
   return n;
 }
 
@@ -1048,12 +1440,13 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
 
 UIScreenType ui_home_frame(void) {
   const bool frozen = ui_freeze_is_ready();
+  const bool keyboard = ui_settings_poll();
 
-  UiInput in = *ui_input_snapshot();
+  UiInput in = {0};
+  if (!keyboard)
+    in = *ui_input_snapshot();
   const bool hints_tappable = popup_open() || !ui_home_options_column_open();
   uint32_t tapped = hints_tappable ? ui_hint_row_tap(&s_hints, &in) : 0;
-  if (ui_pair_popup_is_open())
-    tapped &= ~(uint32_t)(UI_BTN_L | UI_BTN_R);
   if (tapped) {
     in.pressed |= tapped;
     in.released |= tapped;
@@ -1083,6 +1476,7 @@ UIScreenType ui_home_frame(void) {
   const UIScreenType next = update_input(&in);
   if (next == UI_SCREEN_TYPE_MAIN)
     open_pending_failure();
+  note_section_change();
 
   const bool capturing = ui_freeze_is_capturing();
   if (!frozen) {
@@ -1095,8 +1489,8 @@ UIScreenType ui_home_frame(void) {
     ui_home_options_draw_column();
   }
   if (!capturing) {
+    ui_settings_overlay_draw();
     ui_home_options_draw_popup();
-    ui_pair_popup_draw();
     ui_pair_ip_draw();
   }
   if (capturing) {

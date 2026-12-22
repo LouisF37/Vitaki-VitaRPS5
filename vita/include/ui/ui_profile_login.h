@@ -1,16 +1,13 @@
 /**
  * @file ui_profile_login.h
- * @brief The "Phone Login Assist" pane of the Profile page (SPEC.md 3.7, C18, C22)
+ * @brief The PlayStation Network phone sign-in (Settings > Account, mock-up 4)
  *
- * While a PSN phone login runs, the PlayStation Network group shows this pane instead of its rows:
- * a QR code to scan at the left, and beside it a column with three steps and the Code and URL
- * lines; two buttons sit under both. The face buttons do the work (Confirm enters the code, Start
- * shows or hides the QR code, Square cancels the login); the buttons and the QR code are touch
- * targets, so no control takes the controller focus. The login itself (psn_auth) is unchanged.
+ * While a PSN phone sign-in runs, the Account tab's card shows the code to scan and three steps.
+ * The PlayStation Network row pastes the address (Cross or a tap opens the system keyboard), and
+ * Square cancels the sign-in; ui_settings handles both. The sign-in itself (psn_auth) is unchanged.
  *
- * Frame order for the Profile page: ui_profile_login_poll() and ui_profile_login_update() first;
- * while ui_profile_login_busy() the page ignores input; otherwise ui_profile_login_input(), then
- * ui_profile_login_draw() and ui_profile_login_hints().
+ * Frame order: ui_profile_login_poll() and ui_profile_login_update() first; while
+ * ui_profile_login_busy() the page ignores input; ui_profile_login_draw_card() draws the card.
  */
 
 #pragma once
@@ -18,33 +15,21 @@
 #include <stdbool.h>
 
 #include "ui/ui_component.h"
-#include "ui/ui_hint_row.h"
 
-/** ui_profile_login_showing() - True while a phone login is active. */
-bool ui_profile_login_showing(void);
-
-/** ui_profile_login_busy() - True while the system keyboard is open. */
+/** True while the system keyboard is open for the address. */
 bool ui_profile_login_busy(void);
 
-/**
- * ui_profile_login_poll() - Finish the keyboard when the user has closed it: submit the text,
- * save the config and refresh the internet consoles on success, toast the outcome. Call every
- * frame the page runs.
- */
+/** Read the keyboard's result once it is closed and hand the address to psn_auth. */
 void ui_profile_login_poll(void);
 
-/**
- * ui_profile_login_update() - Follow the login: show the QR code when a login starts and keep
- * the QR code on the current authorize URL, reporting once with a toast when it cannot be drawn.
- * Call every frame the page runs.
- */
+/** Follow the sign-in: rebuild the code when its address changes, forget an old refusal. */
 void ui_profile_login_update(void);
 
-/** ui_profile_login_input() - Act on @in while the pane shows (see the file comment). */
-void ui_profile_login_input(const UiInput *in);
+/** Open the system keyboard for the address of the page the phone landed on. */
+void ui_profile_login_paste(void);
 
-/** ui_profile_login_hints() - Fill @out with the pane's hints and return how many. */
-int ui_profile_login_hints(UiHintItem out[UI_HINT_MAX_ITEMS]);
-
-/** ui_profile_login_draw() - Draw the pane. Paper cost 33 with the QR code shown or hidden. */
-void ui_profile_login_draw(void);
+/**
+ * ui_profile_login_draw_card() - Draw the code and the steps inside the card @c, whose text column
+ * runs from @x to @right. The caller drew the card and its title.
+ */
+void ui_profile_login_draw_card(UiRect c, int x, int right);

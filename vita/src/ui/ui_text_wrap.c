@@ -70,7 +70,16 @@ static void add_ellipsis(char *line, int max_w, UiTextMeasureFn measure, void *c
 }
 
 void ui_text_wrap(const char *text, int max_w, UiTextMeasureFn measure, void *ctx, UiWrapped *out) {
+  ui_text_wrap_lines(text, max_w, UI_WRAP_MAX_LINES, measure, ctx, out);
+}
+
+void ui_text_wrap_lines(const char *text, int max_w, int max_lines, UiTextMeasureFn measure,
+                        void *ctx, UiWrapped *out) {
   memset(out, 0, sizeof(*out));
+  if (max_lines < 1)
+    max_lines = 1;
+  if (max_lines > UI_WRAP_CAPACITY)
+    max_lines = UI_WRAP_CAPACITY;
   if (!text || !measure)
     return;
 
@@ -108,7 +117,7 @@ void ui_text_wrap(const char *text, int max_w, UiTextMeasureFn measure, void *ct
     }
 
     /* Start the next line, or give up when there is none left. */
-    if (out->count == UI_WRAP_MAX_LINES) {
+    if (out->count == max_lines) {
       out->truncated = true;
       add_ellipsis(line, max_w, measure, ctx);
       return;

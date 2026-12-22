@@ -95,10 +95,8 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_result_copy.c
     src/ui/ui_connect_failure.c
     src/ui/ui_console_rows.c
-    src/ui/ui_xmb_list.c
     src/ui/ui_home.c
-    src/ui/ui_home_detail.c
-    src/ui/ui_detail_panel.c
+    src/ui/ui_kit.c
     src/ui/ui_text_wrap.c
     src/ui/ui_value_labels.c
     src/ui/ui_background.c
@@ -122,19 +120,15 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_splash.c
     src/ui/ui_splash_anim.c
     src/ui/ui_splash_timeline.c
-    src/ui/ui_steps.c
     src/ui/ui_text_button.c
     src/ui/ui_connecting_flow.c
     src/ui/ui_connecting.c
-    src/ui/ui_group_list.c
     src/ui/ui_gesture.c
     src/ui/ui_zone_select.c
     src/ui/ui_zone_grid.c
-    src/ui/ui_setting_list.c
     src/ui/ui_scroll_indicator.c
     src/ui/ui_settings_actions.c
     src/ui/ui_settings.c
-    src/ui/ui_profile.c
     src/ui/ui_profile_account.c
     src/ui/ui_profile_login.c
     src/ui/ui_qr_panel.c
@@ -142,7 +136,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_filter_keyboard.c
     src/ui/ui_toast.c
     src/ui/ui_reconnecting.c
-    src/ui/ui_gradient.c
     src/ui/ui_downsample.c
     src/ui/ui_freeze.c
     src/ui/ui_popup.c
@@ -150,7 +143,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_result_popup.c
     src/ui/ui_pair_hosts.c
     src/ui/ui_pair_ip.c
-    src/ui/ui_pair_popup.c
     src/ui/ui_pin.c
     src/ui/ui_pin_field.c
     src/ui/ui_pin_digits.c
@@ -357,44 +349,18 @@ if(CHIAKI_IS_VITA)
         # VitaPlay side menu icons, 24 px line icons (flat white)
         FILE assets/icons/nav_consoles.png assets/icons/nav_consoles.png
         FILE assets/icons/nav_sessions.png assets/icons/nav_sessions.png
-        FILE assets/icons/nav_controller.png assets/icons/nav_controller.png
         FILE assets/icons/nav_settings.png assets/icons/nav_settings.png
-        FILE assets/icons/nav_profile.png assets/icons/nav_profile.png
         FILE assets/icons/nav_help.png assets/icons/nav_help.png
         FILE assets/icons/nav_quit.png assets/icons/nav_quit.png
         # XMB UI icons: category icons 48 px, item icons 38 px (flat white)
-        FILE assets/icons/controller.png assets/icons/controller.png
-        FILE assets/icons/profile.png assets/icons/profile.png
-        FILE assets/icons/video.png assets/icons/video.png
-        FILE assets/icons/network.png assets/icons/network.png
-        FILE assets/icons/display.png assets/icons/display.png
-        FILE assets/icons/appearance.png assets/icons/appearance.png
-        FILE assets/icons/controls.png assets/icons/controls.png
-        FILE assets/icons/advanced.png assets/icons/advanced.png
-        FILE assets/icons/account.png assets/icons/account.png
-        FILE assets/icons/connection.png assets/icons/connection.png
-        FILE assets/icons/psn.png assets/icons/psn.png
-        FILE assets/icons/slot1.png assets/icons/slot1.png
-        FILE assets/icons/slot2.png assets/icons/slot2.png
-        FILE assets/icons/slot3.png assets/icons/slot3.png
-        FILE assets/icons/search.png assets/icons/search.png
         FILE assets/icons/plus.png assets/icons/plus.png
-        FILE assets/icons/quit.png assets/icons/quit.png
         FILE assets/icons/wifi.png assets/icons/wifi.png
         FILE assets/icons/wifi_0.png assets/icons/wifi_0.png
         FILE assets/icons/wifi_1.png assets/icons/wifi_1.png
         FILE assets/icons/wifi_2.png assets/icons/wifi_2.png
         FILE assets/icons/wifi_off.png assets/icons/wifi_off.png
-        FILE assets/icons/battery.png assets/icons/battery.png
         # Connecting screen: 32 px page-title icons. Room icons (list rows 38, picker 48, ring 64)
-        FILE assets/icons/page_lan.png assets/icons/page_lan.png
-        FILE assets/icons/page_globe.png assets/icons/page_globe.png
-        FILE assets/icons/page_moon.png assets/icons/page_moon.png
-        FILE assets/icons/page_wifi.png assets/icons/page_wifi.png
-        FILE assets/icons/page_gear.png assets/icons/page_gear.png
         FILE assets/icons/page_lock.png assets/icons/page_lock.png
-        FILE assets/icons/page_profile.png assets/icons/page_profile.png
-        FILE assets/icons/page_controller.png assets/icons/page_controller.png
         FILE assets/icons/popup_check.png assets/icons/popup_check.png
         FILE assets/icons/popup_warn.png assets/icons/popup_warn.png
         FILE assets/icons/room_tv_38.png assets/icons/room_tv_38.png

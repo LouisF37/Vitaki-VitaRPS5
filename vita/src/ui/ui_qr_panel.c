@@ -29,6 +29,9 @@ static int s_plate_px = 0;
 static int s_plate_origin = 0;
 /** Width of HIDDEN_TEXT, measured on the first hidden draw. */
 static int s_hidden_w = -1;
+/** The square slot the code is fitted into (beta 3: the Account card's 136 px), at most
+ * UI_QR_BOX, the art texture's side. */
+static int s_slot = UI_QR_BOX;
 
 /** Create the art texture the first time it is needed. @return true when it exists */
 static bool ensure_art(void) {
@@ -76,21 +79,21 @@ static void build(void) {
     LOGE("QR panel: could not encode a %d character URL", url_len);
     return;
   }
-  const int module_px = ui_qr_module_px(s_qr.size, UI_QR_QUIET_MODULES, UI_QR_BOX);
+  const int module_px = ui_qr_module_px(s_qr.size, UI_QR_QUIET_MODULES, s_slot);
   if (module_px == 0) {
     LOGE("QR panel: a %dx%d code for a %d character URL does not fit %d px", s_qr.size, s_qr.size,
-         url_len, UI_QR_BOX);
+         url_len, s_slot);
     return;
   }
   if (!ensure_art())
     return;
   /* The code and the plate share one origin, so odd leftovers cannot misalign them. */
   s_plate_px = module_px * (s_qr.size + 2 * UI_QR_QUIET_MODULES);
-  s_plate_origin = (UI_QR_BOX - s_plate_px) / 2;
+  s_plate_origin = (s_slot - s_plate_px) / 2;
   render_modules(module_px, s_plate_origin + UI_QR_QUIET_MODULES * module_px);
   s_ready = true;
   LOGD("QR panel: %dx%d modules at %d px each, plate %d px in a %d px slot, URL %d characters",
-       s_qr.size, s_qr.size, module_px, s_plate_px, UI_QR_BOX, url_len);
+       s_qr.size, s_qr.size, module_px, s_plate_px, s_slot, url_len);
 }
 
 bool ui_qr_panel_set_url(const char *url) {
@@ -103,12 +106,20 @@ bool ui_qr_panel_set_url(const char *url) {
   return true;
 }
 
+int ui_qr_panel_plate_px(void) {
+  return s_ready ? s_plate_px : s_slot;
+}
+
+int ui_qr_panel_plate_inset(void) {
+  return s_ready ? s_plate_origin : 0;
+}
+
 bool ui_qr_panel_ready(void) {
   return s_ready;
 }
 
 void ui_qr_panel_draw(int x, int y, bool show) {
-  const UiRect box = {x, y, UI_QR_BOX, UI_QR_BOX};
+  const UiRect box = {x, y, s_slot, s_slot};
   if (show && s_ready) {
     const UiRect plate = {x + s_plate_origin, y + s_plate_origin, s_plate_px, s_plate_px};
     ui_shape9_draw(UI_SHAPE9_SM, plate, UI_QR_PLATE);
@@ -118,6 +129,6 @@ void ui_qr_panel_draw(int x, int y, bool show) {
   if (s_hidden_w < 0)
     s_hidden_w = ui_text_face_width(UI_FACE_T16, HIDDEN_TEXT);
   ui_shape9_draw(UI_SHAPE9_SM, box, UI_QR_HIDDEN);
-  ui_text_draw_face_centered_v(UI_FACE_T16, x + (UI_QR_BOX - s_hidden_w) / 2, y, UI_QR_BOX,
-                               UI_TEXT_3, HIDDEN_TEXT);
+  ui_text_draw_face_centered_v(UI_FACE_T16, x + (s_slot - s_hidden_w) / 2, y, s_slot, UI_TEXT_3,
+                               HIDDEN_TEXT);
 }

@@ -6,7 +6,10 @@
 #include "ui/ui_pin.h"
 
 #include <stdio.h>
+#include <string.h>
 
+#include <psp2/common_dialog.h>
+#include <psp2/ime_dialog.h>
 #include <vita2d.h>
 
 #include "context.h"
@@ -19,14 +22,16 @@
 #include "ui/ui_home.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_input.h"
-#include "ui/ui_page_frame.h"
+#include "ui/ui_kit.h"
+#include "ui/ui_pair_ip.h"
 #include "ui/ui_pin_field.h"
 #include "ui/ui_popup.h"
 #include "ui/ui_result_copy.h"
 #include "ui/ui_result_popup.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
-#include "ui/ui_top_bar.h"
+#include "ui/ui_toast.h"
+#include "ui/ui_utf16.h"
 
 /** What the screen is doing. */
 typedef enum pin_phase_t {
@@ -37,13 +42,18 @@ typedef enum pin_phase_t {
 
 #define RESULT_BODY_MAX 256
 
-/* Copy (SPEC section 5; "Pairing..." is new and awaits sign-off) */
-static const char TITLE_FORMAT[] = "%s Console Registration";
-static const char SUB_FORMAT[] = "%s (%s)";
-static const char PROMPT_FORMAT[] = "Enter the 8-digit session PIN displayed on your %s:";
-static const char PROMPT_PAIRING[] = "Pairing...";
+/* Copy (mock-up 5: Add a console, step Pair) */
+static const char TITLE_FORMAT[] = "Pair %s";
+static const char PROMPT_FORMAT[] = "Enter the 8-digit code shown on the %s.";
+static const char PROMPT_PAIRING[] = "Pairing... the console is checking the code.";
 static const char MODEL_PS5[] = "PS5";
 static const char MODEL_PS4[] = "PS4";
+static const char KEYBOARD_TITLE[] = "Code shown on the console";
+static const char TOAST_KEYBOARD_FAILED[] = "Could not open the keypad";
+static const char HINT_ENTER_IP[] = "Enter an IP address";
+
+/** The number keypad: eight digits, and the UTF-8 bytes they make. */
+#define KEYBOARD_CHARS (UI_PIN_DIGITS + 1)
 
 static UiPinField s_field;
 static UiPopup s_popup;
@@ -62,11 +72,20 @@ static const VitaChiakiHost *s_focus_after_pair = NULL;
 
 /* Text built once per entry, never per frame. */
 static char s_title[UI_PIN_TEXT_MAX];
-static char s_sub[UI_PIN_TEXT_MAX];
 static char s_prompt[UI_PIN_TEXT_MAX];
-static int s_sub_x;
-static int s_prompt_x;
-static int s_pairing_x;
+static bool s_ps4 = false;
+
+/** The Enter an IP address row of the card is focused (Right from Back), and where it is. */
+static bool s_ip_focus = false;
+static UiRect s_ip_hit = {0, 0, 0, 0};
+
+static bool s_keyboard_open = false;
+/** The keypad opens on its own this many frames after the screen does (a dialog that closed just
+ * before, such as the address keyboard, must be gone first); 0 when it is not pending. */
+#define KEYBOARD_AUTO_FRAMES 12
+static int s_keyboard_auto = 0;
+static SceWChar16 s_keyboard_text[KEYBOARD_CHARS];
+static SceWChar16 s_keyboard_title[sizeof(KEYBOARD_TITLE)];
 
 void ui_pin_init(void) {
   ui_popup_close(&s_popup);
@@ -115,31 +134,21 @@ static void focus_home_after_leaving(void) {
     ui_home_focus_pair_item();
 }
 
-/** Width function for ui_ellipsize_to_fit(): the console line's face. */
-static int measure_sub(const char *text, void *ctx) {
+/** Width function for ui_ellipsize_to_fit(): the title's face. */
+static int measure_title(const char *text, void *ctx) {
   (void)ctx;
-  return ui_text_face_width(UI_FACE_T16, text);
+  return ui_text_face_width(UI_FACE_T20, text);
 }
 
-/** Build the title, the console line and the prompt for s_host, and where each is drawn. */
+/** Build the title and the prompt for s_host. */
 static void build_texts(void) {
-  const char *model = chiaki_target_is_ps5(s_host->target) ? MODEL_PS5 : MODEL_PS4;
+  s_ps4 = !chiaki_target_is_ps5(s_host->target);
+  const char *model = s_ps4 ? MODEL_PS4 : MODEL_PS5;
   const char *name = s_host->display_name[0] ? s_host->display_name : s_host->hostname;
-
-  snprintf(s_title, sizeof(s_title), TITLE_FORMAT, model);
-  s_sub_x = UI_PAGE_TITLE_X + ui_text_face_width(UI_FACE_T28, s_title) + UI_PIN_SUB_GAP;
-
-  char full_sub[UI_PIN_TEXT_MAX];
-  if (s_host->hostname[0])
-    snprintf(full_sub, sizeof(full_sub), SUB_FORMAT, name, s_host->hostname);
-  else
-    snprintf(full_sub, sizeof(full_sub), "%s", name);
-  ui_ellipsize_to_fit(full_sub, UI_CONTENT_RIGHT - s_sub_x, measure_sub, NULL, s_sub,
-                      sizeof(s_sub));
-
+  char full[UI_PIN_TEXT_MAX];
+  snprintf(full, sizeof(full), TITLE_FORMAT, name);
+  ui_ellipsize_to_fit(full, UI_HM_LIST_W, measure_title, NULL, s_title, sizeof(s_title));
   snprintf(s_prompt, sizeof(s_prompt), PROMPT_FORMAT, model);
-  s_prompt_x = (VITA_WIDTH - ui_text_face_width(UI_FACE_T20, s_prompt)) / 2;
-  s_pairing_x = (VITA_WIDTH - ui_text_face_width(UI_FACE_T20, PROMPT_PAIRING)) / 2;
 }
 
 /** Start over with an empty field for s_host. */
@@ -147,7 +156,67 @@ static void reset_entry(void) {
   ui_popup_close(&s_popup);
   ui_pin_field_init(&s_field);
   s_phase = PIN_PHASE_ENTRY;
+  s_ip_focus = false;
   s_hints.count = 0;
+}
+
+/* ============================================================================
+ * The number keypad
+ * ============================================================================ */
+
+/** Open the system keypad for the code. Ignored while it is already open. A failure is said
+ * (@quiet false) or only logged, for the keypad that opens on its own. */
+static void open_keyboard_ex(bool quiet) {
+  if (s_keyboard_open)
+    return;
+  memset(s_keyboard_text, 0, sizeof(s_keyboard_text));
+  for (size_t i = 0; i < sizeof(KEYBOARD_TITLE); i++)
+    s_keyboard_title[i] = (SceWChar16)KEYBOARD_TITLE[i];
+  SceImeDialogParam param;
+  sceImeDialogParamInit(&param);
+  param.supportedLanguages = 0;
+  param.languagesForced = SCE_FALSE;
+  param.type = SCE_IME_TYPE_NUMBER;
+  param.option = 0;
+  param.textBoxMode = SCE_IME_DIALOG_TEXTBOX_MODE_DEFAULT;
+  param.maxTextLength = UI_PIN_DIGITS;
+  param.title = s_keyboard_title;
+  param.initialText = NULL;
+  param.inputTextBuffer = s_keyboard_text;
+  const int ret = sceImeDialogInit(&param);
+  if (ret < 0) {
+    LOGE("PIN screen: the keypad did not open: 0x%08x", (unsigned int)ret);
+    if (!quiet)
+      ui_toast_show(TOAST_KEYBOARD_FAILED, UI_TOAST_ERR);
+    return;
+  }
+  s_keyboard_open = true;
+}
+
+static void open_keyboard(void) {
+  s_keyboard_auto = 0;
+  open_keyboard_ex(false);
+}
+
+/** Take the keypad's digits once it closes. Returns true while it is open. */
+static bool poll_keyboard(void) {
+  if (s_keyboard_auto > 0 && --s_keyboard_auto == 0 && s_phase == PIN_PHASE_ENTRY)
+    open_keyboard_ex(true);
+  if (!s_keyboard_open)
+    return false;
+  if (sceImeDialogGetStatus() != SCE_COMMON_DIALOG_STATUS_FINISHED)
+    return true;
+  SceImeDialogResult result;
+  memset(&result, 0, sizeof(result));
+  sceImeDialogGetResult(&result);
+  sceImeDialogTerm();
+  s_keyboard_open = false;
+  if (result.button == SCE_IME_DIALOG_BUTTON_ENTER) {
+    char text[4 * KEYBOARD_CHARS];
+    ui_utf16_to_utf8(s_keyboard_text, KEYBOARD_CHARS, text, sizeof(text));
+    ui_pin_field_set_text(&s_field, text);
+  }
+  return false;
 }
 
 void ui_pin_on_enter(void) {
@@ -164,6 +233,8 @@ void ui_pin_on_enter(void) {
   s_repair = !s_probed && (s_host->type & REGISTERED);
   build_texts();
   reset_entry();
+  /* The fastest path: the keypad opens by itself, and Pair is focused when it closes full. */
+  s_keyboard_auto = KEYBOARD_AUTO_FRAMES;
 }
 
 /* ============================================================================
@@ -248,9 +319,50 @@ static UIScreenType start_pairing(void) {
  * Input
  * ============================================================================ */
 
+/** Leave for the address entry: Home runs it (ui_pair_ip), over the Add a console page. */
+static UIScreenType go_enter_ip(void) {
+  release_probed_host();
+  focus_home_after_leaving();
+  ui_pair_ip_start();
+  return UI_SCREEN_TYPE_MAIN;
+}
+
+/** The card's Enter an IP address row: Right from Back reaches it, Left or Up go back. */
+static bool ip_row_input(const UiInput *in, UIScreenType *next) {
+  if (s_phase != PIN_PHASE_ENTRY)
+    return false;
+  if (ui_touch_tap(in) && ui_rect_contains(s_ip_hit, in->touch.x, in->touch.y)) {
+    *next = go_enter_ip();
+    return true;
+  }
+  if (!s_ip_focus) {
+    if ((in->repeat & UI_BTN_RIGHT) && s_field.zone == UI_PIN_ZONE_BUTTONS &&
+        s_field.button == UI_PIN_BUTTON_BACK) {
+      s_ip_focus = true;
+      return true;
+    }
+    return false;
+  }
+  if (in->pressed & UI_BTN_CONFIRM) {
+    *next = go_enter_ip();
+    return true;
+  }
+  if (in->repeat & (UI_BTN_LEFT | UI_BTN_UP))
+    s_ip_focus = false;
+  if (in->pressed & UI_BTN_CANCEL)
+    s_ip_focus = false;
+  return true;
+}
+
 /** Forward input to the field; returns the screen to show next. */
 static UIScreenType update_field(const UiInput *in) {
-  switch (ui_pin_field_input(&s_field, in)) {
+  UIScreenType next = UI_SCREEN_TYPE_REGISTER_HOST;
+  if (ip_row_input(in, &next))
+    return next;
+  const UiEvent ev = ui_pin_field_input(&s_field, in);
+  if (ui_pin_field_take_keyboard(&s_field))
+    open_keyboard();
+  switch (ev) {
     case UI_EVENT_ACTIVATED:
       return start_pairing();
     case UI_EVENT_CANCELLED:
@@ -297,6 +409,8 @@ static UIScreenType update_result_popup(const UiInput *in) {
 
 /** Run this frame's input and attempt bookkeeping for the current phase. */
 static UIScreenType update(const UiInput *in) {
+  if (poll_keyboard())
+    return UI_SCREEN_TYPE_REGISTER_HOST;
   if (s_phase == PIN_PHASE_RESULT)
     return update_result_popup(in);
 
@@ -313,15 +427,24 @@ static UIScreenType update(const UiInput *in) {
  * Draw
  * ============================================================================ */
 
-/** Draw the live screen: page frame, top bar, console line, prompt and the field. */
+/** Draw the live screen: Home's Add a console page at step Pair (Done once paired), the console
+ * and the prompt, and the field. */
 static void draw_live(void) {
-  ui_page_frame_draw(UI_PAGE_ICON_LOCK, s_title);
-  ui_top_bar_draw(NULL);
-  ui_text_draw_face_centered_v(UI_FACE_T16, s_sub_x, UI_TITLE_Y, UI_PAGE_TITLE_H, UI_TEXT_2, s_sub);
+  const bool paired = s_phase == PIN_PHASE_RESULT && s_result == HOST_REGISTRATION_PAIRED;
+  ui_home_draw_add_frame(paired ? 2 : 1, s_ps4, s_ip_focus, &s_ip_hit);
+  ui_text_draw_face_centered_v(UI_FACE_T20, UI_HM_CONTENT_X, UI_HM_BODY_Y, 28, UI_TEXT, s_title);
   const bool pairing = s_phase == PIN_PHASE_PAIRING;
-  ui_text_draw_face_centered_v(UI_FACE_T20, pairing ? s_pairing_x : s_prompt_x, UI_PIN_PROMPT_Y,
-                               UI_T20_LINE, UI_TEXT_2, pairing ? PROMPT_PAIRING : s_prompt);
-  ui_pin_field_draw(&s_field);
+  ui_text_draw_face_centered_v(UI_FACE_T14, UI_HM_CONTENT_X, UI_HM_BODY_Y + 30, 20, UI_TEXT_2,
+                               pairing ? PROMPT_PAIRING : s_prompt);
+  if (s_ip_focus) {
+    /* The card's row has the focus: the field is drawn with none. */
+    UiPinField shown = s_field;
+    shown.zone = UI_PIN_ZONE_BUTTONS;
+    shown.button = UI_PIN_BUTTON_COUNT;
+    ui_pin_field_draw(&shown);
+  } else {
+    ui_pin_field_draw(&s_field);
+  }
 }
 
 UIScreenType ui_pin_frame(void) {
@@ -336,8 +459,7 @@ UIScreenType ui_pin_frame(void) {
 
   /* A tapped hint acts as that button pressed, in the same frame. */
   UiInput in = *ui_input_snapshot();
-  const uint32_t tapped =
-      ui_hint_row_tap(&s_hints, &in) & (UI_BTN_CONFIRM | UI_BTN_CANCEL | UI_BTN_CLEAR);
+  const uint32_t tapped = ui_hint_row_tap(&s_hints, &in) & (UI_BTN_CONFIRM | UI_BTN_CANCEL);
   if (tapped) {
     in.pressed |= tapped;
     in.touch.pressed = false;
@@ -359,8 +481,16 @@ UIScreenType ui_pin_frame(void) {
     s_hints.count = 0;
   } else {
     UiHintItem hints[UI_HINT_MAX_ITEMS];
-    const int count = ui_popup_is_open(&s_popup) ? ui_popup_hints(&s_popup, hints)
-                                                 : ui_pin_field_hints(&s_field, hints);
+    int count;
+    if (ui_popup_is_open(&s_popup)) {
+      count = ui_popup_hints(&s_popup, hints);
+    } else if (s_ip_focus) {
+      hints[0] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_ENTER_IP};
+      hints[1] = (UiHintItem){.action = UI_BTN_CANCEL, .label = "Back"};
+      count = 2;
+    } else {
+      count = ui_pin_field_hints(&s_field, hints);
+    }
     ui_hint_row_layout(&s_hints, hints, count);
     ui_hint_row_draw(&s_hints);
   }

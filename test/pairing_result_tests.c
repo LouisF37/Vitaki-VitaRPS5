@@ -109,22 +109,32 @@ static void test_connect_failed_copy(void) {
   char area[SMALL + GUARD];
   memset(area, 0x5A, sizeof(area));
   UiResultCopy copy;
-  assert(ui_result_copy_connect_failed(name, reason, true, area, SMALL, &copy));
+  assert(ui_result_copy_connect_failed(name, reason, true, false, area, SMALL, &copy));
   assert(memchr(area, '\0', SMALL) != NULL);
   for (int i = SMALL; i < SMALL + GUARD; i++)
     assert(area[i] == 0x5A);
 
   char body[BODY_SIZE];
-  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", true, body, BODY_SIZE, &copy));
+  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", true, false, body, BODY_SIZE, &copy));
   assert(strcmp(body, "PS5-Living: Console busy") == 0);
   assert(strcmp(copy.title, "Could not connect") == 0);
   assert(copy.tone == UI_RESULT_TONE_ERR);
   assert(copy.button_count == 2 && strcmp(copy.buttons[1], "Try again") == 0);
   assert(copy.primary_button == 1);
 
-  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", false, body, BODY_SIZE, &copy));
+  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", false, false, body, BODY_SIZE, &copy));
   assert(copy.button_count == 1 && strcmp(copy.buttons[0], "Close") == 0);
   assert(copy.primary_button == 0);
+
+  /* Beta 3: a console also reachable over the Internet offers Use Internet before Try again. */
+  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", true, true, body, BODY_SIZE,
+                                       &copy));
+  assert(copy.button_count == 3 && strcmp(copy.buttons[1], "Use Internet") == 0);
+  assert(strcmp(copy.buttons[2], "Try again") == 0 && copy.primary_button == 2);
+  assert(ui_result_copy_connect_failed("PS5-Living", "Console busy", false, true, body, BODY_SIZE,
+                                       &copy));
+  assert(copy.button_count == 2 && strcmp(copy.buttons[1], "Use Internet") == 0);
+  assert(copy.primary_button == 1);
 }
 
 /** catches: a Vita that is not signed in to PSN (all-zero ID) or a truncated ID being sent to the

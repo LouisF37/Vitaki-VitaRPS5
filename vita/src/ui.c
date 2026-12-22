@@ -64,7 +64,6 @@
 #include "ui/ui_freeze.h"
 #include "ui/ui_list_popup.h"
 #include "ui/ui_mic.h"
-#include "ui/ui_pair_popup.h"
 #include "ui/ui_pin.h"
 #include "ui/ui_result_popup.h"
 #include "ui/ui_input.h"
@@ -78,7 +77,6 @@
 #include "ui/ui_home.h"
 #include "ui/ui_room_icons.h"
 #include "ui/ui_controller_page.h"
-#include "ui/ui_profile.h"
 #include "ui/ui_settings.h"
 #include "ui/ui_settings_actions.h"
 #include "ui/ui_shapes.h"
@@ -156,10 +154,6 @@ static const char *draw_stats_screen_name(UIScreenType screen) {
       return "connecting";
     case UI_SCREEN_TYPE_RECONNECTING:
       return "reconnecting";
-    case UI_SCREEN_TYPE_SETTINGS:
-      return "settings";
-    case UI_SCREEN_TYPE_PROFILE:
-      return "profile";
     case UI_SCREEN_TYPE_CONTROLLER:
       return "controller";
     case UI_SCREEN_TYPE_REGISTER_HOST:
@@ -573,11 +567,9 @@ static const StartupStep STARTUP_STEPS[] = {
     {"connecting", ui_connecting_init},
     {"toast", ui_toast_init},
     {"settings", ui_settings_init},
-    {"profile", ui_profile_init},
     {"controller_page", ui_controller_page_init},
     {"pin", ui_pin_init},
     {"list_popup", ui_list_popup_init},
-    {"pair_popup", ui_pair_popup_init},
     {"input", step_input},
     {"psn_id", step_psn_id},
     {"psn_refresh", step_psn_refresh},
@@ -897,10 +889,6 @@ void draw_ui() {
           next_screen = ui_screen_draw_waking();
         } else if (screen == UI_SCREEN_TYPE_RECONNECTING) {
           next_screen = ui_screen_draw_reconnecting();
-        } else if (screen == UI_SCREEN_TYPE_SETTINGS) {
-          next_screen = ui_settings_frame();
-        } else if (screen == UI_SCREEN_TYPE_PROFILE) {
-          next_screen = ui_profile_frame();
         } else if (screen == UI_SCREEN_TYPE_CONTROLLER) {
           next_screen = ui_controller_page_frame();
         }

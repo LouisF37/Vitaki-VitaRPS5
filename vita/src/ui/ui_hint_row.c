@@ -208,14 +208,14 @@ void ui_hint_row_layout(UiHintLayout *layout, const UiHintItem *items, int count
    * draw and tap inert for all screens without them testing the setting. */
   if (!context.config.show_button_hints)
     count = 0;
-  const int area_x0 = UI_MARGIN_X;
+  /* Beta 3: left-aligned under the content, from x 232, on every screen. */
+  const int area_x0 = UI_HINT_X;
   const int area_x1 =
       layout->alert ? UI_CONTENT_RIGHT - UI_HINT_ALERT_W - UI_HINT_ALERT_GAP : UI_CONTENT_RIGHT;
   const int total = ui_hint_row_fit(widths, low, count, UI_HINT_GAP, area_x1 - area_x0, keep);
 
-  int x = (area_x0 + area_x1 - total) / 2;
-  if (x < area_x0)
-    x = area_x0;
+  (void)total;
+  int x = area_x0;
   layout->count = 0;
   for (int i = 0; i < count; i++) {
     if (!keep[i])
@@ -225,7 +225,8 @@ void ui_hint_row_layout(UiHintLayout *layout, const UiHintItem *items, int count
     layout->x[n] = x;
     /* The hit rect reaches half the gap past the hint on each side, so a narrow glyph never
      * shrinks the tap target and neighbouring targets meet without overlapping. */
-    layout->hit[n] = (UiRect){x - UI_HINT_GAP / 2, UI_HINT_Y, widths[i] + UI_HINT_GAP, UI_HINT_H};
+    layout->hit[n] = (UiRect){x - UI_HINT_GAP / 2, UI_HINT_Y - UI_HINT_HIT_PAD,
+                              widths[i] + UI_HINT_GAP, UI_HINT_H + 2 * UI_HINT_HIT_PAD};
     x += widths[i] + UI_HINT_GAP;
   }
 }

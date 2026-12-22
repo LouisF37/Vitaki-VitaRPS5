@@ -25,27 +25,8 @@ SS = 8  # supersampling factor
 ICONS = {
     "assets/icon_play.png": (0xF108, 48, 0.86),          # Consoles: desktop (VitaMoon Computers)
     "assets/icon_settings.png": (0xF013, 48, 0.86),      # Settings: cog
-    "assets/icons/controller.png": (0xF11B, 48, 0.90),   # Controller: gamepad
-    "assets/icons/profile.png": (0xF007, 48, 0.82),      # Profile: user
-    "assets/icons/account.png": (0xE253, 38, 0.86),      # id card
-    "assets/icons/advanced.png": (0xF592, 38, 0.86),     # flask (the Test options)
-    "assets/icons/appearance.png": (0xF8D7, 38, 0.86),   # palette
-    "assets/icons/connection.png": (0xF98C, 38, 0.86),   # server network (VitaMoon ICON_NETWORK)
-    "assets/icons/controls.png": (0xF11B, 38, 0.90),     # gamepad
-    "assets/icons/display.png": (0xF06E, 38, 0.88),      # eye
-    "assets/icons/network.png": (0xFAA8, 38, 0.92),      # wifi
-    "assets/icons/video.png": (0xF03D, 38, 0.88),        # video camera
-    "assets/icons/psn.png": (0xF0C2, 38, 0.88),          # cloud
     "assets/icons/plus.png": (0xF055, 38, 0.84),         # plus in a circle
-    "assets/icons/search.png": (0xF002, 38, 0.80),       # search
-    "assets/icons/quit.png": (0xF011, 38, 0.82),         # power (Home's Quit, beta 2)
-    "assets/icons/page_controller.png": (0xF11B, 32, 0.92),
-    "assets/icons/page_gear.png": (0xF013, 32, 0.86),
-    "assets/icons/page_globe.png": (0xF0AC, 32, 0.86),
-    "assets/icons/page_lan.png": (0xF0E8, 32, 0.86),
     "assets/icons/page_lock.png": (0xF023, 32, 0.80),
-    "assets/icons/page_profile.png": (0xF007, 32, 0.80),
-    "assets/icons/page_wifi.png": (0xFAA8, 32, 0.92),
     "assets/icons/popup_check.png": (0xF00C, 32, 0.80),
     "assets/icons/popup_warn.png": (0xF071, 32, 0.84),
 }

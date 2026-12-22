@@ -49,12 +49,15 @@ bool ui_home_options_popup_open(void);
 /**
  * ui_home_options_open_failure() - Open the "Could not connect" popup (C14) for @failure.
  * @failure:   The failed connection (ui_connect_failure_take()).
- * @can_retry: The console is still in Home's list. When false the popup offers only Close.
+ * @can_retry: The console is still in Home's list. When false the popup offers no Try again.
+ * @can_internet: The console also has an Internet route: the popup offers Use Internet.
  *
- * Call only while no popup is open. Try again connects the console as Confirm on its row would.
+ * Call only while no popup is open. Try again connects the console as Confirm on its row would;
+ * Use Internet connects it over the Internet, as Options > Connect via > Internet.
  * Logs the console and the reason once.
  */
-void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry);
+void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry,
+                                  bool can_internet);
 
 /** ui_home_options_open() - Open the column on @target's first row (Triangle). */
 void ui_home_options_open(const UiHomeOptionsTarget *target);

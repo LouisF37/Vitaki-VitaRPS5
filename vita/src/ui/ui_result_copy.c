@@ -94,8 +94,9 @@ bool ui_result_copy_paired_partial(const char *name, char *body, size_t body_siz
   return true;
 }
 
-bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry, char *body,
-                                   size_t body_size, UiResultCopy *out) {
+bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry,
+                                   bool can_internet, char *body, size_t body_size,
+                                   UiResultCopy *out) {
   if (!body || body_size == 0 || !out)
     return false;
 
@@ -109,10 +110,10 @@ bool ui_result_copy_connect_failed(const char *name, const char *reason, bool ca
   out->tone = UI_RESULT_TONE_ERR;
   out->buttons[0] = UI_RESULT_BUTTON_CLOSE;
   out->button_count = 1;
-  if (can_retry) {
-    out->buttons[1] = UI_RESULT_BUTTON_RETRY;
-    out->button_count = 2;
-  }
+  if (can_internet)
+    out->buttons[out->button_count++] = UI_RESULT_BUTTON_INTERNET;
+  if (can_retry)
+    out->buttons[out->button_count++] = UI_RESULT_BUTTON_RETRY;
   out->primary_button = out->button_count - 1;
   return true;
 }

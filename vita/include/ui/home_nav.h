@@ -17,12 +17,12 @@
 
 #include <stdbool.h>
 
+/* Beta 3 (mock-ups of 22/12/2026): five sections; Controller and Profile became tabs of Settings
+ * (Controller and Account), whose page Home draws in its content. */
 typedef enum {
   HOME_SEC_CONSOLES = 0,
   HOME_SEC_SESSIONS,
-  HOME_SEC_CONTROLLER,
   HOME_SEC_SETTINGS,
-  HOME_SEC_PROFILE,
   HOME_SEC_HELP,
   HOME_SEC_QUIT,
   HOME_SEC_COUNT

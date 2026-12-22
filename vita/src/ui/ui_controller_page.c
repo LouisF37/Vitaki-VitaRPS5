@@ -39,7 +39,7 @@
 #include "ui/ui_top_bar.h"
 
 /* Copy (SPEC section 5) */
-static const char TITLE[] = "Controller";
+static const char TITLE[] = "Edit Layout";
 static const char TITLE_FRONT[] = "Front Touch";
 static const char TITLE_REAR[] = "Rear Touch";
 static const char SIDE_LEFT[] = "Left";
@@ -204,7 +204,7 @@ static void enter_zones(void) {
   ui_controller_zones_reset(zone_view());
   s_zone_foot_key = -1;
   const char *title = s_page == PAGE_BUTTONS ? TITLE_FRONT : TITLE_REAR;
-  s_sub_x = UI_PAGE_TITLE_X + ui_text_face_width(UI_FACE_T28, title) + UI_CTRL_SUB_GAP;
+  s_sub_x = UI_PAGE_TITLE_X + ui_text_face_width(UI_FACE_T20, title) + UI_CTRL_SUB_GAP;
   layout_footer_buttons();
   s_footer_focus = FOOT_NONE;
 }
@@ -667,7 +667,7 @@ static const char *page_title(void) {
  * focused). */
 static void draw_page(void) {
   apply_footer_focus();
-  ui_page_frame_draw(UI_PAGE_ICON_CONTROLLER, page_title());
+  ui_page_frame_draw(page_title());
   ui_top_bar_draw(NULL);
   ui_page_frame_back_draw();
   if (s_in_zones) {

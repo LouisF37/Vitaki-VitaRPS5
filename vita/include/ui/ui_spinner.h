@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <stdint.h>
+
 /** Spinner sizes. */
 typedef enum ui_spinner_size_t {
   UI_SPINNER_LARGE = 0,  ///< 176 px, the Connecting art
@@ -20,3 +22,7 @@ void ui_spinner_init(void);
 
 /** ui_spinner_draw() - Draw spinner @size centred at (@cx, @cy), rotated for the time now. */
 void ui_spinner_draw(UiSpinnerSize size, int cx, int cy);
+
+/** ui_spinner_draw_arc() - The turning 270 degree arc (the inline size), centred on (@cx, @cy) in
+ * @colour: the current step of the Connecting screen (mock-up 12). */
+void ui_spinner_draw_arc(int cx, int cy, uint32_t colour);

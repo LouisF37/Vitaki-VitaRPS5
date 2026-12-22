@@ -150,6 +150,13 @@ void ui_cards_mark_dirty(void) {
   cards_dirty = true;
 }
 
+static bool mac_is_zero(const uint8_t mac[6]) {
+  for (int i = 0; i < 6; i++)
+    if (mac[i])
+      return false;
+  return true;
+}
+
 void ui_cards_update_cache(bool force_update) {
   uint64_t current_time = sceKernelGetProcessTimeWide();
 
@@ -191,6 +198,39 @@ void ui_cards_update_cache(bool force_update) {
       temp_cards[num_hosts] = temp;
       num_hosts++;
     }
+  }
+
+  /* VitaPlay beta 3: a paired console that nothing lists (away from home, not signed in to PSN, or
+   * the PSN list not in yet) still shows, as "Not on this network", so Home never says "No console
+   * yet" for a Vita that has one. Matched by MAC, then by name (a PSN entry may have no MAC). */
+  for (size_t r = 0; r < context.config.num_registered_hosts && num_hosts < MAX_CONTEXT_HOSTS;
+       r++) {
+    VitaChiakiHost *reg = context.config.registered_hosts[r];
+    if (!reg)
+      continue;
+    ConsoleCardInfo temp = {0};
+    ui_cards_map_host(reg, &temp);
+    bool listed = false;
+    for (int i = 0; i < num_hosts && !listed; i++) {
+      const VitaChiakiHost *h = temp_cards[i].host;
+      const bool mac_known = !mac_is_zero(reg->server_mac) && !mac_is_zero(h->server_mac);
+      if (mac_known ? memcmp(h->server_mac, reg->server_mac, 6) == 0
+                    : strcmp(temp_cards[i].name, temp.name) == 0)
+        listed = true;
+    }
+    if (listed)
+      continue;
+    num_known++;
+    if (filter_active && filter_len > 0 &&
+        !ui_console_matches_filter(temp.name, temp.ip_address, filter_text))
+      continue;
+    temp.is_registered = true;
+    temp.is_discovered = false;
+    temp.has_internet = false;
+    temp.is_away = true;
+    temp.state = CONSOLE_CARD_STATE_UNKNOWN;
+    temp.status = 1;
+    temp_cards[num_hosts++] = temp;
   }
 
   /* Stable insertion sort: paired consoles first, then by name (ui_console_order_before). */

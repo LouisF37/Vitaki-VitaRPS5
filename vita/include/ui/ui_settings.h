@@ -1,31 +1,100 @@
 /**
  * @file ui_settings.h
- * @brief The XMB Settings page (SPEC.md section 3.6)
+ * @brief VitaPlay Settings (beta 3 redesign): the tabbed page in Home's content, the value picker
+ * and the quick settings sheet
  *
- * A C07 page frame with a GroupList on the left and a C08 SettingRow pane on the right, a
- * description line for the focused row and the hint row. Every row is described by data (label,
- * kind, description, how to read its value, how to change it) in the group tables of ui_settings.c.
- * Values save as soon as they change.
+ * Home's Settings section shows the page beside the side menu (mock-ups 3, 4 and 11 of
+ * 22/12/2026): a row of tabs at y 64 (Video, Network, Display, Controller, Account, Appearance,
+ * Advanced), the focused tab's rows in a list at x 232 and the focused row's card at x 600. Every
+ * row is data in the tab tables of ui_settings.c (label, kind, description, how to read the value,
+ * how to change it); values save as soon as they change. A choice row opens the value picker, a
+ * sheet on the right. Triangle on a console opens the quick settings sheet, five rows of the same
+ * tables. Home owns the focus between its menu and this page (home_nav.h) and hands the page its
+ * input while the page has it.
  */
 
 #pragma once
 
+#include <stdbool.h>
+
+#include "ui/ui_component.h"
+#include "ui/ui_hint_row.h"
 #include "ui/ui_types.h"
 
-/** ui_settings_init() - Set up the components. Call once from init_ui(), after ui_shapes_init(),
- * ui_home_init() and ui_connecting_init() (which loads the page icons). */
+/** The tabs, left to right. */
+typedef enum ui_settings_tab_t {
+  UI_SETTINGS_TAB_VIDEO = 0,
+  UI_SETTINGS_TAB_NETWORK,
+  UI_SETTINGS_TAB_DISPLAY,
+  UI_SETTINGS_TAB_CONTROLLER,
+  UI_SETTINGS_TAB_ACCOUNT,
+  UI_SETTINGS_TAB_APPEARANCE,
+  UI_SETTINGS_TAB_ADVANCED,
+  UI_SETTINGS_TAB_COUNT
+} UiSettingsTab;
+
+/** What a frame of input asked of Home. */
+typedef enum ui_settings_result_t {
+  UI_SETTINGS_STAY = 0, /**< nothing for Home to do */
+  UI_SETTINGS_BACK,     /**< give the focus back to the side menu */
+  UI_SETTINGS_SCREEN,   /**< a row opened another screen: *next says which */
+} UiSettingsResult;
+
+/** What the quick settings sheet asked of Home. */
+typedef enum ui_quick_result_t {
+  UI_QUICK_STAY = 0,
+  UI_QUICK_CLOSE,        /**< closed: back to the console */
+  UI_QUICK_CONNECT,      /**< closed with Connect */
+  UI_QUICK_ALL_SETTINGS, /**< closed: open Settings on the Video tab */
+} UiQuickResult;
+
+/** ui_settings_init() - Set up the page. Call once from init_ui(), after ui_shapes_init(). */
 void ui_settings_init(void);
 
-/**
- * ui_settings_open() - Make @group the current group, with the focus on the first row of its pane
- * (or on the group list when the group has no rows). Home calls this before it switches to
- * UI_SCREEN_TYPE_SETTINGS.
- */
-void ui_settings_open(int group);
+/** ui_settings_open() - Show @tab with its last focused row (Home calls it for "All settings" and
+ * "Sign in to PSN"). */
+void ui_settings_open(int tab);
 
 /**
- * ui_settings_frame() - Run one frame of the page: handle input, draw.
- * @return the screen to show next (UI_SCREEN_TYPE_SETTINGS to stay, UI_SCREEN_TYPE_MAIN to go back
- *         to Home, which then shows the Settings category on the current group)
+ * ui_settings_page_draw() - Draw the page in Home's content, @dy pixels low (Home's fade-in rise).
+ * @focused: the page has the focus (its focused row has the ring); otherwise the menu has it.
  */
-UIScreenType ui_settings_frame(void);
+void ui_settings_page_draw(bool focused, int dy);
+
+/**
+ * ui_settings_page_input() - One frame of input while the page has the focus. Up and Down move,
+ * L and R change the tab, Cross runs the row (a choice opens the picker), Circle or Left gives the
+ * focus back. Touch: a tab, a row, the card's button.
+ * @next: set when the result is UI_SETTINGS_SCREEN
+ */
+UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next);
+
+/** ui_settings_page_hints() - The hint row for the page (and for the picker while it is open). */
+int ui_settings_page_hints(UiHintItem out[UI_HINT_MAX_ITEMS]);
+
+/** ui_settings_page_tap() - Home's menu has the focus and the finger touched the page: true when
+ * the tap landed on a tab or a row, which then takes the focus (the page runs it). */
+bool ui_settings_page_tap(const UiInput *in);
+
+/** ui_settings_overlay_draw() - Draw the picker or the quick settings sheet when one is open. */
+void ui_settings_overlay_draw(void);
+
+/** ui_settings_poll() - Every Home frame, whatever the section: the system keyboards of the Account
+ * tab and the phone sign-in. True while a keyboard is open (Home then takes no input). */
+bool ui_settings_poll(void);
+
+/* Quick settings (Triangle on a console, mock-up 2) */
+
+/** ui_settings_quick_open() - Open the sheet for the console called @console. */
+void ui_settings_quick_open(const char *console);
+
+bool ui_settings_quick_is_open(void);
+
+/** ui_settings_quick_input() - One frame of input while the sheet is open. */
+UiQuickResult ui_settings_quick_input(const UiInput *in);
+
+/** ui_settings_quick_hints() - The hint row while the sheet (or its picker) is open. */
+int ui_settings_quick_hints(UiHintItem out[UI_HINT_MAX_ITEMS]);
+
+/** ui_settings_summary() - "540p · 60 fps · 8 Mbit/s · Smooth" for Home's console card. */
+const char *ui_settings_summary(bool internet);

@@ -52,6 +52,10 @@ static const FaceSpec UI_FACE_TABLE[UI_FACE_COUNT] = {
  *
  *   U+00B7  MIDDLE DOT  (controller page and mapping labels, Home route and filter text)
  *   U+2022  BULLET  (the masked Account ID on the Profile page)
+ *   U+203A  SINGLE RIGHT-POINTING ANGLE QUOTATION MARK  (beta 3: the chevron of rows, "Settings ›
+ *           System")
+ *   U+2192  RIGHTWARDS ARROW  (beta 3: "7.8 → 2.3" on Sessions; in Inter only, so drawn in the
+ *           Inter faces only)
  *
  * The string literal uses UTF-8 encoding directly.
  */
@@ -62,6 +66,8 @@ static const char UI_FONT_PREWARM_CHARSET[] =
     /* Extended glyphs (UTF-8): */
     "\xC2\xB7"     /* U+00B7  · */
     "\xE2\x80\xA2" /* U+2022  • */
+    "\xE2\x80\xBA" /* U+203A  › */
+    "\xE2\x86\x92" /* U+2192  → */
     ;
 
 /*

@@ -65,13 +65,13 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_WARN RGBA8(0xFF, 0xBE, 0x4D, 0xFF)
 #define UI_ERR RGBA8(0xFF, 0x80, 0x80, 0xFF)
 #define UI_INTERNET RGBA8(0xA9, 0xB2, 0xFF, 0xFF)
-#define UI_IDLE RGBA8(0xC9, 0xD0, 0xDF, 0xFF)
 #define UI_ACCENT ui_rgb_alpha(ui_theme_current()->accent, 0xFF)
+/* Beta 3: text on the accent (the primary button), dark as the mock-ups. */
+#define UI_ON_ACCENT RGBA8(0x06, 0x10, 0x1E, 0xFF)
 #define UI_ACCENT_ZONE ui_rgb_alpha(ui_theme_current()->accent, UI_ALPHA_PCT(28))
 
 #define UI_PANEL ui_rgb_alpha(ui_theme_current()->deep, UI_ALPHA_PCT(92))
 #define UI_SCRIM ui_rgb_alpha(ui_theme_current()->ink, UI_ALPHA_PCT(55))
-#define UI_SCRIM_STRONG ui_rgb_alpha(ui_theme_current()->ink, UI_ALPHA_PCT(82))
 #define UI_HUD ui_rgb_alpha(ui_theme_current()->deep, UI_ALPHA_PCT(60))
 #define UI_PAGE_WASH ui_rgb_alpha(ui_theme_current()->wash, UI_ALPHA_PCT(60))
 #define UI_FILL_FOCUS UI_WHITE_PCT(12)
@@ -81,22 +81,14 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 
 /* Effect colours */
 #define UI_GLOW UI_WHITE_PCT(70)
-#define UI_GLOW_SOFT UI_WHITE_PCT(35)
 #define UI_GLOW_INNER UI_WHITE_PCT(45)
-#define UI_SHADOW RGBA8(0, 0, 0, UI_ALPHA_PCT(55))
 #define UI_LEADER UI_WHITE_PCT(55)
 #define UI_ZONE_LINE UI_WHITE_PCT(22)
 #define UI_ZONE_MAPPED_LINE ui_rgb_alpha(ui_theme_current()->accent_hi, UI_ALPHA_PCT(60))
-#define UI_RING_FILL UI_WHITE_PCT(10)
-#define UI_HALO ui_rgb_alpha(ui_theme_current()->halo, UI_ALPHA_PCT(28))
 #define UI_QR_PLATE RGBA8(0xFA, 0xFA, 0xFA, 0xFF)
 #define UI_QR_INK RGBA8(0x0A, 0x0A, 0x0A, 0xFF)
 #define UI_QR_HIDDEN RGBA8(26, 26, 26, UI_ALPHA_PCT(55))
-#define UI_PANEL_EDGE ui_rgb_alpha(ui_theme_current()->deep_edge, UI_ALPHA_PCT(92))
-#define UI_EDGE_0 ui_rgb_alpha(ui_theme_current()->deep_edge, 0)
-#define UI_GLASS_VEIL ui_rgb_alpha(ui_theme_current()->ink, UI_ALPHA_PCT(14))
 #define UI_GLASS_FROST UI_WHITE_PCT(5)
-#define UI_GLASS_VEIL_DARK ui_rgb_alpha(ui_theme_current()->ink, UI_ALPHA_PCT(20))
 
 /* Home vignette gradients */
 #define UI_VIG_1 ui_rgb_alpha(ui_theme_current()->ink, UI_ALPHA_PCT(50))
@@ -106,8 +98,6 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_VIG_TOP RGBA8(0, 0, 0, UI_ALPHA_PCT(32))
 #define UI_VIG_BOTTOM RGBA8(0, 0, 0, UI_ALPHA_PCT(40))
 
-/* Wave palette (RGB from the theme; no time of day) */
-#define UI_BG_STAGE RGBA8(0x06, 0x0B, 0x1C, 0xFF)
 #define UI_BG_TOP ui_rgb_alpha(ui_theme_current()->wave_top, 0xFF)
 #define UI_BG_MID ui_rgb_alpha(ui_theme_current()->wave_mid, 0xFF)
 #define UI_BG_BOTTOM ui_rgb_alpha(ui_theme_current()->wave_bottom, 0xFF)
@@ -162,18 +152,14 @@ typedef enum ui_face_t {
 #define UI_S2 16
 #define UI_S3 24
 #define UI_S4 32
-#define UI_S5 40
-#define UI_S6 48
 
 #define UI_MARGIN_X 48
 #define UI_TOP_Y 16
 #define UI_TITLE_Y 64
 #define UI_RULE_Y 120
-#define UI_BODY_Y 136
-#define UI_HINT_Y 496
+/* Beta 3: the hint row sits at y 504, 24 high, from the content's left (x 232). */
+#define UI_HINT_Y 504
 #define UI_ROW_H 48
-#define UI_ROW_H_LARGE 56
-#define UI_ICON_BOX 64
 #define UI_TAP_MIN 48
 
 #define UI_LW1 1
@@ -193,10 +179,6 @@ typedef enum ui_face_t {
 /* Motion */
 #define UI_D1_MS 150
 #define UI_D2_MS 300
-#define UI_D3_MS 600
-#define UI_TOGGLE_MS 180
-#define UI_CASCADE_STEP_MS 45
-#define UI_CASCADE_MAX_ROWS 6
 /** A rising item (list row cascade, detail panel) starts this many pixels low and fades in. */
 #define UI_RISE_PX 16
 /** Ease-out curve cubic-bezier(.22, .7, .2, 1): control points (x1, y1) and (x2, y2). */
@@ -317,76 +299,15 @@ typedef enum ui_face_t {
 #define UI_VIG_BOTTOM_START_PCT 82
 
 /* ============================================================================
- * C01 CategoryBar
- * ============================================================================ */
-
-/* VitaPlay beta 2: the categories are a side menu on the left, as VitaMoon's Home (Consoles,
- * Settings, Controller, Profile, then Quit at the bottom). The C01 slide constants below stay for
- * the swipe. */
-#define UI_CAT_COUNT 5
-#define UI_SIDE_X 32
-#define UI_SIDE_Y 82
-#define UI_SIDE_W 172
-#define UI_SIDE_ROW_H 44
-#define UI_SIDE_GAP 8
-#define UI_SIDE_ICON 22
-#define UI_SIDE_ICON_X 14  /* from the row's left edge */
-#define UI_SIDE_TEXT_X 48  /* from the row's left edge */
-#define UI_SIDE_LAST_Y 432 /* Quit sits at the bottom, apart */
-#define UI_SIDE_DIVIDER_X 218
-#define UI_SIDE_DIVIDER_H 394
-#define UI_SIDE_FOCUS_PCT 14
-#define UI_CAT_BOX 64
-#define UI_CAT_ART 48
-#define UI_CAT_Y 104
-#define UI_CAT_X0 256
-#define UI_CAT_FAR 128
-#define UI_CAT_STEP 112
-#define UI_CAT_SCALE_ON 1.25f
-#define UI_CAT_SCALE_LEFT 0.75f
-#define UI_CAT_UNFOCUSED_PCT 62
-#define UI_CAT_LABEL_GAP UI_S2
-#define UI_CAT_HIT 64
-/* Swipe step tuning (#331): 96 px is about 11 mm on the Vita screen (960 px across about 110 mm,
- * roughly 8.7 px per mm). The old 56 and 64 were about 6.5 and 7.5 mm and felt too twitchy. 96 is
- * 1.5 list rows and still under the 112 px category icon spacing. Retune here after hardware tries.
- */
-#define UI_CAT_SWIPE_PX 96 /* horizontal swipe distance per category step (SPEC C01) */
-
-/* ============================================================================
  * C02 XmbList
  * ============================================================================ */
 
-#define UI_LIST_X 236
 #define UI_LIST_Y 104
-#define UI_LIST_W 356
 #define UI_LIST_H 392
 #define UI_ITEM_ICON 38
 #define UI_ROOM_ICON_GRID 48 /* Room icon in the Change-icon picker grid (SPEC C12) */
-#define UI_ROOM_ICON_RING 64 /* Room icon in the Connecting ring centre (SPEC C03) */
-#define UI_LIST_ICON_BOX 64
-#define UI_LIST_ICON_CX 268
-#define UI_LIST_TEXT_X 316
-#define UI_LIST_TEXT_W 276
-#define UI_LIST_FOCUS_Y 136
-#define UI_LIST_ROW_H 64
-/* A vertical swipe on Home moves the focus one row per this many px from touch-down (#331).
- * Tuned with UI_CAT_SWIPE_PX; the rationale is above it. */
-#define UI_LIST_SWIPE_PX 96
-#define UI_LIST_FOCUS_GAP 16
-#define UI_LIST_SLIDE 64
+#define UI_ROOM_ICON_RING 64 /* Room icon at the ring size (the largest cut of each room icon) */
 #define UI_LIST_GLOW 112
-#define UI_LIST_GLOW_PCT 50
-#define UI_LIST_TITLE_GLOW 12 /* Soft glow pad around the focused row's title (#329) */
-#define UI_LIST_TITLE_GLOW_PCT 20
-#define UI_LIST_DIM_PCT 55
-/** Status dot: diameter 12 px, then UI_S1 before the label. */
-#define UI_LIST_DOT_R 6
-#define UI_LIST_DOT_GAP UI_S1
-/** Gap between the status label and the "Internet" route label. */
-#define UI_LIST_ROUTE_GAP UI_S1
-/** Gap on each side of an inline button glyph in a status line. */
-#define UI_LIST_GLYPH_GAP 4
 /** Rows fade out over the last UI_LIST_FADE_H pixels of the viewport (bottom edge UI_LIST_Y +
  * UI_LIST_H). */
 #define UI_LIST_FADE_H 48
@@ -394,27 +315,12 @@ typedef enum ui_face_t {
 #define UI_LIST_MAX_ITEMS 64
 
 /* ============================================================================
- * C05 OptionsColumn (ui_options_column.c): x 608 to the right edge, the console's Triangle menu
+ * C05 OptionsColumn (ui_options_column.c): the console's Options sheet (Square, or Options)
  * ============================================================================ */
 
-#define UI_OPTS_X 608
-#define UI_OPTS_W 352
-/** The column's content (title, labels, dividers) sits this far from its left and right edges. */
-#define UI_OPTS_PAD UI_MARGIN_X
-#define UI_OPTS_TITLE_Y 88
-#define UI_OPTS_SUB_Y 120
-#define UI_OPTS_ROW_Y 160
-#define UI_OPTS_ROW_H UI_ROW_H_LARGE
-/** The focus bar reaches this far into the column's padding on each side; the label sits inside it.
- */
-#define UI_OPTS_BAR_INSET UI_S4
-#define UI_OPTS_LABEL_PAD UI_S2
-#define UI_OPTS_GLOW UI_ROW_GLOW
-#define UI_OPTS_GLOW_PCT UI_ROW_GLOW_PCT
-/** The left edge fades from EDGE_0 to PANEL_EDGE over this share of the column's width. */
-#define UI_OPTS_FEATHER_PCT 18
+/* Beta 3: the column is a sheet at UI_SHEET_X (see the Home grid below), rows every
+ * UI_HM_LIST_PITCH from UI_SHEET_ROW_Y. */
 #define UI_OPTS_SLIDE_MS UI_D2_MS
-#define UI_OPTS_DISABLED_PCT 45
 /** Opacity of the Home layers (top bar, categories, list, detail) while the column is open. */
 #define UI_OPTS_BEHIND_PCT 25
 /** Most rows the column holds (Connect, Connect via, Re-pair, and room for Change icon). */
@@ -423,12 +329,15 @@ typedef enum ui_face_t {
 #define UI_OPTS_NAME_MAX 64
 
 /* ============================================================================
- * C11 Popup (ui_popup.c): the one modal frame. Sizes S, M and L are 480 wide at x 240.
+ * C11 Popup (ui_popup.c): the one modal frame (Beta 3, mock-up 6). Every size is 448 wide at
+ * x 256, padded 16: a 32 px icon, the title in Poppins 20 on a 32 px line, the body in Inter 14
+ * under the title (indented with it after an icon), and up to three 128 px buttons right-aligned
+ * at the bottom. FIT is as tall as its text, centred; S, M and L keep their place for content.
  * ============================================================================ */
 
-#define UI_POPUP_X 240
-#define UI_POPUP_W 480
-#define UI_POPUP_PAD UI_S4
+#define UI_POPUP_X 256
+#define UI_POPUP_W 448
+#define UI_POPUP_PAD 16
 #define UI_POPUP_S_Y 144
 #define UI_POPUP_S_H 256
 #define UI_POPUP_M_Y 96
@@ -436,13 +345,17 @@ typedef enum ui_face_t {
 #define UI_POPUP_L_Y 56
 #define UI_POPUP_L_H 432
 #define UI_POPUP_ICON 32
-#define UI_POPUP_ICON_GAP UI_S2
+#define UI_POPUP_ICON_GAP 16
+#define UI_POPUP_TITLE_LINE 32
+#define UI_POPUP_LINE 22
 /** Space between the last header line (title or subtitle) and the body. */
-#define UI_POPUP_BODY_GAP UI_S1
+#define UI_POPUP_BODY_GAP 8
 #define UI_POPUP_BODY_LINES 3
-#define UI_POPUP_BUTTON_GAP UI_S2
-#define UI_POPUP_BUTTON_MAX_W 208
-#define UI_POPUP_MAX_BUTTONS 2
+/** FIT: space between the body and the buttons. */
+#define UI_POPUP_FIT_GAP 28
+#define UI_POPUP_BUTTON_GAP 16
+#define UI_POPUP_BUTTON_MAX_W 128
+#define UI_POPUP_MAX_BUTTONS 3
 #define UI_POPUP_ENTER_MS UI_D2_MS
 /** Bytes kept of the title and of the subtitle (UTF-8). */
 #define UI_POPUP_TEXT_MAX 96
@@ -481,30 +394,9 @@ typedef enum ui_face_t {
 #define UI_LISTPOP_CELL_CHECK_INSET UI_S1
 
 /* ============================================================================
- * C29 PairPopup (ui_pair_popup.c): the L popup that lists unpaired consoles
+ * Enter an IP address (ui_pair_ip.c)
  * ============================================================================ */
 
-/** Lines of Link Device instructions under the title. */
-#define UI_PAIR_INSTR_LINES 2
-/** Rows of the console viewport (it scrolls past this many). */
-#define UI_PAIR_VISIBLE_ROWS 4
-/** Space between the title, the instructions, the section label and the viewport. */
-#define UI_PAIR_GAP UI_S1
-/** A note row (searching, none, discovery off) pads this far above and below its text lines. */
-#define UI_PAIR_NOTE_PAD 12
-/** Searching note: the spinner is centred this far from the viewport edge, the text starts here. */
-#define UI_PAIR_NOTE_SPINNER_CX UI_S2
-#define UI_PAIR_NOTE_TEXT_X UI_S6
-/** Space between the section label and its spinner. */
-#define UI_PAIR_LABEL_SPINNER_GAP UI_S1
-/** The Filter row's magnifier is drawn this many px square, and its label starts after it. */
-#define UI_PAIR_FILTER_ICON 24
-#define UI_PAIR_FILTER_LABEL_INSET (UI_PAIR_FILTER_ICON + UI_S2)
-/** The pinned Enter IP address row's chevron. */
-#define UI_PAIR_CHEVRON_ART 20
-#define UI_PAIR_CHEVRON_STROKE 2.0f
-/** Space between a row's label and its right label when the label is cut to fit. */
-#define UI_PAIR_LABEL_GAP UI_S2
 /** "Looking for console" popup (ui_pair_ip.c): its spinner is centred this far from the content
  * edge, and its "Contacting the console..." line starts here. */
 #define UI_PAIR_LOOKING_SPINNER_CX UI_S1
@@ -586,13 +478,14 @@ typedef enum ui_face_t {
  * ============================================================================ */
 
 #define UI_TOPBAR_H 32
-/* VitaPlay beta 2: the mark (28 px, as VitaMoon's) and the gap to the name beside it. */
-#define UI_TOPBAR_MARK 28
-#define UI_TOPBAR_MARK_GAP 10
+/* VitaPlay beta 3: the mark's texture box (64 px art whose mark spans 41 px) drawn so the visible
+ * mark is UI_TB_MARK (24) wide at (UI_TB_MARK_X, UI_TB_MARK_Y), centred on (52, 32); the splash's
+ * flight ends there. */
+#define UI_TOPBAR_MARK 37
+#define UI_TOPBAR_MARK_CX 52
+#define UI_TOPBAR_MARK_CY 32
 #define UI_APP_NAME "VitaPlay"
 #define UI_TOPBAR_ICON 24
-#define UI_TOPBAR_GAP UI_S3
-#define UI_TOPBAR_ICON_GAP UI_S1
 #define UI_TOPBAR_SLOT_PAD UI_S3
 /** System reads (Wi-Fi link, battery, clock) are refreshed this often, never per frame. */
 #define UI_TOPBAR_POLL_MS 1000
@@ -603,7 +496,10 @@ typedef enum ui_face_t {
  * C06 HintRow
  * ============================================================================ */
 
-#define UI_HINT_H 48
+#define UI_HINT_H 24
+/* A hint's tap target reaches 8 px above and below its row. */
+#define UI_HINT_HIT_PAD UI_S1
+#define UI_HINT_X 232
 #define UI_HINT_GAP UI_S3
 #define UI_HINT_GLYPH_H 20
 /** Height of the Cross, Circle, Square and Triangle symbols: baked at this size, drawn 1:1. */
@@ -620,34 +516,20 @@ typedef enum ui_face_t {
 #define UI_HINT_MAX_ITEMS 8
 
 /* ============================================================================
- * C04 DetailPanel
- * ============================================================================ */
-
-#define UI_DETAIL_X 608
-#define UI_DETAIL_Y 136
-#define UI_DETAIL_W 304
-#define UI_DETAIL_LOGO_H 48
-#define UI_DETAIL_KV_H 32
-/** Gap between a kv label and its value; the value is clipped to what is left. */
-#define UI_DETAIL_KV_GAP UI_S1
-/** The status message wraps to at most this many lines of UI_T16_LINE. */
-#define UI_DETAIL_MESSAGE_LINES 3
-/** Space left under the status line when a message follows it (the mock pulls it up by 8). */
-#define UI_DETAIL_MESSAGE_GAP UI_S1
-/** A list-kind panel without a description keeps this much blank under the title. */
-#define UI_DETAIL_BLANK_H UI_S2
-
-/* ============================================================================
  * Type logo (ui_type_logo.c): the wordmark cropped from PS5_logo.png (132 x 49) and ps4.png
  * (100 x 100), drawn white at any height. PS5 keeps 36 rows from row 8; PS4 keeps 24 rows from
  * row 38. The crop is scaled so the visible height is the wanted height (48 gives 176 and 200
  * wide).
  * ============================================================================ */
 
-#define UI_LOGO_PS5_SRC_W 132
+/* Beta 3: the crops are the wordmarks' real ink (PS5_logo.png 1..87 x 8..44, ps4.png 0..59 x
+ * 38..62), so a logo centred by its width is centred on screen. */
+#define UI_LOGO_PS5_SRC_X 1
+#define UI_LOGO_PS5_SRC_W 87
 #define UI_LOGO_PS5_SRC_Y 8
 #define UI_LOGO_PS5_SRC_H 36
-#define UI_LOGO_PS4_SRC_W 100
+#define UI_LOGO_PS4_SRC_X 0
+#define UI_LOGO_PS4_SRC_W 60
 #define UI_LOGO_PS4_SRC_Y 38
 #define UI_LOGO_PS4_SRC_H 24
 
@@ -655,93 +537,25 @@ typedef enum ui_face_t {
  * C07 PageShell frame (ui_page_frame.c)
  * ============================================================================ */
 
-#define UI_PAGE_ICON 32
-#define UI_PAGE_TITLE_X 96
+#define UI_PAGE_TITLE_X 72
 #define UI_PAGE_TITLE_H 48
 /** The back chevron at the left of the title row (Settings, Profile, Controller): a UI_TAP_MIN box
  * at x 0 holding the art. */
 #define UI_PAGE_BACK_ART 24
 #define UI_PAGE_BACK_STROKE 2.0f
 
-/* Page body: the group list on the left, the setting pane on the right, a description line under
- * both (SPEC C07). The pane shows UI_PAGE_PANE_ROWS rows of UI_ROW_H. */
-#define UI_PAGE_BODY_Y UI_BODY_Y
-#define UI_PAGE_GROUP_X UI_MARGIN_X
-#define UI_PAGE_GROUP_W 256
-#define UI_PAGE_PANE_X 336
-#define UI_PAGE_PANE_W 576
-#define UI_PAGE_PANE_ROWS 6
-#define UI_PAGE_PANE_H (UI_PAGE_PANE_ROWS * UI_ROW_H)
-#define UI_PAGE_DESC_Y 440
-#define UI_PAGE_DESC_H 48
-#define UI_PAGE_DESC_LINES 2
-#define UI_PAGE_SCROLL_X 920
-
-/* ============================================================================
- * C07 GroupList (ui_group_list.c): the left list of a page
- * ============================================================================ */
-
-#define UI_GROUP_MAX 8
-#define UI_GROUP_ROW_H UI_ROW_H_LARGE
-/** The label sits this far from the list's left edge. */
-#define UI_GROUP_PAD UI_S2
-/** The current group's marker: a UI_LW2 wide bar at the left edge, inset from the row's top and
- * bottom. */
-#define UI_GROUP_BAR_W UI_LW2
-#define UI_GROUP_BAR_INSET UI_S2
-#define UI_GROUP_GLOW 14
-#define UI_GROUP_GLOW_PCT 20
-/* VitaPlay beta 2 (VitaMoon style): the highlight pill, the icon and the label beside it. */
-#define UI_GROUP_PILL_INSET 6
-#define UI_GROUP_ICON 20
-#define UI_GROUP_ICON_GAP 12
-#define UI_GROUP_CURRENT_PCT 10
-#define UI_GROUP_FOCUS_PCT 18
-
 /* ============================================================================
  * C08 SettingRow list, C09 Toggle, C10 ChoiceValue (ui_setting_list.c)
  * ============================================================================ */
 
-#define UI_SETTING_MAX_ROWS 16
-/** Most bytes of a choice's value text kept (longer values are shortened with an ellipsis). */
-#define UI_SETTING_VALUE_MAX 48
-#define UI_ROW_PAD UI_S2
 #define UI_ROW_GLOW 12
 #define UI_ROW_GLOW_PCT 20
-/** The row shows FILL_ON for this long after it acted. */
-#define UI_ROW_PRESS_MS UI_D1_MS
 /** A vertical swipe on the pane moves the focus one row per this many pixels from touch-down. */
 #define UI_ROW_SWIPE_PX UI_ROW_H
-
-/* Toggle: a pill track with a UI_TOGGLE_BORDER border and a round knob inset UI_TOGGLE_INSET
- * from the track's inner edge; the knob travels UI_TOGGLE_TRAVEL; "On" or "Off" sits
- * UI_TOGGLE_TEXT_GAP after the track in a box UI_TOGGLE_TEXT_W wide. */
-#define UI_TOGGLE_W 48
-#define UI_TOGGLE_H UI_SHAPE_H_TRACK
-#define UI_TOGGLE_KNOB 16
-#define UI_TOGGLE_BORDER UI_LW2
-#define UI_TOGGLE_INSET UI_LW2
-#define UI_TOGGLE_TRAVEL 24
-#define UI_TOGGLE_TEXT_GAP UI_S2
-#define UI_TOGGLE_TEXT_W 24
 
 /* Info: the value is right-aligned at the row padding, at least UI_INFO_VALUE_GAP after the label.
  */
 #define UI_INFO_VALUE_GAP UI_S2
-/* Error status row (SPEC C08): a warning icon before the value and a rule at the row's left edge.
- */
-#define UI_SETTING_ERR_ICON 20
-#define UI_SETTING_ERR_ICON_GAP UI_S1
-#define UI_SETTING_ERR_RULE_W UI_LW2
-/* A row's in-use check (SPEC 3.7, Account ID): UI_OK, a warning icon's size, UI_SETTING_CHECK_GAP
- * before the value. An action's value ends UI_SETTING_ACTION_VALUE_GAP before its chevron. */
-#define UI_SETTING_CHECK_ICON UI_SETTING_ERR_ICON
-#define UI_SETTING_CHECK_GAP UI_S1
-#define UI_SETTING_ACTION_VALUE_GAP UI_S2
-/* A glyph inside a row label (the armed log out): this far from the words on either side. */
-#define UI_SETTING_GLYPH_GAP UI_S1
-/** A disabled row is drawn at this opacity. */
-#define UI_ROW_DISABLED_PCT 50
 /* A locked choice (SPEC 3.6, FPS Target at 1080p): no chevrons; a lock icon, the value and a T16
  * tag, as one group centred in the choice's value box. The icon is UI_SETTING_LOCK_ICON, its gap
  * to the value UI_SETTING_LOCK_GAP, and the tag UI_SETTING_LOCK_TAG_GAP after the value. */
@@ -749,14 +563,9 @@ typedef enum ui_face_t {
 #define UI_SETTING_LOCK_GAP UI_S1
 #define UI_SETTING_LOCK_TAG_GAP UI_S2
 
-/* Choice: a chevron box, the centred value, a chevron box. */
-#define UI_CHOICE_VALUE_W 224
-#define UI_CHOICE_ARROW 48
 #define UI_CHOICE_ARROW_ART 16
 /** The chevron is drawn as a line this thick (in art pixels) with round ends. */
 #define UI_CHOICE_ARROW_STROKE 1.5f
-/** Chevrons of a row that is not focused. */
-#define UI_CHOICE_ARROW_DIM_PCT 50
 
 /* ============================================================================
  * C24 ScrollIndicator (ui_scroll_indicator.c)
@@ -783,38 +592,6 @@ typedef enum ui_face_t {
 #define UI_TOAST_TEXT_MAX 96
 
 /* ============================================================================
- * Profile page (ui_profile.c, SPEC 3.7): the identity block under the group list
- * ============================================================================ */
-
-#define UI_IDENT_Y 376
-#define UI_IDENT_H 48
-#define UI_IDENT_PAD UI_S2
-#define UI_IDENT_GAP UI_S2
-#define UI_IDENT_AVATAR 48
-#define UI_IDENT_RING UI_LW2
-#define UI_IDENT_ICON 28
-/** The icon inside the avatar is drawn at this opacity. */
-#define UI_IDENT_ICON_PCT 85
-/** Bytes kept of the PSN Account ID shown in the identity block and the Account ID row. */
-#define UI_IDENT_ID_MAX UI_SETTING_VALUE_MAX
-
-/* ============================================================================
- * C03 ConnectingRing (ui_connecting_ring.c)
- * ============================================================================ */
-
-#define UI_RING_SIZE 128
-#define UI_RING_W UI_LW2
-/** The glow is baked into the ring texture, which is padded by this much on every side. */
-#define UI_RING_GLOW 12
-#define UI_RING_GLOW_PCT 45
-/** The room icon is half the ring. */
-#define UI_RING_ICON_PCT 50
-#define UI_RING_HALO 280
-/** The halo fades linearly from its centre to nothing at this radius (68% of the 280 box's
- * corner distance in the mock). */
-#define UI_RING_HALO_FADE_R 135
-
-/* ============================================================================
  * C16 Spinner and ProgressSteps (ui_spinner.c, ui_steps.c)
  * ============================================================================ */
 
@@ -824,18 +601,6 @@ typedef enum ui_face_t {
 #define UI_SPINNER_SMALL 16
 #define UI_SPINNER_SMALL_MS 800
 
-#define UI_STEPS_X 464
-#define UI_STEPS_Y 152
-#define UI_STEP_PAD UI_S1
-/** Marker column (dot, spinner or number), then UI_S2 before the text. */
-#define UI_STEP_MARKER_W 16
-#define UI_STEP_DOT 12
-#define UI_STEP_LINE UI_T20_LINE
-#define UI_STEP_CUR_LINE UI_T28_LINE
-#define UI_STEP_DETAIL_LINE UI_T16_LINE
-/** A glow behind the current step's title, reaching this far past the text. */
-#define UI_STEP_GLOW 12
-#define UI_STEP_GLOW_PCT 20
 /** Most steps ui_draw_steps() takes (the longest flow, ui_connecting_flow.h). */
 #define UI_STEPS_MAX 7
 
@@ -853,42 +618,28 @@ typedef enum ui_face_t {
 #define UI_BUTTON_SMALL_PAD UI_S2
 #define UI_BUTTON_PRESS_MS UI_D1_MS
 #define UI_BUTTON_DISABLED_PCT 45
-#define UI_BUTTON_GLOW 12
-#define UI_BUTTON_GLOW_PCT 20
 
 /* ============================================================================
  * C17 PinField (ui_pin_field.c) and the PIN screen (ui_pin.c, SPEC 3.2)
  * ============================================================================ */
 
-/* The number of digits is UI_PIN_DIGITS (ui_pin_digits.h). */
-#define UI_PIN_BOX_W 56
-#define UI_PIN_BOX_H 72
-#define UI_PIN_GAP 8
-/** The chevron boxes above and below the focused digit: hit and visible box, then the art. */
-#define UI_PIN_CHEV_W 56
-#define UI_PIN_CHEV_H 48
-#define UI_PIN_CHEV_ART 20
-/** The chevron stroke: the mock's 2 on a 24 grid, scaled to the art. */
-#define UI_PIN_CHEV_STROKE 1.7f
-/** Top of the row: the up chevron box. The digit boxes follow it, then the down chevron box. */
-#define UI_PIN_ROW_Y 224
-#define UI_PIN_BTN_Y 424
-#define UI_PIN_BTN_COUNT 3
-#define UI_PIN_BTN_GAP UI_S2
-#define UI_PIN_BORDER UI_LW2
-#define UI_PIN_GLOW 12
-#define UI_PIN_GLOW_PCT 20
+/* The number of digits is UI_PIN_DIGITS (ui_pin_digits.h). Beta 3 (mock-up 5): eight 36 x 48 boxes
+ * every 44 px from the content column's left edge, Pair and Back under them, as wide together as a
+ * list row (164 + 16 + 164 = UI_HM_LIST_W). */
+#define UI_PIN_BOX_W 36
+#define UI_PIN_BOX_H 48
+#define UI_PIN_PITCH 44
+#define UI_PIN_ROW_Y 192
+#define UI_PIN_BTN_Y 264
+#define UI_PIN_BTN_W 164
+#define UI_PIN_BTN_GAP 16
 /** The cursor of an empty focused box blinks over UI_PIN_BLINK_MS: full, then
  * UI_PIN_CURSOR_LOW_PCT. */
 #define UI_PIN_CURSOR_W 2
-#define UI_PIN_CURSOR_H 40
+#define UI_PIN_CURSOR_H 24
 #define UI_PIN_BLINK_MS 1000
 #define UI_PIN_CURSOR_LOW_PCT 20
-/** Digits and buttons of a field that is waiting for the console. */
 #define UI_PIN_LOCKED_PCT UI_BUTTON_DISABLED_PCT
-#define UI_PIN_PROMPT_Y 160
-/** Gap between the page title and the console name and address after it. */
-#define UI_PIN_SUB_GAP UI_S1
 /** Bytes kept of the console name and address line and of the prompt. */
 #define UI_PIN_TEXT_MAX 160
 
@@ -902,53 +653,10 @@ typedef enum ui_face_t {
 #define UI_QR_QUIET_MODULES 2
 
 /* ============================================================================
- * Phone login (ui_profile_login.c, SPEC 3.7): the pane the PlayStation Network group shows while
- * a login runs. The title is one line. Under it the QR slot sits at the left and the text column
- * fills the rest of the pane: the three steps, then the Code and URL lines under them. The two
- * buttons sit on their own row below, at least UI_S2 under the QR slot.
- * ============================================================================ */
-
-#define UI_LOGIN_TITLE_H 32
-#define UI_LOGIN_QR_Y (UI_BODY_Y + UI_LOGIN_TITLE_H + UI_S1)
-#define UI_LOGIN_STEPS_X (UI_PAGE_PANE_X + UI_QR_BOX + UI_S2)
-/** Right edge of the text column: the right edge of the pane. */
-#define UI_LOGIN_COLUMN_RIGHT (UI_PAGE_PANE_X + UI_PAGE_PANE_W)
-#define UI_LOGIN_STEP_COUNT 3
-#define UI_LOGIN_STEP_PITCH (UI_T16_LINE + UI_S1)
-/** Width of the step number column, and the gap around a glyph drawn inside a step. */
-#define UI_LOGIN_STEP_NUM_W 18
-#define UI_LOGIN_GLYPH_GAP 4
-/** Top of the Code line: UI_S2 under the last step. */
-#define UI_LOGIN_INFO_Y \
-  (UI_LOGIN_QR_Y + (UI_LOGIN_STEP_COUNT - 1) * UI_LOGIN_STEP_PITCH + UI_T16_LINE + UI_S2)
-#define UI_LOGIN_INFO_GAP UI_S2
-#define UI_LOGIN_BUTTONS_Y 432
-#define UI_LOGIN_BUTTON_GAP UI_S2
-
-/* ============================================================================
- * Connecting screen (ui_connecting.c, SPEC 3.4)
- * ============================================================================ */
-
-/** The art box: halo, spinner and ring are centred in it. */
-#define UI_CONN_ART_X 68
-#define UI_CONN_ART_Y 168
-#define UI_CONN_ART_W 320
-#define UI_CONN_ART_H 200
-#define UI_CONN_LOGO_H 32
-#define UI_CONN_LOGO_Y 384
-#define UI_CONN_CANCEL_Y 440
-
-/* ============================================================================
  * Reconnecting screen (ui_reconnecting.c, SPEC 3.4): the right column starts here, under the
  * same art box as Connecting
  * ============================================================================ */
 
-#define UI_RECON_X UI_STEPS_X
-#define UI_RECON_Y 168
-#define UI_RECON_LINE_H 32
-#define UI_RECON_BITRATE_H 40
-/** Gap above the "Attempt" and "Please wait..." lines. */
-#define UI_RECON_NOTE_GAP UI_S2
 /** Bitrate shown when no recovery bitrate is set yet (the old screen's fallback). */
 #define UI_RECON_DEFAULT_KBPS 800
 
@@ -1080,99 +788,119 @@ typedef enum ui_face_t {
 #define UI_PREWARM_FRAME_BUDGET_US 8000
 
 /* ============================================================================
- * VitaPlay Home (design of 20/12/2026, docs/design/ui-mocks/SPEC.md "VitaPlay Home")
+ * VitaPlay Home and pages: the beta 3 redesign (mock-ups of 22/12/2026, SPEC.md "Beta 3
+ * redesign"). One 8 px grid for every screen: an outer margin of 24, the top bar at y 16 to 48,
+ * the side menu from x 24 (184 wide, rule at x 220), the content from x 232 to 936 (704 wide),
+ * a page title at y 64, the body from y 112, the hint row at y 504. Rows are 48 high every 56;
+ * buttons 48 high; cards and rows R 12. Two-column pages: a list at x 232 (344 wide) and a card
+ * at x 600 (336 wide).
  * ============================================================================ */
 
-/* Side menu: rows of 44 px every 50 px from y 72, Quit apart at the bottom; a rule at x 218. */
+/* Top bar */
+#define UI_TB_MARK_X 40
+#define UI_TB_MARK_Y 20
+#define UI_TB_MARK 24 /* the mark's visible box */
+#define UI_TB_NAME_X 72
+#define UI_TB_RIGHT 936
+/* Side menu: rows of 48 every 56 from y 64, Quit apart at y 448; a rule at x 220. */
 #define UI_HM_MENU_X 24
-#define UI_HM_MENU_Y 72
-#define UI_HM_MENU_W 180
-#define UI_HM_MENU_ROW_H 44
-#define UI_HM_MENU_PITCH 50
-#define UI_HM_MENU_QUIT_Y 436
-#define UI_HM_MENU_ICON 20
+#define UI_HM_MENU_Y 64
+#define UI_HM_MENU_W 184
+#define UI_HM_MENU_ROW_H 48
+#define UI_HM_MENU_PITCH 56
+#define UI_HM_MENU_QUIT_Y 448
+#define UI_HM_MENU_ICON 24
 #define UI_HM_MENU_ICON_X 16
 #define UI_HM_MENU_TEXT_X 48
 #define UI_HM_MENU_BAR_W 3
 #define UI_HM_MENU_BAR_H 20
-#define UI_HM_RULE_X 218
-#define UI_HM_RULE_BOTTOM 480
+#define UI_HM_RULE_X 220
+#define UI_HM_RULE_BOTTOM 496
 /* Content column */
-#define UI_HM_CONTENT_X 240
-#define UI_HM_CONTENT_W 696
+#define UI_HM_CONTENT_X 232
+#define UI_HM_CONTENT_W 704
+#define UI_HM_CONTENT_RIGHT 936
 #define UI_HM_TITLE_Y 64
-#define UI_HM_TITLE_H 36
-#define UI_HM_BODY_Y 108
-/* Console hero card */
-#define UI_HM_HERO_H 224
-#define UI_HM_TILE_INSET 20
-#define UI_HM_TILE_W 150
-#define UI_HM_TILE_H 182
-#define UI_HM_HERO_TEXT_X 192 /* from the card's left */
+#define UI_HM_TITLE_H 32
+#define UI_HM_BODY_Y 112
+/* The chip at the right of a page title (PSN state, "Last 30 days", the Add console steps) */
+#define UI_HM_CHIP_Y 68
+#define UI_HM_CHIP_H 24
+/* Console hero card: (232, 112) 704 x 216, its tile (248, 128) 152 x 184, the text at x 424 */
+#define UI_HM_HERO_H 216
+#define UI_HM_TILE_INSET 16
+#define UI_HM_TILE_W 152
+#define UI_HM_TILE_H 184
+#define UI_HM_TILE_LOGO_H 30
+#define UI_HM_HERO_TEXT_X 192 /* from the card's left: x 424 */
+#define UI_HM_HERO_NAME_DY 12 /* name, Poppins 28, line 36: y 124 */
+#define UI_HM_HERO_STATUS_DY 52
+#define UI_HM_HERO_SETUP_DY 84
+#define UI_HM_HERO_LAST_DY 112
 #define UI_HM_BTN_H 48
-#define UI_HM_BTN_CONNECT_W 140
-#define UI_HM_BTN_OPTIONS_W 132
-#define UI_HM_BTN_GAP 12
-#define UI_HM_BTN_Y 152 /* from the card's top */
-/* Console card row */
-#define UI_HM_ROW_LABEL_Y 342
-#define UI_HM_CARD_Y 368
-#define UI_HM_CARD_W 160
-#define UI_HM_CARD_H 96
-#define UI_HM_CARD_GAP 12
-#define UI_HM_CARDS_VISIBLE 4
-/* Lists of the other sections, and the Help card */
+#define UI_HM_BTN_CONNECT_W 144
+#define UI_HM_BTN_OPTIONS_W 136
+#define UI_HM_BTN_WIDE_W 184
+#define UI_HM_BTN_GAP 16
+#define UI_HM_BTN_DY 152 /* from the card's top: y 264 */
+/* Console card row: the label at y 344, cards 164 x 120 every 180 from y 376 */
+#define UI_HM_ROW_LABEL_Y 344
+#define UI_HM_CARD_Y 376
+#define UI_HM_CARD_W 164
+#define UI_HM_CARD_H 120
+#define UI_HM_CARD_PITCH 180
+/* Two-column pages: rows of 48 every 56 from y 112 in a 344 wide list, a card at x 600 */
 #define UI_HM_LIST_W 344
-#define UI_HM_LIST_ROW_H 52
-#define UI_HM_LIST_PITCH 60
-#define UI_HM_HELP_CARD_X 600
-#define UI_HM_HELP_CARD_W 336
-/* Sessions */
-#define UI_HM_STAT_H 76
-#define UI_HM_SESS_ROW_H 44
-#define UI_HM_SESS_PITCH 50
-#define UI_HM_SESS_VISIBLE 5
+#define UI_HM_LIST_ROW_H 48
+#define UI_HM_LIST_PITCH 56
+#define UI_HM_LIST_VISIBLE 7
+#define UI_HM_ROW_PAD 16
+#define UI_HM_SIDE_X 600
+#define UI_HM_SIDE_W 336
+#define UI_HM_SIDE_H 384
+#define UI_HM_SIDE_PAD 20
 /* Fills: cards and rows at 3 % white, focused at 8 %, borders at 7 %, the rule at 8 %. */
 #define UI_HM_CARD_FILL UI_WHITE_PCT(3)
 #define UI_HM_CARD_FOCUS_FILL UI_WHITE_PCT(8)
 #define UI_HM_CARD_BORDER UI_WHITE_PCT(7)
+#define UI_HM_SIDE_FILL RGBA8(0x10, 0x13, 0x1A, 0xEB)
 #define UI_HM_RULE UI_WHITE_PCT(8)
 #define UI_HM_MENU_FOCUS_FILL UI_WHITE_PCT(6)
 #define UI_HM_FOCUS_RING UI_WHITE_PCT(100)
 #define UI_HM_TILE_FILL RGBA8(0x16, 0x1B, 0x24, 0xFF)
 #define UI_HM_BTN_FILL UI_WHITE_PCT(8)
+#define UI_HM_CHIP_FILL UI_WHITE_PCT(6)
+#define UI_HM_DASH UI_WHITE_PCT(18)
+#define UI_INTERNET RGBA8(0xA9, 0xB2, 0xFF, 0xFF)
 /* The content fades and rises in over this long when a section opens. */
 #define UI_HM_ENTER_MS 180
 #define UI_HM_ENTER_RISE 8
 
-/* VitaPlay Settings page (SPEC "Settings pages"): L/R tabs, rows of 52 px every 60 px, the
- * description in a card, and the value picker as a sheet on the right. */
-#define UI_ST_X 64
-#define UI_ST_W 832
-#define UI_ST_TAB_Y 62
-#define UI_ST_TAB_H 28
-#define UI_ST_TAB_PAD 14
+/* Settings, inside Home's content: a row of tabs at y 64, the list and the card below. */
+#define UI_ST_TAB_Y 64
+#define UI_ST_TAB_H 32
+#define UI_ST_TAB_PAD 12
 #define UI_ST_TAB_GAP 4
 #define UI_ST_TAB_FILL UI_WHITE_PCT(10)
-#define UI_ST_ROW_Y 108
-#define UI_ST_ROW_H 52
-#define UI_ST_ROW_PITCH 60
-#define UI_ST_ROWS_VISIBLE 5
-#define UI_ST_TEXT_X 20
-#define UI_ST_DESC_Y 412
-#define UI_ST_DESC_H 76
-#define UI_ST_SWITCH_W 44
-#define UI_ST_PICK_X 550
-#define UI_ST_PICK_Y 132
-#define UI_ST_PICK_H 58
-#define UI_ST_PICK_PITCH 66
-#define UI_ST_PICK_VISIBLE 5
-#define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 115)
+#define UI_ST_SWITCH_W 40
+/* The sheet on the right (quick settings, value picker): (568, 64) 368 x 432, near-black */
+#define UI_SHEET_X 568
+#define UI_SHEET_Y 64
+#define UI_SHEET_W 368
+#define UI_SHEET_H 432
+#define UI_SHEET_PAD 16
+#define UI_SHEET_ROW_Y 136
+#define UI_SHEET_ROWS_VISIBLE 5
+#define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 128)
 #define UI_ST_PICK_FILL RGBA8(0x0B, 0x0D, 0x12, 0xF7)
+/* Messages (C11 popups): one opaque card, 448 wide, centred */
+#define UI_MSG_FILL RGBA8(0x0E, 0x11, 0x17, 0xFF)
+#define UI_MSG_BORDER UI_WHITE_PCT(12)
+#define UI_MSG_SCRIM RGBA8(0, 0, 0, 140)
 
 /* VitaPlay start-up (ui_splash_anim.h): the mark 110 px high centred at (480, 230), "VitaPlay" in
  * Poppins 40 centred at y 330, the light bar 120 x 2 at y 372. The flight ends on the top bar's
- * mark (UI_MARGIN_X, UI_TOP_Y + (UI_TOPBAR_H - UI_TOPBAR_MARK) / 2, UI_TOPBAR_MARK). */
+ * mark (centre UI_TOPBAR_MARK_CX, UI_TOPBAR_MARK_CY, texture box UI_TOPBAR_MARK). */
 #define UI_SPLASH_MARK_SIZE 110
 #define UI_SPLASH_MARK_CY 230
 #define UI_SPLASH_WORD_Y 312
@@ -1180,15 +908,16 @@ typedef enum ui_face_t {
 #define UI_SPLASH_BAR_W 120
 #define UI_SPLASH_BAR_Y 372
 
-/* VitaPlay Connecting screen (ui_connecting.c): the tile at (120, 120), the text column at x 320 */
-#define UI_CN_TILE_X 120
+/* VitaPlay Connecting screen (ui_connecting.c, mock-up 12): the tile at (232, 112) as on Home, the
+ * text at x 424, the steps every 32 from y 192, the bar at y 296. */
+#define UI_CN_TILE_X 232
 #define UI_CN_TILE_Y 112
-#define UI_CN_TEXT_X 320
-#define UI_CN_NAME_Y 110
-#define UI_CN_NAME_W 560
-#define UI_CN_STEPS_Y 210
-#define UI_CN_STEP_PITCH 31
-#define UI_CN_BAR_W 440
+#define UI_CN_TEXT_X 424
+#define UI_CN_NAME_Y 108
+#define UI_CN_NAME_W 512
+#define UI_CN_STEPS_Y 192
+#define UI_CN_STEP_PITCH 32
+#define UI_CN_BAR_W 512
 /* VitaPlay Reconnecting screen (ui_reconnecting.c): one centred card. */
 #define UI_RC_CARD_W 440
 #define UI_RC_CARD_H 128

@@ -126,11 +126,7 @@ static void draw_check(int x, int y, int size, uint32_t color) {
                                  ui_layer_color(color));
 }
 
-void ui_list_popup_draw_row(const UiListRow *row, bool focused, UiRect r) {
-  ui_list_popup_draw_row_inset(row, focused, r, 0);
-}
-
-void ui_list_popup_draw_row_inset(const UiListRow *row, bool focused, UiRect r, int label_inset) {
+static void draw_row_inset(const UiListRow *row, bool focused, UiRect r, int label_inset) {
   const int text_x = r.x + UI_LISTPOP_ROW_PAD + label_inset;
   const int right = r.x + r.w - UI_LISTPOP_ROW_PAD;
 
@@ -150,6 +146,10 @@ void ui_list_popup_draw_row_inset(const UiListRow *row, bool focused, UiRect r, 
                                  label_right - ui_text_face_width(UI_FACE_T16, row->right_label),
                                  r.y, r.h, UI_TEXT_3, row->right_label);
   }
+}
+
+void ui_list_popup_draw_row(const UiListRow *row, bool focused, UiRect r) {
+  draw_row_inset(row, focused, r, 0);
 }
 
 /** Draw grid cell @i, @dy pixels below its place (the matrix in SPEC C12: focus and current are

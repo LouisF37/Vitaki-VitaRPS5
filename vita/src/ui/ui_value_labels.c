@@ -40,43 +40,40 @@ const char *ui_label_fps(ChiakiVideoFPSPreset preset) {
   }
 }
 
+/* Beta 3: "Max+ · 8 Mbit/s", short enough for a 344 px row beside its label (mock-up 3). */
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
   switch (mode) {
     case VITA_LATENCY_MODE_ULTRA_LOW:
-      return "Ultra Low (~1.5 Mbps)";
+      return "Ultra Low \xC2\xB7 1.5 Mbit/s";
     case VITA_LATENCY_MODE_LOW:
-      return "Low (~2.5 Mbps)";
+      return "Low \xC2\xB7 2.5 Mbit/s";
     case VITA_LATENCY_MODE_HIGH:
-      return "High (~4.5 Mbps)";
+      return "High \xC2\xB7 4.5 Mbit/s";
     case VITA_LATENCY_MODE_MAX:
-      return "Max (~6 Mbps)";
+      return "Max \xC2\xB7 6 Mbit/s";
     case VITA_LATENCY_MODE_MAX_PLUS:
-      return "Max+ (~8 Mbps)";
+      return "Max+ \xC2\xB7 8 Mbit/s";
     case VITA_LATENCY_MODE_EXTREME:
-      return "Extreme (~10 Mbps)";
+      return "Extreme \xC2\xB7 10 Mbit/s";
     case VITA_LATENCY_MODE_BALANCED:
     default:
-      return "Balanced (~3.5 Mbps)";
+      return "Balanced \xC2\xB7 3.5 Mbit/s";
   }
 }
 
 const char *ui_label_away_bitrate(int away_bitrate, VitaChiakiLatencyMode home_mode) {
   if (away_bitrate >= 0 && away_bitrate < VITA_LATENCY_MODE_COUNT)
     return ui_label_latency_mode((VitaChiakiLatencyMode)away_bitrate);
-  /* Auto: the bitrate it gives for the current Latency Mode, e.g. "Auto (~4.5 Mbps)". Formatted
+  /* Auto: the bitrate it gives for the current Latency Mode, e.g. "Auto · 4.5 Mbit/s". Formatted
    * into a static buffer: only the UI thread calls this, and no memory is allocated. */
   static char auto_label[32];
   const unsigned int kbps = latency_policy_away_kbps(home_mode, VITA_AWAY_BITRATE_AUTO);
   if (kbps % 1000u == 0)
-    snprintf(auto_label, sizeof(auto_label), "Auto (~%u Mbps)", kbps / 1000u);
+    snprintf(auto_label, sizeof(auto_label), "Auto \xC2\xB7 %u Mbit/s", kbps / 1000u);
   else
-    snprintf(auto_label, sizeof(auto_label), "Auto (~%u.%u Mbps)", kbps / 1000u,
+    snprintf(auto_label, sizeof(auto_label), "Auto \xC2\xB7 %u.%u Mbit/s", kbps / 1000u,
              (kbps % 1000u) / 100u);
   return auto_label;
-}
-
-const char *ui_label_on_off(bool on) {
-  return on ? "On" : "Off";
 }
 
 const char *ui_label_background(VitaChiakiBackground background) {
@@ -114,64 +111,6 @@ const char *ui_label_theme(VitaChiakiTheme theme) {
     default:
       return "Ocean";
   }
-}
-
-VitaChiakiHost *ui_profile_reference_host(void) {
-  if (context.active_host) {
-    return context.active_host;
-  }
-
-  int selected = ui_cards_get_selected_index();
-  int host_idx = 0;
-  VitaChiakiHost *first_host = NULL;
-  for (int i = 0; i < MAX_CONTEXT_HOSTS; i++) {
-    VitaChiakiHost *host = context.hosts[i];
-    if (!host) {
-      continue;
-    }
-    if (!first_host) {
-      first_host = host;
-    }
-    if (host_idx == selected) {
-      return host;
-    }
-    host_idx++;
-  }
-
-  return first_host;
-}
-
-UiConnectionWords ui_connection_words(const VitaChiakiHost *host) {
-  UiConnectionFacts facts = {0};
-  if (host) {
-    /* The card mapping decides discovered / standby for Home's list; reuse it. */
-    ConsoleCardInfo card;
-    ui_cards_map_host((VitaChiakiHost *)host, &card);
-    facts = (UiConnectionFacts){
-        .selected = true,
-        .registered = card.is_registered,
-        .discovered = card.is_discovered,
-        .standby = card.state == CONSOLE_CARD_STATE_STANDBY,
-        .psn_source = host->source == VITA_HOST_SOURCE_PSN_REMOTE,
-        .manual = (host->type & MANUALLY_ADDED) != 0,
-        .internet_ok = card.has_internet && psn_auth_token_is_valid((uint64_t)time(NULL)),
-    };
-  }
-  return ui_console_connection_words(&facts);
-}
-
-/* Read only the host's inline snapshot fields (display_name/hostname) -- never
- * discovery_state->host_name/host_addr or registered_state->server_nickname, which are
- * upstream heap structs the discovery thread may free/re-strdup concurrently. display_name
- * already encodes the discovery-name > registered-nickname > hostname precedence. */
-const char *ui_connection_console_name(const VitaChiakiHost *host) {
-  if (host && host->display_name[0]) {
-    return host->display_name;
-  }
-  if (host && host->hostname[0]) {
-    return host->hostname;
-  }
-  return "Not selected";
 }
 
 const char *ui_connection_console_ip(const VitaChiakiHost *host) {

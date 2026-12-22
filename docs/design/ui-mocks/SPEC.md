@@ -1,3 +1,50 @@
+# VitaPlay beta 3 redesign (Louis, 22/12/2026)
+
+This section overrides everything below it. The goal, in Louis's words: "un parcours utilisateur plus ergonomique, un alignement parfait et on enlève les restes de VitaRPS5". The 13 mock-ups were shown as images in the chat of 22/12/2026 (1-home to 13-stream-menu, 7-grid the grid) and approved before the build. The screens are drawn from one kit (`ui_kit.c`) on one grid (`UI_HM_*`, `UI_SHEET_*` in `ui_theme.h`).
+
+## Grid (mock-up 7)
+
+- Edges at x 24 and 936. Top bar: the mark centred at (52, 32), "VitaPlay" in Poppins 20 at x 72; at the right edge the Wi-Fi bars, the battery as "86 %" and the clock.
+- Menu: x 24, 184 wide, rows of 48 every 56 from y 64, Quit at y 448; a 1 px rule at x 220 from y 64 to 496.
+- Content: x 232 to 936. Page title in Poppins 20 at y 64 (32 high), a chip at the right of the title row (y 68, 24 high), body from y 112.
+- Lists: 344 wide from x 232, rows of 48 every 56, seven in view. Side card: x 600, 336 x 384, padded 20. Sheets (Quick settings, the value picker, console Options): (568, 64), 368 x 432, rows from y 136, five in view.
+- Hint row at y 504, 24 high, left-aligned from x 232 on every screen; a hint's tap area reaches 8 px past it.
+- Faces: Poppins 20 for page titles and card titles, 28 for the console's name; Inter 14 and 16 for text. Focus is the 2 px white ring 3 px outside a card, a row or a pill.
+
+## Home
+
+- **Menu**: Consoles, Sessions, Settings, Help, and Quit apart. Controller and Profile are no longer sections: Controller is a Settings tab, Profile became Settings > Account.
+- **Consoles** (mock-up 1): the title and a PSN chip; the console card 704 x 216: a 152 x 184 tile with the PS5 or PS4 wordmark, the name in Poppins 28, the status and route ("Ready · Local network · Internet"), the settings that the next connection will use and Triangle Change, the last session, then Connect (Wake at rest, Please wait in cooldown) and Options. Below, "Your consoles": 164 x 120 cards every 180, then a dashed Add console card. Triangle opens Quick settings, Square the console's Options.
+- **A console away from this network** (mock-up 8): every registered console that discovery does not show gets its own card ("Not found"); its card says "Not on this network" and what to do, and its button is Sign in to PSN (opens Settings > Account) or, signed in, Look over the Internet (refreshes the PSN consoles).
+- **No console yet**: the card says so, its tile shows the plus, and its button is Add console.
+- **Quick settings** (mock-up 2): a sheet with Quality, Bitrate at home, Bitrate away, Display, Statistics on screen, then Connect and All settings. Values change in place; All settings opens Settings > Video.
+- **Options** (Square, or the Options button): the same sheet, with the console's name and its rows (Wake and connect or Connect, Connect via, Re-pair, Change icon).
+- **Add a console** (mock-up 5), in three steps shown by a chip (Find, Pair, Done): Find lists the consoles found on the network, with a card "On the PS5" (the menu path, and the PS4's) and an Enter an IP address row; Pair is the PIN screen inside the same page: "Pair <name>", eight boxes, Pair and Back, and the card ("On the PS4" for a PS4). The Vita's number keypad opens by itself, and again on Cross or a tap on a box; once eight digits are typed Pair has the focus. The D-pad still works (Left and Right choose a box, Up and Down change it); Circle deletes a digit, then goes back. Done is the result message.
+- **Sessions** (mock-up 9): the streams of the last 30 days as rows (when, minutes, bitrate start → end), and the focused stream's card: duration, delay on the Vita, pictures shown, round trip, bitrate start → end, what started it (Connect, Auto relaunch, Relaunch now, Reconnect), freezes.
+- **Help** (mock-up 10): six topics as rows, the focused topic's numbered steps in the card; About lists the version, Chiaki, Vitaki, VitaRPS5 and the licences.
+
+## Settings (mock-ups 3, 4, 11)
+
+- Inside Home's frame: the menu stays, a row of tabs (Video, Network, Display, Controller, Account, Appearance, Advanced) changed with L and R or a tap, the rows on the left, the focused row's card on the right (its description, and per row: the bitrate it gives, a Recommended tag, a tip, the controller diagram, or the PlayStation Network sign-in).
+- A value row opens the value picker sheet; a toggle switches in place; a row value never runs into its label (it is shortened with an ellipsis). Bitrates read "Max · 6 Mbit/s".
+- **Network** shows This Vita (its address) and Wi-Fi (signal and channel) under Auto Discovery.
+- **Controller**: Button Layout (Custom 1, 2 or 3, with the diagram in the card), Edit Layout (the full Edit Layout page), Microphone, Mic Button On Screen, Motion Deadband, Circle Confirms.
+- **Account** (mock-up 4): PlayStation Network (Sign in, then Signed in, where Cross refreshes the consoles), Account ID (From this Vita or Typed in), Typed Account ID only with Typed in, Read Account ID Again only while the Vita's own ID is missing, Play over the Internet, and Sign Out when signed in (Cross twice). While the phone sign-in runs the card shows the code at 2 px a module (1 px would fit beside the steps but does not scan reliably), then the three steps; Cross on the row pastes the address, Square cancels; an address PlayStation refuses is said in the card.
+- **Edit Layout** keeps its page; its header follows the grid (back chevron at 24, title in Poppins 20 at 72).
+
+## Messages (mock-up 6)
+
+- One message style for every popup: an opaque card 448 wide at x 256 over a 55 % black scrim, a 32 px icon, the title in Poppins 20, the text in Inter 14 under the title, up to three 128 px buttons right-aligned at the bottom, the right-most one the accent. A message is as tall as its text and centred; list popups keep their sizes.
+- "Could not connect" offers Use Internet besides Close and Try again when the console also has an Internet route.
+
+## Connecting (mock-up 12)
+
+- The tile at (232, 112), the name in Poppins and the route; the steps every 32 px from y 192: a green check when done, the turning arc for the current one (its detail and seconds at the right edge), a grey ring to come; a 4 px bar 512 wide; then what the stream will be, or over the Internet that the first picture takes 20 to 50 s.
+
+## Removed (VitaRPS5 and earlier VitaPlay residue)
+
+- The Profile page, the group list and setting pane of the old Settings pages, the XMB list, the info panel, the Pair new device popup, the gradient Options column, the PIN screen's chevrons and Clear digit button, the steps list of the old Connecting screen, the page icons except the lock, and the icons only they used (`assets/icons/` video, network, display, appearance, controls, advanced, account, connection, slot1 to 3, search, quit, psn, controller, profile, battery, nav_controller, nav_profile, page_* but page_lock). About 150 unused size constants left `ui_theme.h`.
+
 # VitaPlay redesign (Louis, 20/12/2026)
 
 This section overrides everything below it. The goal: nothing left of VitaRPS5's look except the Legacy VitaRPS5 background; modern, sober, in the PlayStation tradition, light on the Vita. The mock-ups were shown as images and videos in the chat of 20/12/2026 (0-home to 11-picker, the navigation, waves and animations videos).

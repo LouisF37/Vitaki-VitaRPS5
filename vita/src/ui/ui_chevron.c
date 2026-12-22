@@ -5,6 +5,8 @@
 
 #include "ui/ui_chevron.h"
 
+#include <stdbool.h>
+
 #include "ui/ui_bake.h"
 
 /** The mock's grid: the right chevron is (9,5) (16,12) (9,19) on 24 x 24; the left one mirrors it.

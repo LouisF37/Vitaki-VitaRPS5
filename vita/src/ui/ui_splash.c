@@ -196,8 +196,8 @@ static void draw_layer(uint64_t now_us) {
 
   /* The mark: from 110 px at the centre to the top bar's mark. */
   const float size = lerpf((float)UI_SPLASH_MARK_SIZE, (float)UI_TOPBAR_MARK, f.fly);
-  const float end_x = (float)UI_MARGIN_X + UI_TOPBAR_MARK / 2.0f;
-  const float end_y = (float)(UI_TOP_Y + UI_TOPBAR_H / 2);
+  const float end_x = (float)UI_TOPBAR_MARK_CX;
+  const float end_y = (float)UI_TOPBAR_MARK_CY;
   const float cx = lerpf(VITA_WIDTH / 2.0f, end_x, f.fly);
   const float cy = lerpf((float)UI_SPLASH_MARK_CY, end_y, f.fly);
   const float x0 = cx - size / 2.0f, y0 = cy - size / 2.0f;

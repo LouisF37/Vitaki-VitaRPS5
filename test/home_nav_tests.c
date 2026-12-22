@@ -34,8 +34,8 @@ static void test_menu_goes_up_and_down(void) {
   set_shapes(2, 0);
   assert(home_nav_key(&n, HOME_KEY_DOWN, shapes) == HOME_NAV_SECTION);
   assert(n.section == HOME_SEC_SESSIONS && n.zone == HOME_ZONE_MENU);
-  assert(home_nav_key(&n, HOME_KEY_DOWN, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_CONTROLLER);
-  assert(home_nav_key(&n, HOME_KEY_LEFT, shapes) == HOME_NAV_NONE && n.section == HOME_SEC_CONTROLLER);
+  assert(home_nav_key(&n, HOME_KEY_DOWN, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_SETTINGS);
+  assert(home_nav_key(&n, HOME_KEY_LEFT, shapes) == HOME_NAV_NONE && n.section == HOME_SEC_SETTINGS);
   assert(home_nav_key(&n, HOME_KEY_UP, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_SESSIONS);
   assert(home_nav_key(&n, HOME_KEY_UP, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_CONSOLES);
   assert(home_nav_key(&n, HOME_KEY_UP, shapes) == HOME_NAV_NONE); /* no wrap */
@@ -97,11 +97,11 @@ static void test_l_r_from_anywhere(void) {
   home_nav_key(&n, HOME_KEY_CONFIRM, shapes);
   assert(home_nav_key(&n, HOME_KEY_NEXT, shapes) == HOME_NAV_SECTION);
   assert(n.section == HOME_SEC_SESSIONS && n.zone == HOME_ZONE_MENU); /* empty: menu */
-  assert(home_nav_key(&n, HOME_KEY_NEXT, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_CONTROLLER);
+  assert(home_nav_key(&n, HOME_KEY_NEXT, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_SETTINGS);
   n.zone = HOME_ZONE_CONTENT;
   assert(home_nav_key(&n, HOME_KEY_NEXT, shapes) == HOME_NAV_SECTION);
-  assert(n.section == HOME_SEC_SETTINGS && n.zone == HOME_ZONE_CONTENT);
-  assert(home_nav_key(&n, HOME_KEY_PREV, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_CONTROLLER);
+  assert(n.section == HOME_SEC_HELP && n.zone == HOME_ZONE_CONTENT);
+  assert(home_nav_key(&n, HOME_KEY_PREV, shapes) == HOME_NAV_SECTION && n.section == HOME_SEC_SETTINGS);
 }
 
 /* catches: a console removed while its card was focused leaving the focus outside the row. */

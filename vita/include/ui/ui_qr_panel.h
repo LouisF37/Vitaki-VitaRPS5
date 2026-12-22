@@ -43,6 +43,10 @@ bool ui_qr_panel_set_url(const char *url);
 /** ui_qr_panel_ready() - True when a QR code for the current URL is ready to draw. */
 bool ui_qr_panel_ready(void);
 
+/** Side of the white plate in px (the slot while there is no code), and its offset in the slot. */
+int ui_qr_panel_plate_px(void);
+int ui_qr_panel_plate_inset(void);
+
 /**
  * ui_qr_panel_draw() - Draw the panel with its top-left corner at (@x, @y), UI_QR_BOX square.
  * @show: Draw the QR code; otherwise (or when it is not ready) the "QR hidden" box.

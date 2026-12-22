@@ -2,12 +2,13 @@
  * @file ui_connecting.c
  * @brief Connecting / Waking screen (VitaPlay redesign of 20/12/2026)
  *
- * The console's tile on the left (PS5 or PS4 wordmark; its edge takes the warning or error colour
- * while the console says it is retrying or failing), its name and the route, then the steps of the
- * flow (done: a green check; current: a breathing accent dot; to come: a grey ring), a progress
- * line with a light running along the part done, and what the stream will be (resolution, frame
- * rate, bitrate step, display mode). Circle, or a tap on its hint, cancels. VitaRPS5's ring and
- * spinner are no longer used here.
+ * Mock-up 12 (Beta 3). The console's tile on the left (PS5 or PS4 wordmark; its edge takes the
+ * warning or error colour while the console says it is retrying or failing), its name and the
+ * route, then the steps of the flow (done: a green check; current: the small spinner, with its
+ * detail and seconds at the right; to come: a grey ring), a 4 px progress bar with a light running
+ * along the part done, and a note: what the stream will be (resolution, frame rate, bitrate step,
+ * display mode), or over the Internet how long the first picture takes. Circle, or a tap on its
+ * hint, cancels.
  */
 
 #include "ui/ui_connecting.h"
@@ -156,31 +157,31 @@ static void draw_tile(const VitaChiakiHost *host) {
                     UI_TEXT);
 }
 
-/* A green check in a soft disc (done), a breathing accent dot (current), a grey ring (to come). */
-static void draw_step_icon(int cx, int cy, int state, float breathe) {
+/* Mock-up 12: a green check in a soft disc (done), the spinner (current), a grey ring (to come),
+ * each 20 px. */
+static void draw_step_icon(int cx, int cy, int state) {
   if (state < 0) {
-    ui_draw_circle(cx, cy, 8, ui_color_scale_alpha(UI_OK, 0.18f));
-    const float xs[3] = {cx - 3.5f, cx - 1.2f, cx + 3.5f};
-    const float ys[3] = {cy + 0.2f, cy + 2.5f, cy - 2.5f};
+    ui_draw_circle(cx, cy, 10, ui_color_scale_alpha(UI_OK, 0.18f));
+    const float xs[3] = {cx - 4.0f, cx - 1.2f, cx + 4.0f};
+    const float ys[3] = {cy + 0.2f, cy + 3.0f, cy - 3.0f};
     static const uint8_t OK_RGB[3] = {0x4E, 0xE0, 0x9A};
     ui_bg_stroke(&s_mesh, xs, ys, 3, OK_RGB, 1.0f, 1.8f, 0.0f, 0.0f);
   } else if (state == 0) {
-    ui_draw_circle(cx, cy, 5, ui_color_scale_alpha(UI_ACCENT, 0.55f + 0.45f * breathe));
+    ui_spinner_draw_arc(cx, cy, UI_ACCENT);
   } else {
-    ui_draw_circle_outline(cx, cy, 5, UI_TEXT_3);
+    ui_draw_circle_outline(cx, cy, 9, UI_TEXT_3);
   }
 }
+
+static const char NOTE_INTERNET[] = "Over the Internet, the first picture takes 20 to 50 s.";
 
 /* What the stream will be: "540p · 60 FPS · Max · Smooth". */
 static void footer_text(char *out, size_t size) {
   const char *mode = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH   ? "Smooth"
                      : context.config.display_mode == VITA_DISPLAY_MODE_LOWEST ? "Lowest latency"
                                                                                : "Current";
-  char lat[32];
-  snprintf(lat, sizeof(lat), "%s", ui_label_latency_mode(context.config.latency_mode));
-  char *paren = strchr(lat, ' ');
-  if (paren && paren[1] == '(')
-    *paren = '\0';
+  /* "Max · 6 Mbit/s" (ui_label_latency_mode()) */
+  const char *lat = ui_label_latency_mode(context.config.latency_mode);
   snprintf(out, size, "%s \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %s",
            ui_label_resolution(context.config.resolution),
            ui_label_fps(host_resolution_forces_30fps(context.config.resolution)
@@ -197,26 +198,35 @@ static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, i
     s_step_us = now;
   }
   const float t_s = (float)(now % 100000000ULL) / 1000000.0f;
-  const float breathe = 0.5f + 0.5f * sinf(t_s * 3.3f);
   ui_bg_mesh_reset(&s_mesh, 0.5f);
 
   draw_tile(host);
   const int x = UI_CN_TEXT_X;
   if (s_name[0])
-    ui_text_draw_face_centered_v(UI_FACE_T28, x, UI_CN_NAME_Y, 40, UI_TEXT, s_name);
-  ui_text_draw_face_centered_v(UI_FACE_T16, x, UI_CN_NAME_Y + 40, 24, UI_TEXT_3,
+    ui_text_draw_face_centered_v(UI_FACE_T28, x, UI_CN_NAME_Y, 32, UI_TEXT, s_name);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_CN_NAME_Y + 40, 24, UI_TEXT_2,
                                ui_connecting_flow_title(flow, step));
 
+  /* Rows UI_CN_STEP_PITCH apart from UI_CN_STEPS_Y, 24 high; the icon is centred in its 20 px
+   * column, the title after it, and the current step's detail and seconds at the right edge. */
   for (int i = 0; i < count; i++) {
     const int y = UI_CN_STEPS_Y + i * UI_CN_STEP_PITCH;
     const int state = i < step ? -1 : (i == step ? 0 : 1);
-    draw_step_icon(x + 9, y, state, breathe);
-    ui_text_draw_face_centered_v(UI_FACE_T16, x + 30, y - 12, 24, state > 0 ? UI_TEXT_3 : UI_TEXT,
+    draw_step_icon(x + 10, y + 12, state);
+    ui_text_draw_face_centered_v(UI_FACE_T16, x + 32, y, 24, state > 0 ? UI_TEXT_3 : UI_TEXT,
                                  steps[i].title);
-    if (state <= 0 && steps[i].detail && steps[i].detail[0]) {
-      const int w = ui_text_face_width(UI_FACE_T14, steps[i].detail);
-      ui_text_draw_face_centered_v(UI_FACE_T14, x + UI_CN_BAR_W - w, y - 12, 24, UI_TEXT_3,
-                                   steps[i].detail);
+    if (state == 0) {
+      char right[64];
+      const int secs = (int)((now - s_step_us) / 1000000ULL);
+      if (steps[i].detail && steps[i].detail[0])
+        snprintf(right, sizeof(right), secs >= 2 ? "%s \xC2\xB7 %d s" : "%s", steps[i].detail,
+                 secs);
+      else
+        snprintf(right, sizeof(right), secs >= 2 ? "%d s" : "", secs);
+      if (right[0]) {
+        const int w = ui_text_face_width(UI_FACE_T14, right);
+        ui_text_draw_face_centered_v(UI_FACE_T14, x + UI_CN_BAR_W - w, y, 24, UI_TEXT_3, right);
+      }
     }
   }
 
@@ -225,20 +235,25 @@ static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, i
   float p = count > 0 ? ((float)step + 0.9f * in_step) / (float)count : 0.0f;
   if (p > 1.0f)
     p = 1.0f;
-  const int bar_y = UI_CN_STEPS_Y + count * UI_CN_STEP_PITCH + 4;
+  /* Mock-up 12: 4 px, 16 px under the last row (296 with three steps), the note 16 px under it. */
+  const int bar_y = UI_CN_STEPS_Y + count * UI_CN_STEP_PITCH + 8;
   const UiRgb acc = ui_theme_current()->accent;
   const uint8_t accent[3] = {acc.r, acc.g, acc.b};
   static const uint8_t WHITE_RGB[3] = {255, 255, 255};
-  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, (float)UI_CN_BAR_W, 2.0f, WHITE_RGB, 0.10f);
-  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 2.0f, accent, 1.0f);
+  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, (float)UI_CN_BAR_W, 4.0f, WHITE_RGB, 0.10f);
+  ui_bg_rect(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 4.0f, accent, 1.0f);
   const float phase = fmodf(t_s / 1.2f, 1.0f);
   if (p > 0.05f)
-    ui_bg_light_bar(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 2.0f, phase, accent, 0.9f);
+    ui_bg_light_bar(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 4.0f, phase, accent, 0.9f);
   ui_bg_mesh_draw(&s_mesh, 1.0f);
 
   char footer[96];
-  footer_text(footer, sizeof(footer));
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, bar_y + 12, 24, UI_TEXT_3, footer);
+  const bool internet = flow == UI_FLOW_INTERNET || flow == UI_FLOW_INTERNET_STANDBY;
+  if (internet)
+    snprintf(footer, sizeof(footer), "%s", NOTE_INTERNET);
+  else
+    footer_text(footer, sizeof(footer));
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, bar_y + 4 + 12, 20, UI_TEXT_3, footer);
 }
 
 bool ui_connecting_frame(void) {

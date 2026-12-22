@@ -12,7 +12,7 @@
 #include "ui/ui_animation.h"
 #include "ui/ui_chrome_layout.h"
 #include "ui/ui_constants.h"
-#include "ui/ui_gradient.h"
+#include "ui/ui_kit.h"
 #include "ui/ui_motion.h"
 #include "ui/ui_shapes.h"
 #include "ui/ui_text.h"
@@ -20,12 +20,9 @@
 
 static const char SUBTITLE[] = "Options";
 
-_Static_assert(UI_OPTS_BAR_INSET + UI_OPTS_LABEL_PAD == UI_OPTS_PAD,
-               "the label sits inside the focus bar at the column's padding");
-
-static int measure_t28(const char *s, void *ctx) {
+static int measure_t20(const char *s, void *ctx) {
   (void)ctx;
-  return ui_text_face_width(UI_FACE_T28, s);
+  return ui_text_face_width(UI_FACE_T20, s);
 }
 
 /** How far in the column is, 0 (off screen) to 1 (settled). */
@@ -41,12 +38,12 @@ static float slide_progress(const UiOptionsColumn *col) {
 void ui_options_column_init(UiOptionsColumn *col) {
   memset(col, 0, sizeof(*col));
   for (int i = 0; i < UI_OPTS_MAX_ROWS; i++) {
-    const int y = UI_OPTS_ROW_Y + i * UI_OPTS_ROW_H;
-    col->row_visible[i] = (UiRect){UI_OPTS_X + UI_OPTS_BAR_INSET, y,
-                                   UI_OPTS_W - 2 * UI_OPTS_BAR_INSET, UI_OPTS_ROW_H};
-    col->row_hit[i] = (UiRect){UI_OPTS_X, y, UI_OPTS_W, UI_OPTS_ROW_H};
+    const int y = UI_SHEET_ROW_Y + i * UI_HM_LIST_PITCH;
+    col->row_visible[i] =
+        (UiRect){UI_SHEET_X + UI_SHEET_PAD, y, UI_SHEET_W - 2 * UI_SHEET_PAD, UI_HM_LIST_ROW_H};
+    col->row_hit[i] = col->row_visible[i];
   }
-  col->column_hit = (UiRect){UI_OPTS_X, 0, UI_OPTS_W, UI_HINT_Y};
+  col->column_hit = (UiRect){UI_SHEET_X, UI_SHEET_Y, UI_SHEET_W, UI_SHEET_H};
 }
 
 void ui_options_column_open(UiOptionsColumn *col) {
@@ -56,7 +53,7 @@ void ui_options_column_open(UiOptionsColumn *col) {
   col->focus = 0;
 }
 
-void ui_options_column_close(UiOptionsColumn *col) {
+static void ui_options_column_close(UiOptionsColumn *col) {
   if (!col->open)
     return;
   col->slide_from = slide_progress(col);
@@ -74,7 +71,7 @@ void ui_options_column_set_rows(UiOptionsColumn *col, const char *name, const Ui
   if (strncmp(col->name_src, name, sizeof(col->name_src) - 1) != 0) {
     strncpy(col->name_src, name, sizeof(col->name_src) - 1);
     col->name_src[sizeof(col->name_src) - 1] = '\0';
-    ui_ellipsize_to_fit(col->name_src, UI_OPTS_W - 2 * UI_OPTS_PAD, measure_t28, NULL, col->name,
+    ui_ellipsize_to_fit(col->name_src, UI_SHEET_W - 2 * UI_SHEET_PAD, measure_t20, NULL, col->name,
                         sizeof(col->name));
   }
   col->count = count < UI_OPTS_MAX_ROWS ? count : UI_OPTS_MAX_ROWS;
@@ -88,45 +85,25 @@ float ui_options_column_behind_alpha(const UiOptionsColumn *col) {
   return 1.0f - (1.0f - dim) * slide_progress(col);
 }
 
-/** Draw the feathered panel with its left edge at @left. */
-static void draw_panel(int left) {
-  const int feather = UI_OPTS_W * UI_OPTS_FEATHER_PCT / 100;
-  const UiGradientStop stops[] = {
-      {left, UI_EDGE_0},
-      {left + feather, UI_PANEL_EDGE},
-      {left + UI_OPTS_W, UI_PANEL_EDGE},
-  };
-  ui_gradient_draw_h(stops, (int)(sizeof(stops) / sizeof(stops[0])), 0, VITA_HEIGHT);
-}
-
-/** Draw row @i, @dx pixels right of its place. */
-static void draw_row(const UiOptionsColumn *col, int i, int dx) {
-  const UiOptionsRow *row = &col->rows[i];
-  const bool focused = i == col->focus;
-  const float k = row->disabled ? (float)UI_OPTS_DISABLED_PCT / 100.0f : 1.0f;
-  const UiRect bar = col->row_visible[i];
-  const int text_x = UI_OPTS_X + UI_OPTS_PAD + dx;
-
-  if (focused)
-    ui_focus_row_draw((UiRect){bar.x + dx, bar.y, bar.w, bar.h}, k);
-  ui_text_draw_face_centered_v(UI_FACE_T20, text_x, bar.y, bar.h,
-                               ui_color_scale_alpha(focused ? UI_TEXT : UI_TEXT_2, k), row->label);
-}
-
+/* Beta 3: the same sheet as Quick settings (mock-up 2): an opaque card at the right, the
+ * console's name and "Options", then one row per option. It slides in from the right edge. */
 void ui_options_column_draw(const UiOptionsColumn *col) {
   const float p = slide_progress(col);
   if (p <= 0.0f)
     return;
-  const int dx = (int)((1.0f - p) * (float)UI_OPTS_W + 0.5f);
-  const int text_x = UI_OPTS_X + UI_OPTS_PAD + dx;
-
-  draw_panel(UI_OPTS_X + dx);
-  ui_text_draw_face_centered_v(UI_FACE_T28, text_x, UI_OPTS_TITLE_Y, UI_T28_LINE, UI_TEXT,
-                               col->name);
-  ui_text_draw_face_centered_v(UI_FACE_T16, text_x, UI_OPTS_SUB_Y, UI_T16_LINE, UI_TEXT_2,
-                               SUBTITLE);
-  for (int i = 0; i < col->count; i++)
-    draw_row(col, i, dx);
+  const int dx = (int)((1.0f - p) * (float)(VITA_WIDTH - UI_SHEET_X) + 0.5f);
+  const UiRect sheet = {UI_SHEET_X + dx, UI_SHEET_Y, UI_SHEET_W, UI_SHEET_H};
+  ui_shape9_draw(UI_SHAPE9_LG, sheet, UI_ST_PICK_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, sheet, UI_WHITE_PCT(12));
+  const int x = UI_SHEET_X + UI_SHEET_PAD + dx;
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, UI_SHEET_Y + 12, 28, UI_TEXT, col->name);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_SHEET_Y + 40, 20, UI_TEXT_3, SUBTITLE);
+  for (int i = 0; i < col->count; i++) {
+    UiRect r = col->row_visible[i];
+    r.x += dx;
+    ui_kit_row(r, col->rows[i].label, NULL, UI_KIT_ROW_ACTION, false, i == col->focus,
+               col->rows[i].disabled);
+  }
 }
 
 /** Activate the focused row unless it is disabled. */
@@ -141,7 +118,7 @@ UiEvent ui_options_column_input(UiOptionsColumn *col, const UiInput *in) {
   if (!col->open)
     return UI_EVENT_NONE;
 
-  if (in->pressed & (UI_BTN_OPTIONS | UI_BTN_CANCEL)) {
+  if (in->pressed & (UI_BTN_OPTIONS | UI_BTN_CANCEL | UI_BTN_CLEAR)) {
     ui_options_column_close(col);
     return UI_EVENT_CANCELLED;
   }

@@ -1,27 +1,45 @@
 /**
  * @file ui_settings.c
- * @brief The XMB Settings page (SPEC.md section 3.6)
+ * @brief VitaPlay Settings (beta 3 redesign, see ui_settings.h)
  *
  * Rows are data: SettingDef says what a row is called, what kind it is, what it does, how to read
- * its value and how to change it. A group is a table of rows. Adding a setting means adding a row
- * to its group's table (and, if it has a side effect, the function that applies it).
+ * its value and how to change it. A tab is a table of rows. Adding a setting means adding a row
+ * to its tab's table (and, if it has a side effect, the function that applies it). The page draws
+ * in Home's content (tabs, a list of 48 px rows, the focused row's card); a choice opens the value
+ * picker, a sheet on the right; the quick settings sheet reuses five rows of these tables.
  */
 
 #include "ui/ui_settings.h"
 
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include <psp2/net/netctl.h>
+
 #include "context.h"
+#include "host.h"
+#include "latency_policy.h"
 #include "logging.h"
+#include "psn_auth.h"
+#include "psn_background_refresh.h"
+#include "psn_remote.h"
 #include "video.h"
+#include "ui/ui_console_cards.h"
+#include "ui/ui_controller_diagram.h"
+#include "ui/ui_controller_page.h"
+#include "ui/ui_kit.h"
+#include "ui/ui_profile_account.h"
+#include "ui/ui_profile_login.h"
+#include "ui/ui_qr_panel.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_home.h"
-#include "ui/ui_home_detail.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_shapes.h"
 #include "ui/ui_sound.h"
 #include "ui/ui_scroll_indicator.h"
-#include "ui/ui_setting_list.h"
 #include "ui/ui_settings_actions.h"
 #include "ui/ui_text.h"
 #include "ui/ui_text_wrap.h"
@@ -42,6 +60,14 @@
  * A row with @is_disabled that returns true is drawn dimmed, keeps its value and cannot be
  * changed; its description is then @disabled_description.
  */
+/** What a row is (beta 3: was ui_setting_list.h's, the old XMB pane). */
+typedef enum ui_setting_kind_t {
+  UI_SETTING_TOGGLE = 0,
+  UI_SETTING_CHOICE,
+  UI_SETTING_INFO,   /* a value; takes the focus and does nothing else */
+  UI_SETTING_ACTION, /* runs something, or opens a screen */
+} UiSettingKind;
+
 /* VitaPlay redesign: a choice row opens a picker of all its values (SPEC "Settings pages"). The
  * picker reads the current value, each value's label, an optional line of detail and an optional
  * tag, and sets value i by calling the row's change() with the step from the current value. */
@@ -56,6 +82,14 @@ typedef struct setting_picker_t {
   const char *note;           /* when it applies, under the picker's title */
 } SettingPicker;
 
+/** What the row's card shows besides its title and description (beta 3). */
+typedef enum {
+  SIDE_TEXT = 0,   /* the title, the description and the tip */
+  SIDE_BITRATE,    /* also the bitrate now and at home */
+  SIDE_PSN,        /* the phone sign-in while it runs, else the account's state */
+  SIDE_CONTROLLER, /* the controller drawing and the layout's main buttons */
+} SideKind;
+
 typedef struct setting_def_t {
   const char *label;
   UiSettingKind kind;
@@ -69,6 +103,15 @@ typedef struct setting_def_t {
   bool (*is_disabled)(void);
   const char *disabled_description;
   const SettingPicker *picker;
+  /* Beta 3 */
+  const char *(*description_text)(void); /* NULL: @description */
+  bool (*visible)(void);                 /* NULL: always shown */
+  void (*run)(void);                     /* an action row */
+  UIScreenType (*open)(void);            /* an action row that opens a screen */
+  const char *hint;                      /* an action's Confirm hint */
+  const char *tip;                       /* the card's last lines, or NULL */
+  bool confirm_twice;                    /* an action that runs on a second press */
+  SideKind side;
 } SettingDef;
 
 typedef struct setting_group_t {
@@ -208,26 +251,6 @@ static const char *const FPS_DETAILS[] = {"Half the pictures", "Smooth, as the c
 static const SettingPicker FPS_PICKER = {2,           fps_current, fps_label,
                                          FPS_DETAILS, NULL,        NOTE_NEXT_STREAM};
 
-static const SettingDef VIDEO_ROWS[] = {
-    {"Quality Preset", UI_SETTING_CHOICE,
-     "Video resolution requested from the console. 540p is the Vita's own screen: shown pixel for "
-     "pixel, faster to decode and quicker to recover after a loss. 1080p is limited to 30 FPS.",
-     NULL, quality_text, quality_change, .picker = &QUALITY_PICKER},
-    {"Latency Mode", UI_SETTING_CHOICE,
-     "Bitrate on your local network. Higher looks better but needs a stronger connection.", NULL,
-     latency_text, latency_change, .picker = &LATENCY_PICKER},
-    {"Away Bitrate", UI_SETTING_CHOICE,
-     "Bitrate when playing over the Internet. Auto is three quarters of the Latency Mode bitrate.",
-     NULL, away_text, away_change, .picker = &AWAY_PICKER},
-    {"FPS Target", UI_SETTING_CHOICE, "Frame rate requested from the console.", NULL, fps_text,
-     fps_change, fps_is_locked, FPS_LOCK_TAG,
-     "Fixed at 30 FPS at 1080p. The Vita cannot decode 1080p any faster, and above about 42 FPS "
-     "the picture falls further behind. Choose 720p for 60 FPS.",
-     .picker = &FPS_PICKER},
-    {"Fill Screen", UI_SETTING_TOGGLE, "Stretch the video to fill the whole screen.",
-     fill_screen_is_on, NULL, fill_screen_change},
-};
-
 /* Network */
 
 static bool auto_discovery_is_on(void) {
@@ -250,15 +273,6 @@ static void psn_internet_change(int step) {
   context.config.psn_remoteplay_enabled = !context.config.psn_remoteplay_enabled;
   ui_settings_persist_config();
 }
-
-static const SettingDef NETWORK_ROWS[] = {
-    {"Auto Discovery", UI_SETTING_TOGGLE,
-     "Find consoles on your network automatically. Takes effect the next time the app starts.",
-     auto_discovery_is_on, NULL, auto_discovery_change},
-    {"Enable PSN Internet Mode", UI_SETTING_TOGGLE,
-     "Connect to your consoles over the internet with your PSN account.", psn_internet_is_on, NULL,
-     psn_internet_change},
-};
 
 /* Display */
 
@@ -362,24 +376,6 @@ static const SettingPicker DISPLAY_MODE_PICKER = {VITA_DISPLAY_MODE_COUNT, displ
                                                   display_mode_label,      DISPLAY_MODE_DETAILS,
                                                   DISPLAY_MODE_TAGS,       NOTE_AT_ONCE};
 
-static const SettingDef DISPLAY_ROWS[] = {
-    {"Display Mode", UI_SETTING_CHOICE,
-     "How pictures reach the screen. Current: as VitaRPS5. Smooth: every picture, one per refresh. "
-     "Lowest Latency: the newest picture at once. Also in the stream menu (L+R+Start).",
-     NULL, display_mode_text, display_mode_change, .picker = &DISPLAY_MODE_PICKER},
-    {"Show Latency", UI_SETTING_TOGGLE,
-     "Show pictures shown per second, the real delay (a picture's first packet to the screen) "
-     "and the bitrate during the stream.",
-     show_latency_is_on, NULL, show_latency_change},
-    {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
-     network_alerts_is_on, NULL, network_alerts_change},
-    {"Show Exit Shortcut Hint", UI_SETTING_TOGGLE,
-     "Show how to open the stream menu (L + R + Start) when the stream starts.", exit_hint_is_on,
-     NULL, exit_hint_change},
-    {"Show Button Hints", UI_SETTING_TOGGLE, "Show the button hints along the bottom of menus.",
-     button_hints_is_on, NULL, button_hints_change},
-};
-
 /* Appearance */
 
 static bool animation_is_on(void) {
@@ -425,20 +421,6 @@ static void ui_sounds_change(int step) {
   ui_settings_persist_config();
   ui_sound_play(UI_SOUND_OPEN); /* the first one tells it is on */
 }
-
-static const SettingDef APPEARANCE_ROWS[] = {
-    {"Background", UI_SETTING_CHOICE,
-     "The picture behind every menu: Light, or Legacy VitaRPS5's waves.", NULL, background_text,
-     background_change, .picker = &BACKGROUND_PICKER},
-    {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
-     NULL, theme_text, theme_change, .picker = &THEME_PICKER},
-    {"Animations", UI_SETTING_TOGGLE,
-     "Let the background move. Off holds it still. Nothing moves during a stream either way.",
-     animation_is_on, NULL, animation_change},
-    {"Navigation Sounds", UI_SETTING_TOGGLE,
-     "Short, quiet sounds when you move, open and go back in the menus. Never during a stream.",
-     ui_sounds_is_on, NULL, ui_sounds_change},
-};
 
 /* Controls */
 
@@ -487,23 +469,6 @@ static void mic_button_change(int step) {
 static bool mic_button_is_disabled(void) {
   return !context.config.microphone;
 }
-
-static const SettingDef CONTROLS_ROWS[] = {
-    {"Microphone", UI_SETTING_TOGGLE,
-     "Send the Vita microphone to the console. Takes effect the next time a stream starts.",
-     microphone_is_on, NULL, microphone_change},
-    {"Display mic button on-screen", UI_SETTING_TOGGLE,
-     "Show a small mic button at the bottom of the stream. Tap it to mute or unmute. It stays "
-     "faint until you touch it.",
-     mic_button_is_on, NULL, mic_button_change, .is_disabled = mic_button_is_disabled,
-     .disabled_description = "Turn Microphone on to use this. Your choice is kept."},
-    {"Circle Button Confirm", UI_SETTING_TOGGLE,
-     "Use Circle to confirm and Cross to go back, on every screen.", circle_confirm_is_on, NULL,
-     circle_confirm_change},
-    {"Motion Deadband", UI_SETTING_TOGGLE,
-     "Ignore small movements of the motion sensor. Applies from the next stream.",
-     motion_deadband_is_on, NULL, motion_deadband_change},
-};
 
 /* Advanced */
 
@@ -683,6 +648,330 @@ static void frame_records_change(int step) {
   ui_settings_persist_config();
 }
 
+/* ============================================================================
+ * Network (beta 3): the Vita's own address and signal, for troubleshooting
+ * ============================================================================ */
+
+static char s_vita_ip[24] = "";
+static char s_vita_wifi[32] = "";
+static uint64_t s_net_read_us = 0;
+
+/* Read once a second at most (the page asks every frame). */
+static void read_network(void) {
+  const uint64_t now = sceKernelGetProcessTimeWide();
+  if (s_net_read_us != 0 && now - s_net_read_us < 1000000ull)
+    return;
+  s_net_read_us = now;
+  SceNetCtlInfo info;
+  if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) >= 0 && info.ip_address[0])
+    snprintf(s_vita_ip, sizeof(s_vita_ip), "%s", info.ip_address);
+  else
+    snprintf(s_vita_ip, sizeof(s_vita_ip), "Not connected");
+  int rssi = -1;
+  unsigned channel = 0;
+  if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &info) >= 0)
+    rssi = (int)info.rssi_percentage;
+  if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_CHANNEL, &info) >= 0)
+    channel = info.channel;
+  if (rssi < 0)
+    snprintf(s_vita_wifi, sizeof(s_vita_wifi), "Unknown");
+  else if (channel)
+    snprintf(s_vita_wifi, sizeof(s_vita_wifi), "%d %% \xC2\xB7 ch %u%s", rssi, channel,
+             channel >= 32 ? " \xC2\xB7 5 GHz" : "");
+  else
+    snprintf(s_vita_wifi, sizeof(s_vita_wifi), "%d %%", rssi);
+}
+
+static const char *vita_ip_text(void) {
+  read_network();
+  return s_vita_ip;
+}
+
+static const char *vita_wifi_text(void) {
+  read_network();
+  return s_vita_wifi;
+}
+
+/* ============================================================================
+ * Controller (beta 3: the Controller page's presets and the Controls rows)
+ * ============================================================================ */
+
+static DiagramState s_diagram;
+static bool s_diagram_ready = false;
+
+static int preset_current(void) {
+  switch (context.config.controller_map_id) {
+    case VITAKI_CONTROLLER_MAP_CUSTOM_2:
+      return 1;
+    case VITAKI_CONTROLLER_MAP_CUSTOM_3:
+      return 2;
+    default:
+      return 0;
+  }
+}
+
+static const char *preset_label(int i) {
+  return i == 1 ? "Custom 2" : i == 2 ? "Custom 3" : "Custom 1";
+}
+
+static const char *preset_text(void) {
+  return preset_label(preset_current());
+}
+
+static void preset_change(int step) {
+  static const int IDS[3] = {VITAKI_CONTROLLER_MAP_CUSTOM_1, VITAKI_CONTROLLER_MAP_CUSTOM_2,
+                             VITAKI_CONTROLLER_MAP_CUSTOM_3};
+  context.config.controller_map_id = IDS[wrap_index(preset_current(), step, 3)];
+  ui_settings_persist_config();
+}
+
+static const char *const PRESET_DETAILS[3] = {"Your first layout", "Your second layout",
+                                              "Your third layout"};
+static const SettingPicker PRESET_PICKER = {3,    preset_current,  preset_label, PRESET_DETAILS,
+                                            NULL, NOTE_NEXT_STREAM};
+
+static UIScreenType edit_layout_open(void) {
+  ui_controller_page_open(preset_current());
+  return UI_SCREEN_TYPE_CONTROLLER;
+}
+
+/* ============================================================================
+ * Account (beta 3: the Profile page's PlayStation Network and Account ID rows)
+ * ============================================================================ */
+
+static const char TOAST_PSN_REFRESHED[] = "Consoles refreshed over the Internet";
+static const char TOAST_PSN_REFRESH_FAILED[] = "Could not refresh the consoles";
+static const char TOAST_PSN_SIGNED_OUT[] = "Signed out of PlayStation Network";
+static const char TOAST_PSN_LOGIN_FAILED[] = "PlayStation sign-in could not start";
+static const char TOAST_ID_REFRESHED[] = "Account ID read again from this Vita";
+static const char TOAST_ID_FAILED[] = "Could not read the Account ID";
+
+static PsnAuthState psn_now_state(void) {
+  return psn_auth_state((uint64_t)time(NULL));
+}
+
+static bool psn_signed_in(void) {
+  return psn_now_state() == PSN_AUTH_STATE_TOKEN_VALID;
+}
+
+static const char *psn_text(void) {
+  if (psn_auth_device_login_active())
+    return "Signing in";
+  switch (psn_now_state()) {
+    case PSN_AUTH_STATE_TOKEN_VALID:
+      return "Signed in";
+    case PSN_AUTH_STATE_TOKEN_REFRESHING:
+      return "Checking";
+    case PSN_AUTH_STATE_DISABLED:
+    case PSN_AUTH_STATE_LOGGED_OUT:
+    case PSN_AUTH_STATE_ERROR:
+    default:
+      return "Sign in";
+  }
+}
+
+static const char *psn_description(void) {
+  if (psn_auth_device_login_active())
+    return "Finish on your phone, then paste the address of the page you land on.";
+  if (psn_signed_in())
+    return "Signed in. Your consoles can be reached over the Internet. Cross refreshes them.";
+  return "Sign in once with your phone to play away from home. Your password never goes "
+         "through the Vita.";
+}
+
+/* Sign in: a saved login that refreshes needs nothing more; otherwise start the phone sign-in.
+ * Play over the Internet is turned on first, since signing in is for it. */
+static void psn_sign_in(void) {
+  if (!context.config.psn_remoteplay_enabled) {
+    context.config.psn_remoteplay_enabled = true;
+    ui_settings_persist_config();
+  }
+  const uint64_t now = (uint64_t)time(NULL);
+  if (psn_auth_refresh_token_if_needed(now, false))
+    return;
+  if (!psn_auth_begin_device_login(now)) {
+    const char *error = psn_auth_last_error();
+    ui_toast_show(error && error[0] ? error : TOAST_PSN_LOGIN_FAILED, UI_TOAST_ERR);
+  }
+}
+
+static void psn_hosts_refreshed(bool applied) {
+  ui_toast_show(applied ? TOAST_PSN_REFRESHED : TOAST_PSN_REFRESH_FAILED,
+                applied ? UI_TOAST_OK : UI_TOAST_ERR);
+}
+
+static void psn_refresh(void) {
+  if (!psn_background_refresh_begin(PSN_REFRESH_PROFILE, psn_hosts_refreshed))
+    ui_toast_show(TOAST_PSN_REFRESH_FAILED, UI_TOAST_ERR);
+}
+
+/* The PlayStation Network row: sign in, paste the address while signing in, refresh once in. */
+static void psn_row_run(void) {
+  if (psn_auth_device_login_active()) {
+    ui_profile_login_paste();
+    return;
+  }
+  if (psn_signed_in()) {
+    psn_refresh();
+    return;
+  }
+  psn_sign_in();
+}
+
+static const char *psn_row_hint(void) {
+  if (psn_auth_device_login_active())
+    return "Paste";
+  return psn_signed_in() ? "Refresh" : "Sign in";
+}
+
+static void psn_sign_out(void) {
+  psn_auth_clear_tokens();
+  psn_remote_clear_cached_hosts();
+  ui_settings_persist_config();
+  ui_cards_update_cache(true);
+  ui_toast_show(TOAST_PSN_SIGNED_OUT, UI_TOAST_OK);
+}
+
+static void refresh_account_id(void) {
+  if (ui_reload_psn_account_id()) {
+    ui_settings_persist_config();
+    ui_toast_show(TOAST_ID_REFRESHED, UI_TOAST_OK);
+  } else {
+    ui_toast_show(TOAST_ID_FAILED, UI_TOAST_ERR);
+  }
+}
+
+static const char *account_typed_text(void) {
+  return ui_profile_account_has_manual() ? ui_profile_account_manual_text() : "None";
+}
+
+/* ============================================================================
+ * The tabs
+ * ============================================================================ */
+
+static const char TIP_AWAY[] = "If the picture often freezes far from home, choose one step lower.";
+static const char TIP_QUALITY[] = "540p is the Vita's own screen: the sharpest and the fastest.";
+
+static const SettingDef VIDEO_ROWS[] = {
+    {"Quality Preset", UI_SETTING_CHOICE,
+     "Video resolution asked of the console. 540p is the Vita's own screen: shown pixel for "
+     "pixel, faster to decode and quicker to recover after a loss. 1080p is limited to 30 FPS.",
+     NULL, quality_text, quality_change, .picker = &QUALITY_PICKER, .tip = TIP_QUALITY},
+    {"FPS Target", UI_SETTING_CHOICE, "Frame rate asked of the console.", NULL, fps_text,
+     fps_change, fps_is_locked, FPS_LOCK_TAG,
+     "Fixed at 30 FPS at 1080p. The Vita cannot decode 1080p any faster, and above about 42 FPS "
+     "the picture falls further behind. Choose 720p for 60 FPS.",
+     .picker = &FPS_PICKER},
+    {"Latency Mode", UI_SETTING_CHOICE,
+     "Bitrate on your local network. Higher looks better but needs a stronger Wi-Fi.", NULL,
+     latency_text, latency_change, .picker = &LATENCY_PICKER, .side = SIDE_BITRATE},
+    {"Away Bitrate", UI_SETTING_CHOICE,
+     "Bitrate asked of the PS5 when you play over the Internet. Auto uses three quarters of "
+     "Latency Mode.",
+     NULL, away_text, away_change, .picker = &AWAY_PICKER, .side = SIDE_BITRATE, .tip = TIP_AWAY},
+    {"Display Mode", UI_SETTING_CHOICE,
+     "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest Latency: the "
+     "newest picture at once. Current: as VitaRPS5 did. Also in the stream menu.",
+     NULL, display_mode_text, display_mode_change, .picker = &DISPLAY_MODE_PICKER},
+    {"Fill Screen", UI_SETTING_TOGGLE, "Stretch the picture to fill the whole screen.",
+     fill_screen_is_on, NULL, fill_screen_change},
+    {"Show Latency", UI_SETTING_TOGGLE,
+     "Statistics during the stream: pictures shown, the real delay, the round trip, the bitrate, "
+     "the damaged pictures and the Wi-Fi. Also in the stream menu.",
+     show_latency_is_on, NULL, show_latency_change},
+};
+
+static const SettingDef NETWORK_ROWS[] = {
+    {"Auto Discovery", UI_SETTING_TOGGLE,
+     "Find consoles on your network automatically. Takes effect the next time the app starts.",
+     auto_discovery_is_on, NULL, auto_discovery_change},
+    {"This Vita", UI_SETTING_INFO, "The Vita's address on the network it is connected to.", NULL,
+     vita_ip_text},
+    {"Wi-Fi", UI_SETTING_INFO,
+     "The Vita's Wi-Fi signal and channel. Below 50 % the picture freezes more: come closer to "
+     "the box.",
+     NULL, vita_wifi_text},
+};
+
+static const SettingDef DISPLAY_ROWS[] = {
+    {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
+     network_alerts_is_on, NULL, network_alerts_change},
+    {"Show Stream Menu Hint", UI_SETTING_TOGGLE,
+     "Show how to open the stream menu (L + R + Start) when the stream starts.", exit_hint_is_on,
+     NULL, exit_hint_change},
+    {"Show Button Hints", UI_SETTING_TOGGLE, "Show the button hints along the bottom of menus.",
+     button_hints_is_on, NULL, button_hints_change},
+};
+
+static const SettingDef CONTROLLER_ROWS[] = {
+    {"Button Layout", UI_SETTING_CHOICE,
+     "Which of your three layouts the stream uses: buttons, and the front and rear touchpads.",
+     NULL, preset_text, preset_change, .picker = &PRESET_PICKER, .side = SIDE_CONTROLLER},
+    {"Edit Layout", UI_SETTING_ACTION,
+     "Change what each button and each touch zone sends to the console, on the full controller "
+     "page.",
+     .open = edit_layout_open, .hint = "Edit", .side = SIDE_CONTROLLER},
+    {"Microphone", UI_SETTING_TOGGLE,
+     "Send the Vita microphone to the console. Takes effect the next time a stream starts.",
+     microphone_is_on, NULL, microphone_change},
+    {"Mic Button On Screen", UI_SETTING_TOGGLE,
+     "Show a small mic button at the bottom of the stream. Tap it to mute or unmute. It stays "
+     "faint until you touch it.",
+     mic_button_is_on, NULL, mic_button_change, .is_disabled = mic_button_is_disabled,
+     .disabled_description = "Turn Microphone on to use this. Your choice is kept."},
+    {"Motion Deadband", UI_SETTING_TOGGLE,
+     "Ignore small movements of the motion sensor. Applies from the next stream.",
+     motion_deadband_is_on, NULL, motion_deadband_change},
+    {"Circle Confirms", UI_SETTING_TOGGLE,
+     "Use Circle to confirm and Cross to go back, on every screen.", circle_confirm_is_on, NULL,
+     circle_confirm_change},
+};
+
+static bool account_typed_visible(void) {
+  return context.config.psn_account_id_source == PSN_ACCOUNT_ID_SOURCE_MANUAL;
+}
+
+/* Read Account ID Again is only useful while the Vita's own ID is the one chosen and is missing. */
+static bool account_reread_visible(void) {
+  return context.config.psn_account_id_source != PSN_ACCOUNT_ID_SOURCE_MANUAL &&
+         !ui_profile_account_in_use_set();
+}
+
+/* Mock-up 4: PlayStation Network (sign in, then refresh the consoles), Account ID, Play over the
+ * Internet. The rows that only matter in one case (a typed ID, an unread Vita ID, signed in) show
+ * only then. */
+static const SettingDef ACCOUNT_ROWS[] = {
+    {"PlayStation Network", UI_SETTING_ACTION, NULL, NULL, psn_text,
+     .description_text = psn_description, .run = psn_row_run, .side = SIDE_PSN},
+    {"Account ID", UI_SETTING_CHOICE, NULL, NULL, ui_profile_account_source_text,
+     ui_profile_account_change_source, .description_text = ui_profile_account_source_description},
+    {"Typed Account ID", UI_SETTING_ACTION, NULL, NULL, account_typed_text,
+     .description_text = ui_profile_account_manual_description, .visible = account_typed_visible,
+     .run = ui_profile_account_edit_manual, .hint = "Type"},
+    {"Read Account ID Again", UI_SETTING_ACTION, NULL, NULL, NULL,
+     .description_text = ui_profile_account_refresh_description, .visible = account_reread_visible,
+     .run = refresh_account_id, .hint = "Read"},
+    {"Play over the Internet", UI_SETTING_TOGGLE,
+     "Reach your consoles over the Internet with your PlayStation Network account.",
+     psn_internet_is_on, NULL, psn_internet_change},
+    {"Sign Out", UI_SETTING_ACTION, "Remove the saved PlayStation Network sign-in from this Vita.",
+     .visible = psn_signed_in, .run = psn_sign_out, .hint = "Sign out", .confirm_twice = true},
+};
+
+static const SettingDef APPEARANCE_ROWS[] = {
+    {"Background", UI_SETTING_CHOICE,
+     "The picture behind every menu: Light, or Legacy VitaRPS5's waves.", NULL, background_text,
+     background_change, .picker = &BACKGROUND_PICKER},
+    {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
+     NULL, theme_text, theme_change, .picker = &THEME_PICKER},
+    {"Animations", UI_SETTING_TOGGLE,
+     "Let the background move. Off holds it still. Nothing moves during a stream either way.",
+     animation_is_on, NULL, animation_change},
+    {"Navigation Sounds", UI_SETTING_TOGGLE,
+     "Short, quiet sounds when you move, open and go back in the menus. Never during a stream.",
+     ui_sounds_is_on, NULL, ui_sounds_change},
+};
+
 static const SettingDef ADVANCED_ROWS[] = {
     {"Long Decode Queue", UI_SETTING_TOGGLE,
      "Let up to 1 s of frames wait for the decoder, so the frames of a Wi-Fi freeze are not thrown "
@@ -732,58 +1021,92 @@ static const SettingDef ADVANCED_ROWS[] = {
      logging_is_on, NULL, logging_change},
 };
 
-/** Groups, in the order of Home's Settings list. */
-static const SettingGroup GROUPS[UI_SETTINGS_GROUP_COUNT] = {
-    [UI_SETTINGS_GROUP_VIDEO] = {VIDEO_ROWS, (int)(sizeof(VIDEO_ROWS) / sizeof(VIDEO_ROWS[0]))},
-    [UI_SETTINGS_GROUP_NETWORK] = {NETWORK_ROWS,
-                                   (int)(sizeof(NETWORK_ROWS) / sizeof(NETWORK_ROWS[0]))},
-    [UI_SETTINGS_GROUP_DISPLAY] = {DISPLAY_ROWS,
-                                   (int)(sizeof(DISPLAY_ROWS) / sizeof(DISPLAY_ROWS[0]))},
-    [UI_SETTINGS_GROUP_APPEARANCE] = {APPEARANCE_ROWS,
-                                      (int)(sizeof(APPEARANCE_ROWS) / sizeof(APPEARANCE_ROWS[0]))},
-    [UI_SETTINGS_GROUP_CONTROLS] = {CONTROLS_ROWS,
-                                    (int)(sizeof(CONTROLS_ROWS) / sizeof(CONTROLS_ROWS[0]))},
-    [UI_SETTINGS_GROUP_ADVANCED] = {ADVANCED_ROWS,
-                                    (int)(sizeof(ADVANCED_ROWS) / sizeof(ADVANCED_ROWS[0]))},
+typedef struct setting_tab_t {
+  const char *name;
+  const SettingDef *rows;
+  int count;
+} SettingTab;
+
+#define ROWS_OF(t) (t), (int)(sizeof(t) / sizeof((t)[0]))
+static const SettingTab TABS[UI_SETTINGS_TAB_COUNT] = {
+    [UI_SETTINGS_TAB_VIDEO] = {"Video", ROWS_OF(VIDEO_ROWS)},
+    [UI_SETTINGS_TAB_NETWORK] = {"Network", ROWS_OF(NETWORK_ROWS)},
+    [UI_SETTINGS_TAB_DISPLAY] = {"Display", ROWS_OF(DISPLAY_ROWS)},
+    [UI_SETTINGS_TAB_CONTROLLER] = {"Controller", ROWS_OF(CONTROLLER_ROWS)},
+    [UI_SETTINGS_TAB_ACCOUNT] = {"Account", ROWS_OF(ACCOUNT_ROWS)},
+    [UI_SETTINGS_TAB_APPEARANCE] = {"Appearance", ROWS_OF(APPEARANCE_ROWS)},
+    [UI_SETTINGS_TAB_ADVANCED] = {"Advanced", ROWS_OF(ADVANCED_ROWS)},
 };
 
-static const char *const GROUP_NAMES[UI_SETTINGS_GROUP_COUNT] = {
-    "Video", "Network", "Display", "Appearance", "Controls", "Advanced"};
+/* The quick settings sheet (mock-up 2): five rows of the tables above, renamed for the console. */
+static const SettingDef QUICK_ROWS[] = {
+    {"Quality", UI_SETTING_CHOICE, NULL, NULL, quality_text, quality_change,
+     .picker = &QUALITY_PICKER},
+    {"Bitrate at home", UI_SETTING_CHOICE, NULL, NULL, latency_text, latency_change,
+     .picker = &LATENCY_PICKER},
+    {"Bitrate away", UI_SETTING_CHOICE, NULL, NULL, away_text, away_change, .picker = &AWAY_PICKER},
+    {"Display", UI_SETTING_CHOICE, NULL, NULL, display_mode_text, display_mode_change,
+     .picker = &DISPLAY_MODE_PICKER},
+    {"Statistics on screen", UI_SETTING_TOGGLE, NULL, show_latency_is_on, NULL,
+     show_latency_change},
+};
+#define QUICK_COUNT ((int)(sizeof(QUICK_ROWS) / sizeof(QUICK_ROWS[0])))
 
 /* Copy */
-static const char HINT_MOVE[] = "Move";
-static const char HINT_TOGGLE[] = "Toggle";
-static const char HINT_CHANGE[] = "Change";
-static const char HINT_CHOOSE[] = "Choose";
-static const char HINT_GROUP[] = "Group";
-static const char HINT_BACK[] = "Back";
 static const char TAG_RECOMMENDED_TEXT[] = "Recommended";
 static const char TAG_NOT_RECOMMENDED_TEXT[] = "Not recommended";
+static const char HINT_CHANGE[] = "Change";
+static const char HINT_TOGGLE[] = "Toggle";
+static const char HINT_CHOOSE[] = "Choose";
+static const char HINT_BACK[] = "Back";
+static const char HINT_CLOSE[] = "Close";
+static const char HINT_TABS[] = "Tabs";
+static const char HINT_ALL[] = "All settings";
+static const char HINT_CANCEL_SIGNIN[] = "Cancel sign-in";
+static const char QUICK_TITLE[] = "Quick settings";
+static const char QUICK_NOTE[] = "used from the next connection";
+static const char QUICK_CONNECT[] = "Connect";
+static const char QUICK_ALL[] = "All settings";
+static const char ARMED_LABEL[] = "Press again to confirm";
+#define ARM_WINDOW_US 3000000ull
 
 /* ============================================================================
  * State
  * ============================================================================ */
 
-static int s_group = 0;
-static int s_focus[UI_SETTINGS_GROUP_COUNT]; /* each tab remembers its row */
-static int s_first = 0;                      /* first row in view */
-/* The value picker (a sheet on the right) for the focused choice row. */
+static int s_tab = 0;
+static int s_focus[UI_SETTINGS_TAB_COUNT]; /* each tab remembers its row (among the visible) */
+static int s_first[UI_SETTINGS_TAB_COUNT]; /* first visible row in view */
+/* The rows of the tab shown, without the hidden ones. Rebuilt every frame (a sign-in shows rows).
+ */
+static const SettingDef *s_rows[UI_HM_LIST_VISIBLE * 3];
+static int s_row_count = 0;
+/* The value picker, for the focused row of the page or of the quick sheet */
 static bool s_picker_open = false;
+static const SettingDef *s_picker_def = NULL;
 static int s_picker_focus = 0;
 static int s_picker_first = 0;
-/** Description of the focused row, wrapped once when the focus changes. */
+static UiRect s_option_hit[UI_SHEET_ROWS_VISIBLE];
+/* The quick settings sheet */
+static bool s_quick_open = false;
+static int s_quick_focus = 0; /* 0..QUICK_COUNT-1 rows, then the two buttons */
+static char s_quick_console[64];
+static UiRect s_quick_hit[QUICK_COUNT + 2];
+/* The card's description, wrapped when the focused row or its text changes */
 static UiWrapped s_desc;
-static int s_desc_group = -1;
-static int s_desc_row = -1;
-static bool s_desc_locked = false;
-static bool s_desc_disabled = false;
-static UiHintLayout s_hints;
-static UiRect s_tab_hit[UI_SETTINGS_GROUP_COUNT];
-static UiRect s_row_hit[UI_ST_ROWS_VISIBLE];
-static UiRect s_option_hit[UI_ST_PICK_VISIBLE];
+static const SettingDef *s_desc_def = NULL;
+static const char *s_desc_text = NULL;
+static UiWrapped s_tip;
+static const char *s_tip_text = NULL;
+/* An action armed by its first press */
+static const SettingDef *s_armed = NULL;
+static uint64_t s_armed_us = 0;
+/* Hit boxes of the last draw */
+static UiRect s_tab_hit[UI_SETTINGS_TAB_COUNT];
+static UiRect s_row_hit[UI_HM_LIST_VISIBLE];
 
 /* ============================================================================
- * Rows and description
+ * Rows
  * ============================================================================ */
 
 static bool row_is_disabled(const SettingDef *def) {
@@ -794,89 +1117,87 @@ static bool row_is_locked(const SettingDef *def) {
   return def->is_locked && def->is_locked();
 }
 
-static const SettingDef *focused_def(void) {
-  const SettingGroup *g = &GROUPS[s_group];
-  return g->count > 0 ? &g->rows[s_focus[s_group]] : NULL;
-}
-
-static int measure_description(const char *text, void *ctx) {
-  (void)ctx;
-  return ui_text_face_width(UI_FACE_T14, text);
-}
-
-static void update_description(void) {
-  const SettingDef *def = focused_def();
-  const bool locked = def && row_is_locked(def);
-  const bool disabled = def && row_is_disabled(def);
-  if (s_desc_group == s_group && s_desc_row == s_focus[s_group] && s_desc_locked == locked &&
-      s_desc_disabled == disabled)
-    return;
-  s_desc_group = s_group;
-  s_desc_row = s_focus[s_group];
-  s_desc_locked = locked;
-  s_desc_disabled = disabled;
-  const char *text = "";
-  if (def) {
-    if (locked && def->lock_description)
-      text = def->lock_description;
-    else if (disabled && def->disabled_description)
-      text = def->disabled_description;
-    else
-      text = def->description;
+static void build_rows(void) {
+  const SettingTab *t = &TABS[s_tab];
+  s_row_count = 0;
+  for (int i = 0; i < t->count && s_row_count < (int)(sizeof(s_rows) / sizeof(s_rows[0])); i++) {
+    if (t->rows[i].visible && !t->rows[i].visible())
+      continue;
+    s_rows[s_row_count++] = &t->rows[i];
   }
-  ui_text_wrap(text, UI_ST_W - 2 * UI_ST_TEXT_X, measure_description, NULL, &s_desc);
+  if (s_focus[s_tab] >= s_row_count)
+    s_focus[s_tab] = s_row_count > 0 ? s_row_count - 1 : 0;
 }
 
-/* ============================================================================
- * Setup
- * ============================================================================ */
-
-void ui_settings_init(void) {
-  s_hints.count = 0;
-  ui_settings_open(UI_SETTINGS_GROUP_VIDEO);
+static const SettingDef *focused_def(void) {
+  return s_row_count > 0 ? s_rows[s_focus[s_tab]] : NULL;
 }
 
-void ui_settings_open(int group) {
-  if (group < 0 || group >= UI_SETTINGS_GROUP_COUNT)
-    group = UI_SETTINGS_GROUP_VIDEO;
-  s_group = group;
-  s_picker_open = false;
-  s_hints.count = 0;
-  s_desc_group = -1;
+static bool armed(const SettingDef *def) {
+  return def && def == s_armed && sceKernelGetProcessTimeWide() - s_armed_us < ARM_WINDOW_US;
 }
 
-/* ============================================================================
- * Input
- * ============================================================================ */
+static UiKitRowKind kit_kind(const SettingDef *def) {
+  switch (def->kind) {
+    case UI_SETTING_TOGGLE:
+      return UI_KIT_ROW_TOGGLE;
+    case UI_SETTING_CHOICE:
+      return row_is_locked(def) ? UI_KIT_ROW_INFO : UI_KIT_ROW_CHOICE;
+    case UI_SETTING_ACTION:
+      return UI_KIT_ROW_ACTION;
+    default:
+      return UI_KIT_ROW_INFO;
+  }
+}
 
-static void set_group(int group) {
-  if (group < 0 || group >= UI_SETTINGS_GROUP_COUNT || group == s_group)
-    return;
-  s_group = group;
-  s_first = 0;
+static const char *row_description(const SettingDef *def) {
+  if (!def)
+    return "";
+  if (row_is_locked(def) && def->lock_description)
+    return def->lock_description;
+  if (row_is_disabled(def) && def->disabled_description)
+    return def->disabled_description;
+  if (def->description_text)
+    return def->description_text();
+  return def->description ? def->description : "";
 }
 
 static void open_picker(const SettingDef *def) {
   s_picker_open = true;
+  s_picker_def = def;
   s_picker_focus = def->picker->current();
   s_picker_first = 0;
 }
 
-/* Cross (or a tap) on the focused row: toggle, open the picker, or step a choice without one. */
-static void activate_row(void) {
-  const SettingDef *def = focused_def();
+/* Cross or a tap on @def: toggle, open the picker, step a choice without one, run an action.
+ * Returns the screen an action opened, or UI_SCREEN_TYPE_NONE. */
+static UIScreenType activate(const SettingDef *def) {
   if (!def || row_is_disabled(def) || row_is_locked(def))
-    return;
+    return UI_SCREEN_TYPE_NONE;
   if (def->kind == UI_SETTING_CHOICE && def->picker) {
     open_picker(def);
-    return;
+    return UI_SCREEN_TYPE_NONE;
+  }
+  if (def->kind == UI_SETTING_ACTION) {
+    if (def->confirm_twice && !armed(def)) {
+      s_armed = def;
+      s_armed_us = sceKernelGetProcessTimeWide();
+      return UI_SCREEN_TYPE_NONE;
+    }
+    s_armed = NULL;
+    if (def->open)
+      return def->open();
+    if (def->run)
+      def->run();
+    return UI_SCREEN_TYPE_NONE;
   }
   if (def->change)
     def->change(1);
+  return UI_SCREEN_TYPE_NONE;
 }
 
 static void choose_option(int i) {
-  const SettingDef *def = focused_def();
+  const SettingDef *def = s_picker_def;
   s_picker_open = false;
   if (!def || !def->picker)
     return;
@@ -885,283 +1206,546 @@ static void choose_option(int i) {
     def->change(i - cur);
 }
 
-/** Returns true when the page should go back to Home. */
-static bool picker_input(const UiInput *in) {
-  const SettingPicker *pk = focused_def() ? focused_def()->picker : NULL;
-  if (!pk) {
-    s_picker_open = false;
-    return false;
-  }
-  if (ui_touch_tap(in)) {
-    for (int v = 0; v < UI_ST_PICK_VISIBLE; v++) {
-      if (s_picker_first + v < pk->count &&
-          ui_rect_contains(s_option_hit[v], in->touch.x, in->touch.y)) {
-        choose_option(s_picker_first + v);
-        return false;
-      }
-    }
-    if (in->touch.x < UI_ST_PICK_X)
-      s_picker_open = false;
-    return false;
-  }
-  if ((in->repeat & UI_BTN_UP) && s_picker_focus > 0)
-    s_picker_focus--;
-  if ((in->repeat & UI_BTN_DOWN) && s_picker_focus + 1 < pk->count)
-    s_picker_focus++;
-  if (in->pressed & UI_BTN_CONFIRM)
-    choose_option(s_picker_focus);
-  else if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT))
-    s_picker_open = false;
-  return false;
+/* ============================================================================
+ * Setup
+ * ============================================================================ */
+
+void ui_settings_init(void) {
+  memset(s_focus, 0, sizeof(s_focus));
+  memset(s_first, 0, sizeof(s_first));
+  s_tab = 0;
+  s_picker_open = false;
+  s_quick_open = false;
 }
 
-static bool page_input(const UiInput *in) {
-  const SettingGroup *g = &GROUPS[s_group];
-  if (ui_touch_tap(in)) {
-    for (int t = 0; t < UI_SETTINGS_GROUP_COUNT; t++) {
-      if (ui_rect_contains(s_tab_hit[t], in->touch.x, in->touch.y)) {
-        set_group(t);
-        return false;
-      }
-    }
-    for (int v = 0; v < UI_ST_ROWS_VISIBLE; v++) {
-      if (s_first + v < g->count && ui_rect_contains(s_row_hit[v], in->touch.x, in->touch.y)) {
-        s_focus[s_group] = s_first + v;
-        activate_row();
-        return false;
-      }
-    }
-    return false;
-  }
-  const int before_row = s_focus[s_group], before_group = s_group;
-  if ((in->repeat & UI_BTN_UP) && s_focus[s_group] > 0)
-    s_focus[s_group]--;
-  if ((in->repeat & UI_BTN_DOWN) && s_focus[s_group] + 1 < g->count)
-    s_focus[s_group]++;
-  if (in->pressed & UI_BTN_L)
-    set_group(s_group - 1);
-  if (in->pressed & UI_BTN_R)
-    set_group(s_group + 1);
-  if (s_group != before_group || s_focus[s_group] != before_row)
-    ui_sound_play(UI_SOUND_MOVE);
-  if (in->pressed & UI_BTN_CONFIRM) {
-    ui_sound_play(UI_SOUND_OPEN);
-    activate_row();
-  }
-  const bool back = (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) != 0;
-  if (back)
-    ui_sound_play(UI_SOUND_BACK);
-  return back;
+void ui_settings_open(int tab) {
+  if (tab < 0 || tab >= UI_SETTINGS_TAB_COUNT)
+    tab = UI_SETTINGS_TAB_VIDEO;
+  s_tab = tab;
+  s_picker_open = false;
+  s_armed = NULL;
+}
+
+bool ui_settings_poll(void) {
+  const bool busy = ui_profile_login_busy() || ui_profile_account_busy();
+  ui_profile_login_poll();
+  ui_profile_account_poll();
+  ui_profile_login_update();
+  return busy;
 }
 
 /* ============================================================================
- * Draw
+ * The page: drawing
  * ============================================================================ */
 
-static void draw_tabs(void) {
-  const int lw = ui_hint_row_glyph_width(UI_BTN_L);
-  int x = UI_ST_X;
-  ui_hint_row_glyph_draw(UI_BTN_L, x, UI_ST_TAB_Y, UI_ST_TAB_H, UI_TEXT_3);
-  x += lw + UI_ST_TAB_GAP;
-  for (int t = 0; t < UI_SETTINGS_GROUP_COUNT; t++) {
-    const int w = ui_text_face_width(UI_FACE_T16, GROUP_NAMES[t]) + 2 * UI_ST_TAB_PAD;
-    UiRect r = {x, UI_ST_TAB_Y, w, UI_ST_TAB_H};
+static void draw_tabs(int dy, bool focused) {
+  int x = UI_HM_CONTENT_X;
+  for (int t = 0; t < UI_SETTINGS_TAB_COUNT; t++) {
+    const int w = ui_text_face_width(UI_FACE_T16, TABS[t].name) + 2 * UI_ST_TAB_PAD;
+    UiRect r = {x, UI_ST_TAB_Y + dy, w, UI_ST_TAB_H};
     s_tab_hit[t] = r;
-    if (t == s_group)
-      ui_shape9_draw(UI_SHAPE9_SM, r, UI_ST_TAB_FILL);
+    if (t == s_tab)
+      ui_shape3_draw(UI_SHAPE3_PILL_32, r.x, r.y, r.w, UI_ST_TAB_FILL);
     ui_text_draw_face_centered_v(UI_FACE_T16, x + UI_ST_TAB_PAD, r.y, r.h,
-                                 t == s_group ? UI_TEXT : UI_TEXT_3, GROUP_NAMES[t]);
+                                 t == s_tab ? UI_TEXT : UI_TEXT_3, TABS[t].name);
     x += w + UI_ST_TAB_GAP;
   }
-  ui_hint_row_glyph_draw(UI_BTN_R, x, UI_ST_TAB_Y, UI_ST_TAB_H, UI_TEXT_3);
+  (void)focused;
 }
 
-static void draw_switch(int right, int y, int h, bool on, bool dim) {
-  const int w = UI_ST_SWITCH_W;
-  const int x = right - w;
-  const int ty = y + (h - 24) / 2;
-  uint32_t track = on ? UI_ACCENT : UI_WHITE_PCT(18);
-  if (dim)
-    track = ui_color_scale_alpha(track, 0.5f);
-  ui_shape3_draw(UI_SHAPE3_PILL_24, x, ty, w, track);
-  ui_draw_circle(on ? x + w - 12 : x + 12, ty + 12, 9, UI_TEXT);
-}
-
-static void draw_rows(void) {
-  const SettingGroup *g = &GROUPS[s_group];
-  const int focus = s_focus[s_group];
-  if (focus < s_first)
-    s_first = focus;
-  if (focus >= s_first + UI_ST_ROWS_VISIBLE)
-    s_first = focus - UI_ST_ROWS_VISIBLE + 1;
-  for (int v = 0; v < UI_ST_ROWS_VISIBLE; v++) {
-    const int i = s_first + v;
+static void draw_rows(int dy, bool focused) {
+  const int focus = s_focus[s_tab];
+  int *first = &s_first[s_tab];
+  if (focus < *first)
+    *first = focus;
+  if (focus >= *first + UI_HM_LIST_VISIBLE)
+    *first = focus - UI_HM_LIST_VISIBLE + 1;
+  for (int v = 0; v < UI_HM_LIST_VISIBLE; v++) {
     s_row_hit[v] = (UiRect){0, 0, 0, 0};
-    if (i >= g->count)
+    const int i = *first + v;
+    if (i >= s_row_count)
       continue;
-    const SettingDef *def = &g->rows[i];
-    UiRect r = {UI_ST_X, UI_ST_ROW_Y + v * UI_ST_ROW_PITCH, UI_ST_W, UI_ST_ROW_H};
+    const SettingDef *def = s_rows[i];
+    UiRect r = {UI_HM_CONTENT_X, UI_HM_BODY_Y + dy + v * UI_HM_LIST_PITCH, UI_HM_LIST_W,
+                UI_HM_LIST_ROW_H};
     s_row_hit[v] = r;
-    const bool focused = i == focus && !s_picker_open;
+    const bool is_focus = focused && i == focus && !s_picker_open;
     const bool dim = row_is_disabled(def);
-    ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
-    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-    if (focused) {
-      const int gg = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
-      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - gg, r.y - gg, r.w + 2 * gg, r.h + 2 * gg},
-                     UI_HM_FOCUS_RING);
-    }
-    const uint32_t text = dim ? UI_TEXT_3 : UI_TEXT;
-    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_ST_TEXT_X, r.y, r.h, text, def->label);
-    const int right = r.x + r.w - UI_ST_TEXT_X;
-    if (def->kind == UI_SETTING_TOGGLE) {
-      draw_switch(right, r.y, r.h, def->is_on && def->is_on(), dim);
-      continue;
-    }
-    const char *value = def->value_text ? def->value_text() : "";
+    const char *value = def->value_text ? def->value_text() : NULL;
+    char locked[64];
     if (row_is_locked(def)) {
-      char locked[64];
-      snprintf(locked, sizeof(locked), "%s  (%s)", value, def->lock_tag ? def->lock_tag : "");
-      const int w = ui_text_face_width(UI_FACE_T16, locked);
-      ui_text_draw_face_centered_v(UI_FACE_T16, right - w, r.y, r.h, UI_TEXT_3, locked);
+      snprintf(locked, sizeof(locked), "%s (%s)", value ? value : "",
+               def->lock_tag ? def->lock_tag : "");
+      value = locked;
+    }
+    if (armed(def)) {
+      ui_kit_card(r, is_focus);
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_HM_ROW_PAD, r.y, r.h, UI_WARN,
+                                   ARMED_LABEL);
       continue;
     }
-    const int cw = ui_text_face_width(UI_FACE_T16, ">");
-    ui_text_draw_face_centered_v(UI_FACE_T16, right - cw, r.y, r.h, UI_TEXT_3, ">");
-    const int w = ui_text_face_width(UI_FACE_T16, value);
-    ui_text_draw_face_centered_v(UI_FACE_T16, right - cw - 12 - w, r.y, r.h,
-                                 dim ? UI_TEXT_3 : UI_TEXT_2, value);
+    ui_kit_row(r, def->label, value, kit_kind(def), def->is_on && def->is_on(), is_focus, dim);
   }
-  if (g->count > UI_ST_ROWS_VISIBLE)
-    ui_scroll_indicator_draw(UI_ST_X + UI_ST_W + 8, UI_ST_ROW_Y,
-                             UI_ST_ROWS_VISIBLE * UI_ST_ROW_PITCH - (UI_ST_ROW_PITCH - UI_ST_ROW_H),
-                             g->count, UI_ST_ROWS_VISIBLE, s_first);
+  if (s_row_count > UI_HM_LIST_VISIBLE)
+    ui_scroll_indicator_draw(
+        UI_HM_CONTENT_X + UI_HM_LIST_W + 6, UI_HM_BODY_Y + dy,
+        UI_HM_LIST_VISIBLE * UI_HM_LIST_PITCH - (UI_HM_LIST_PITCH - UI_HM_LIST_ROW_H), s_row_count,
+        UI_HM_LIST_VISIBLE, *first);
 }
 
-static void draw_description(void) {
-  if (ui_toast_active() || s_desc.count == 0)
-    return;
-  UiRect r = {UI_ST_X, UI_ST_DESC_Y, UI_ST_W, UI_ST_DESC_H};
-  ui_shape9_draw(UI_SHAPE9_LG, r, UI_HM_CARD_FILL);
-  ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-  for (int i = 0; i < s_desc.count && i < 3; i++)
-    ui_text_draw_face_centered_v(UI_FACE_T14, r.x + UI_ST_TEXT_X, r.y + 10 + i * 20, 20, UI_TEXT_2,
-                                 s_desc.lines[i]);
+static void update_texts(const SettingDef *def, int w) {
+  const char *text = row_description(def);
+  if (def != s_desc_def || text != s_desc_text) {
+    s_desc_def = def;
+    s_desc_text = text;
+    ui_kit_wrap(text, UI_FACE_T14, w, 8, &s_desc);
+  }
+  const char *tip = def ? def->tip : NULL;
+  if (tip != s_tip_text) {
+    s_tip_text = tip;
+    ui_kit_wrap(tip ? tip : "", UI_FACE_T14, w, 3, &s_tip);
+  }
 }
 
-static void draw_tag(int right, int cy, PickerTag tag) {
-  if (tag == TAG_NONE)
+/* The bitrate card's lines: what the setting gives now, and the home figure. */
+static void draw_bitrate_lines(int x, int right, int y) {
+  char now[32], home[32];
+  const uint32_t home_kbps = latency_policy_kbps(context.config.latency_mode);
+  uint32_t ignored = 0;
+  const uint32_t away_kbps = latency_policy_start_kbps(context.config.latency_mode, true,
+                                                       context.config.away_bitrate, &ignored);
+  snprintf(home, sizeof(home), "%u.%u Mbit/s", (unsigned)(home_kbps / 1000),
+           (unsigned)((home_kbps % 1000) / 100));
+  snprintf(now, sizeof(now), "%u.%u Mbit/s", (unsigned)(away_kbps / 1000),
+           (unsigned)((away_kbps % 1000) / 100));
+  ui_kit_kv(x, right, y, "At home", home);
+  ui_kit_kv(x, right, y + 28, "Over the Internet", now);
+}
+
+static void draw_controller_card(UiRect c, int x, int right) {
+  if (!s_diagram_ready) {
+    ui_diagram_init(&s_diagram);
+    s_diagram_ready = true;
+  }
+  const int w = right - x;
+  const int h = 168;
+  ui_diagram_render(&s_diagram, x, c.y + 104, w, h);
+  char line[64];
+  snprintf(line, sizeof(line), "%s \xC2\xB7 edit it with Edit Layout", preset_text());
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, c.y + 104 + h + 12, 20, UI_TEXT_3, line);
+}
+
+/* The card of the Account tab's PlayStation Network row: the phone sign-in while it runs. The row
+ * itself pastes the address (Cross, or a tap), so the card holds no button. */
+static void draw_psn_card(UiRect c, int x, int right) {
+  if (!psn_auth_device_login_active()) {
+    ui_kit_wrapped(&s_desc, UI_FACE_T14, x, c.y + 56, 22, UI_TEXT_2);
     return;
-  const char *text = tag == TAG_RECOMMENDED ? TAG_RECOMMENDED_TEXT : TAG_NOT_RECOMMENDED_TEXT;
-  const int w = ui_text_face_width(UI_FACE_T14, text) + 20;
-  const uint32_t fill =
-      tag == TAG_RECOMMENDED ? ui_color_scale_alpha(UI_OK, 0.18f) : UI_WHITE_PCT(10);
-  ui_shape3_draw(UI_SHAPE3_PILL_24, right - w, cy - 12, w, fill);
-  ui_text_draw_face_centered_v(UI_FACE_T14, right - w + 10, cy - 12, 24,
-                               tag == TAG_RECOMMENDED ? UI_OK : UI_TEXT_3, text);
+  }
+  ui_profile_login_draw_card(c, x, right);
+}
+
+static void draw_card(int dy, bool focused) {
+  const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, UI_HM_SIDE_H};
+  ui_kit_side_card(c);
+  const SettingDef *def = focused_def();
+  const int x = c.x + UI_HM_SIDE_PAD, right = c.x + c.w - UI_HM_SIDE_PAD;
+  update_texts(def, right - x);
+  if (!def)
+    return;
+  const bool psn_login = def->side == SIDE_PSN && psn_auth_device_login_active();
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, c.y + 20, 28, UI_TEXT,
+                               psn_login ? "Sign in to PlayStation" : def->label);
+  switch (def->side) {
+    case SIDE_PSN:
+      draw_psn_card(c, x, right);
+      return;
+    case SIDE_CONTROLLER:
+      ui_kit_wrapped(&s_desc, UI_FACE_T14, x, c.y + 56, 22, UI_TEXT_2);
+      draw_controller_card(c, x, right);
+      return;
+    default:
+      break;
+  }
+  ui_kit_wrapped(&s_desc, UI_FACE_T14, x, c.y + 56, 22, UI_TEXT_2);
+  int y = c.y + 56 + s_desc.count * 22 + 16;
+  if (def->side == SIDE_BITRATE) {
+    ui_kit_rule(x, y, right - x);
+    draw_bitrate_lines(x, right, y + 16);
+    y += 16 + 56;
+  }
+  if (def->picker && def->picker->tags) {
+    const int cur = def->picker->current();
+    const PickerTag tag = def->picker->tags[cur];
+    if (tag != TAG_NONE) {
+      y += 8;
+      const char *label = def->picker->label(cur);
+      ui_text_draw_face_centered_v(UI_FACE_T14, x, y, 24, UI_TEXT_2, label);
+      ui_kit_tag(x + ui_text_face_width(UI_FACE_T14, label) + 8, y + 12, tag == TAG_RECOMMENDED,
+                 tag == TAG_RECOMMENDED ? TAG_RECOMMENDED_TEXT : TAG_NOT_RECOMMENDED_TEXT);
+    }
+  }
+  if (s_tip.count > 0)
+    ui_kit_wrapped(&s_tip, UI_FACE_T14, x, c.y + c.h - 20 - s_tip.count * 20, 20, UI_TEXT_3);
+}
+
+void ui_settings_page_draw(bool focused, int dy) {
+  build_rows();
+  draw_tabs(dy, focused);
+  draw_rows(dy, focused);
+  draw_card(dy, focused);
+}
+
+/* ============================================================================
+ * The picker and the quick sheet: drawing
+ * ============================================================================ */
+
+static void draw_sheet_frame(void) {
+  vita2d_draw_rectangle(0, 0, VITA_WIDTH, VITA_HEIGHT, ui_layer_color(UI_ST_PICK_SCRIM));
+  const UiRect sheet = {UI_SHEET_X, UI_SHEET_Y, UI_SHEET_W, UI_SHEET_H};
+  ui_shape9_draw(UI_SHAPE9_LG, sheet, UI_ST_PICK_FILL);
+  ui_shape9_draw(UI_SHAPE9_LG_BORDER, sheet, UI_WHITE_PCT(12));
 }
 
 static void draw_picker(void) {
-  const SettingDef *def = focused_def();
+  const SettingDef *def = s_picker_def;
   if (!def || !def->picker)
     return;
   const SettingPicker *pk = def->picker;
-  vita2d_draw_rectangle(0, 0, VITA_WIDTH, VITA_HEIGHT, UI_ST_PICK_SCRIM);
-  vita2d_draw_rectangle((float)UI_ST_PICK_X, 0, (float)(VITA_WIDTH - UI_ST_PICK_X), VITA_HEIGHT,
-                        UI_ST_PICK_FILL);
-  vita2d_draw_rectangle((float)UI_ST_PICK_X, 0, 1.0f, VITA_HEIGHT, UI_HM_CARD_BORDER);
-  const int x = UI_ST_PICK_X + 24;
-  const int w = VITA_WIDTH - UI_ST_PICK_X - 48;
-  ui_text_draw_face_centered_v(UI_FACE_T28, x, 56, 40, UI_TEXT, def->label);
-  char note[64];
-  snprintf(note, sizeof(note), "%s \xC2\xB7 %s", GROUP_NAMES[s_group], pk->note ? pk->note : "");
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, 96, 20, UI_TEXT_3, note);
+  draw_sheet_frame();
+  const int x = UI_SHEET_X + UI_SHEET_PAD, w = UI_SHEET_W - 2 * UI_SHEET_PAD;
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, UI_SHEET_Y + 12, 28, UI_TEXT, def->label);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_SHEET_Y + 40, 20, UI_TEXT_3,
+                               pk->note ? pk->note : "");
   if (s_picker_focus < s_picker_first)
     s_picker_first = s_picker_focus;
-  if (s_picker_focus >= s_picker_first + UI_ST_PICK_VISIBLE)
-    s_picker_first = s_picker_focus - UI_ST_PICK_VISIBLE + 1;
+  if (s_picker_focus >= s_picker_first + UI_SHEET_ROWS_VISIBLE)
+    s_picker_first = s_picker_focus - UI_SHEET_ROWS_VISIBLE + 1;
   const int current = pk->current();
-  for (int v = 0; v < UI_ST_PICK_VISIBLE; v++) {
+  for (int v = 0; v < UI_SHEET_ROWS_VISIBLE; v++) {
     const int i = s_picker_first + v;
     s_option_hit[v] = (UiRect){0, 0, 0, 0};
     if (i >= pk->count)
       continue;
-    UiRect r = {x, UI_ST_PICK_Y + v * UI_ST_PICK_PITCH, w, UI_ST_PICK_H};
+    UiRect r = {x, UI_SHEET_ROW_Y + v * UI_HM_LIST_PITCH, w, UI_HM_LIST_ROW_H};
     s_option_hit[v] = r;
-    const bool focused = i == s_picker_focus;
-    ui_shape9_draw(UI_SHAPE9_LG, r, focused ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
-    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-    if (focused) {
-      const int gg = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
-      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - gg, r.y - gg, r.w + 2 * gg, r.h + 2 * gg},
-                     UI_HM_FOCUS_RING);
-    }
+    ui_kit_card(r, i == s_picker_focus);
     if (i == current)
-      ui_draw_circle(r.x + 24, r.y + r.h / 2, 5, UI_ACCENT);
+      ui_kit_dot(r.x + 20, r.y + r.h / 2, UI_ACCENT);
     const char *detail = pk->details ? pk->details[i] : NULL;
+    const int tx = r.x + 36;
     if (detail && detail[0]) {
-      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 44, r.y + 6, 24, UI_TEXT, pk->label(i));
-      ui_text_draw_face_centered_v(UI_FACE_T14, r.x + 44, r.y + 30, 20, UI_TEXT_3, detail);
+      ui_text_draw_face_centered_v(UI_FACE_T16, tx, r.y + 4, 22, UI_TEXT, pk->label(i));
+      ui_text_draw_face_centered_v(UI_FACE_T14, tx, r.y + 25, 18, UI_TEXT_3, detail);
     } else {
-      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 44, r.y, r.h, UI_TEXT, pk->label(i));
+      ui_text_draw_face_centered_v(UI_FACE_T16, tx, r.y, r.h, UI_TEXT, pk->label(i));
     }
-    if (pk->tags)
-      draw_tag(r.x + r.w - 12, r.y + r.h / 2, pk->tags[i]);
+    if (pk->tags && pk->tags[i] != TAG_NONE) {
+      const bool rec = pk->tags[i] == TAG_RECOMMENDED;
+      const char *t = rec ? TAG_RECOMMENDED_TEXT : TAG_NOT_RECOMMENDED_TEXT;
+      const int tw = ui_text_face_width(UI_FACE_T14, t) + 16;
+      ui_kit_tag(r.x + r.w - 12 - tw, r.y + r.h / 2, rec, t);
+    }
   }
-  if (pk->count > UI_ST_PICK_VISIBLE)
-    ui_scroll_indicator_draw(VITA_WIDTH - 14, UI_ST_PICK_Y, UI_ST_PICK_VISIBLE * UI_ST_PICK_PITCH,
-                             pk->count, UI_ST_PICK_VISIBLE, s_picker_first);
+  if (pk->count > UI_SHEET_ROWS_VISIBLE)
+    ui_scroll_indicator_draw(UI_SHEET_X + UI_SHEET_W - 8, UI_SHEET_ROW_Y,
+                             UI_SHEET_ROWS_VISIBLE * UI_HM_LIST_PITCH - 8, pk->count,
+                             UI_SHEET_ROWS_VISIBLE, s_picker_first);
 }
 
-static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
+static void draw_quick(void) {
+  draw_sheet_frame();
+  const int x = UI_SHEET_X + UI_SHEET_PAD, w = UI_SHEET_W - 2 * UI_SHEET_PAD;
+  ui_text_draw_face_centered_v(UI_FACE_T20, x, UI_SHEET_Y + 12, 28, UI_TEXT, QUICK_TITLE);
+  char note[96];
+  snprintf(note, sizeof(note), "%s \xC2\xB7 %s", s_quick_console, QUICK_NOTE);
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_SHEET_Y + 40, 20, UI_TEXT_3, note);
+  for (int i = 0; i < QUICK_COUNT; i++) {
+    const SettingDef *def = &QUICK_ROWS[i];
+    UiRect r = {x, UI_SHEET_ROW_Y + i * UI_HM_LIST_PITCH, w, UI_HM_LIST_ROW_H};
+    s_quick_hit[i] = r;
+    ui_kit_row(r, def->label, def->value_text ? def->value_text() : NULL, kit_kind(def),
+               def->is_on && def->is_on(), !s_picker_open && s_quick_focus == i, false);
+  }
+  const int by = UI_SHEET_Y + UI_SHEET_H - UI_SHEET_PAD - UI_HM_BTN_H;
+  const int bw = (w - UI_SHEET_PAD) / 2;
+  UiRect b0 = {x, by, bw, UI_HM_BTN_H};
+  UiRect b1 = {x + bw + UI_SHEET_PAD, by, bw, UI_HM_BTN_H};
+  s_quick_hit[QUICK_COUNT] = b0;
+  s_quick_hit[QUICK_COUNT + 1] = b1;
+  ui_kit_button(b0, QUICK_CONNECT, true, !s_picker_open && s_quick_focus == QUICK_COUNT, false);
+  ui_kit_button(b1, QUICK_ALL, false, !s_picker_open && s_quick_focus == QUICK_COUNT + 1, false);
+}
+
+void ui_settings_overlay_draw(void) {
+  if (s_quick_open)
+    draw_quick();
+  if (s_picker_open)
+    draw_picker();
+}
+
+/* ============================================================================
+ * Input
+ * ============================================================================ */
+
+/* The picker takes every input while open; returns nothing (closing stays where it was). */
+static void picker_input(const UiInput *in) {
+  const SettingPicker *pk = s_picker_def ? s_picker_def->picker : NULL;
+  if (!pk) {
+    s_picker_open = false;
+    return;
+  }
+  if (ui_touch_tap(in)) {
+    for (int v = 0; v < UI_SHEET_ROWS_VISIBLE; v++) {
+      if (s_picker_first + v < pk->count &&
+          ui_rect_contains(s_option_hit[v], in->touch.x, in->touch.y)) {
+        choose_option(s_picker_first + v);
+        return;
+      }
+    }
+    if (in->touch.x < UI_SHEET_X)
+      s_picker_open = false;
+    return;
+  }
+  if ((in->repeat & UI_BTN_UP) && s_picker_focus > 0) {
+    s_picker_focus--;
+    ui_sound_play(UI_SOUND_MOVE);
+  }
+  if ((in->repeat & UI_BTN_DOWN) && s_picker_focus + 1 < pk->count) {
+    s_picker_focus++;
+    ui_sound_play(UI_SOUND_MOVE);
+  }
+  if (in->pressed & UI_BTN_CONFIRM) {
+    ui_sound_play(UI_SOUND_OPEN);
+    choose_option(s_picker_focus);
+  } else if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) {
+    ui_sound_play(UI_SOUND_BACK);
+    s_picker_open = false;
+  }
+}
+
+static void set_tab(int tab) {
+  if (tab < 0 || tab >= UI_SETTINGS_TAB_COUNT || tab == s_tab)
+    return;
+  s_tab = tab;
+  s_armed = NULL;
+  build_rows();
+  ui_sound_play(UI_SOUND_MOVE);
+}
+
+bool ui_settings_page_tap(const UiInput *in) {
+  if (!ui_touch_tap(in))
+    return false;
+  for (int t = 0; t < UI_SETTINGS_TAB_COUNT; t++) {
+    if (ui_rect_contains(s_tab_hit[t], in->touch.x, in->touch.y)) {
+      set_tab(t);
+      return true;
+    }
+  }
+  for (int v = 0; v < UI_HM_LIST_VISIBLE; v++) {
+    if (s_first[s_tab] + v < s_row_count &&
+        ui_rect_contains(s_row_hit[v], in->touch.x, in->touch.y))
+      return true;
+  }
+  return false;
+}
+
+UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next) {
+  build_rows();
+  if (s_picker_open) {
+    picker_input(in);
+    return UI_SETTINGS_STAY;
+  }
+  const SettingDef *def = focused_def();
+  const bool psn_login = def && def->side == SIDE_PSN && psn_auth_device_login_active();
+  if (ui_touch_tap(in)) {
+    for (int t = 0; t < UI_SETTINGS_TAB_COUNT; t++) {
+      if (ui_rect_contains(s_tab_hit[t], in->touch.x, in->touch.y)) {
+        set_tab(t);
+        return UI_SETTINGS_STAY;
+      }
+    }
+    for (int v = 0; v < UI_HM_LIST_VISIBLE; v++) {
+      const int i = s_first[s_tab] + v;
+      if (i < s_row_count && ui_rect_contains(s_row_hit[v], in->touch.x, in->touch.y)) {
+        s_focus[s_tab] = i;
+        const UIScreenType opened = activate(s_rows[i]);
+        if (opened != UI_SCREEN_TYPE_NONE) {
+          *next = opened;
+          return UI_SETTINGS_SCREEN;
+        }
+        return UI_SETTINGS_STAY;
+      }
+    }
+    return UI_SETTINGS_STAY;
+  }
+  const int before = s_focus[s_tab];
+  if ((in->repeat & UI_BTN_UP) && s_focus[s_tab] > 0)
+    s_focus[s_tab]--;
+  if ((in->repeat & UI_BTN_DOWN) && s_focus[s_tab] + 1 < s_row_count)
+    s_focus[s_tab]++;
+  if (s_focus[s_tab] != before) {
+    s_armed = NULL;
+    ui_sound_play(UI_SOUND_MOVE);
+  }
+  if (in->pressed & UI_BTN_L)
+    set_tab(s_tab - 1);
+  if (in->pressed & UI_BTN_R)
+    set_tab(s_tab + 1);
+  if (psn_login && (in->pressed & UI_BTN_CLEAR)) {
+    psn_auth_cancel_device_login();
+    return UI_SETTINGS_STAY;
+  }
+  if (in->pressed & UI_BTN_CONFIRM) {
+    ui_sound_play(UI_SOUND_OPEN);
+    const UIScreenType opened = activate(focused_def());
+    if (opened != UI_SCREEN_TYPE_NONE) {
+      *next = opened;
+      return UI_SETTINGS_SCREEN;
+    }
+  }
+  if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) {
+    s_armed = NULL;
+    ui_sound_play(UI_SOUND_BACK);
+    return UI_SETTINGS_BACK;
+  }
+  return UI_SETTINGS_STAY;
+}
+
+int ui_settings_page_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   int n = 0;
-  out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
   if (s_picker_open) {
     out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_CHOOSE};
     out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
     return n;
   }
+  build_rows();
   const SettingDef *def = focused_def();
-  if (def && !row_is_disabled(def) && !row_is_locked(def))
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
-                            .label = def->kind == UI_SETTING_TOGGLE ? HINT_TOGGLE : HINT_CHANGE};
+  if (def && !row_is_disabled(def) && !row_is_locked(def) && def->kind != UI_SETTING_INFO) {
+    const char *verb = def->kind == UI_SETTING_TOGGLE ? HINT_TOGGLE : HINT_CHANGE;
+    if (def->kind == UI_SETTING_ACTION)
+      verb = def == &ACCOUNT_ROWS[0] ? psn_row_hint() : (def->hint ? def->hint : "Open");
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = verb};
+  }
+  if (def && def->side == SIDE_PSN && psn_auth_device_login_active())
+    out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = HINT_CANCEL_SIGNIN};
   out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
-  out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_GROUP};
+  out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R, .label = HINT_TABS};
   return n;
 }
 
 /* ============================================================================
- * Frame
+ * Quick settings
  * ============================================================================ */
 
-UIScreenType ui_settings_frame(void) {
-  UiInput in = *ui_input_snapshot();
-  const uint32_t tapped = ui_hint_row_tap(&s_hints, &in);
-  if (tapped) {
-    in.pressed |= tapped;
-    in.repeat |= tapped & UI_BTN_DPAD;
-    in.touch.pressed = false;
-    in.touch.released = false;
-    in.touch.down = false;
+void ui_settings_quick_open(const char *console) {
+  snprintf(s_quick_console, sizeof(s_quick_console), "%s", console ? console : "");
+  s_quick_open = true;
+  s_quick_focus = 0;
+  s_picker_open = false;
+}
+
+bool ui_settings_quick_is_open(void) {
+  return s_quick_open;
+}
+
+static UiQuickResult quick_run(int item) {
+  if (item < QUICK_COUNT) {
+    activate(&QUICK_ROWS[item]);
+    return UI_QUICK_STAY;
   }
-  const bool back = s_picker_open ? picker_input(&in) : page_input(&in);
-  update_description();
+  s_quick_open = false;
+  return item == QUICK_COUNT ? UI_QUICK_CONNECT : UI_QUICK_ALL_SETTINGS;
+}
 
-  ui_top_bar_draw(NULL);
-  draw_tabs();
-  draw_rows();
-  draw_description();
-  if (s_picker_open)
-    draw_picker();
+UiQuickResult ui_settings_quick_input(const UiInput *in) {
+  if (!s_quick_open)
+    return UI_QUICK_CLOSE;
+  if (s_picker_open) {
+    picker_input(in);
+    return UI_QUICK_STAY;
+  }
+  if (ui_touch_tap(in)) {
+    for (int i = 0; i < QUICK_COUNT + 2; i++) {
+      if (ui_rect_contains(s_quick_hit[i], in->touch.x, in->touch.y)) {
+        s_quick_focus = i;
+        return quick_run(i);
+      }
+    }
+    if (in->touch.x < UI_SHEET_X) {
+      s_quick_open = false;
+      return UI_QUICK_CLOSE;
+    }
+    return UI_QUICK_STAY;
+  }
+  const int before = s_quick_focus;
+  if (in->repeat & UI_BTN_UP) {
+    if (s_quick_focus == QUICK_COUNT + 1)
+      s_quick_focus = QUICK_COUNT - 1;
+    else if (s_quick_focus > 0)
+      s_quick_focus--;
+  }
+  if (in->repeat & UI_BTN_DOWN) {
+    if (s_quick_focus < QUICK_COUNT)
+      s_quick_focus++;
+  }
+  if ((in->repeat & UI_BTN_RIGHT) && s_quick_focus == QUICK_COUNT)
+    s_quick_focus = QUICK_COUNT + 1;
+  if ((in->repeat & UI_BTN_LEFT) && s_quick_focus == QUICK_COUNT + 1)
+    s_quick_focus = QUICK_COUNT;
+  if (s_quick_focus != before)
+    ui_sound_play(UI_SOUND_MOVE);
+  if (in->pressed & UI_BTN_CONFIRM) {
+    ui_sound_play(UI_SOUND_OPEN);
+    return quick_run(s_quick_focus);
+  }
+  if (in->pressed & UI_BTN_OPTIONS) {
+    s_quick_open = false;
+    return UI_QUICK_ALL_SETTINGS;
+  }
+  if (in->pressed & UI_BTN_CANCEL) {
+    ui_sound_play(UI_SOUND_BACK);
+    s_quick_open = false;
+    return UI_QUICK_CLOSE;
+  }
+  return UI_QUICK_STAY;
+}
 
-  UiHintItem hints[UI_HINT_MAX_ITEMS];
-  const int hint_count = build_hints(hints);
-  ui_hint_row_layout(&s_hints, hints, hint_count);
-  ui_hint_row_draw(&s_hints);
-  ui_toast_draw();
+int ui_settings_quick_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
+  int n = 0;
+  if (s_picker_open) {
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_CHOOSE};
+    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
+    return n;
+  }
+  out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
+                          .label = s_quick_focus == QUICK_COUNT       ? QUICK_CONNECT
+                                   : s_quick_focus == QUICK_COUNT + 1 ? HINT_ALL
+                                                                      : HINT_CHANGE};
+  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_CLOSE};
+  out[n++] = (UiHintItem){.action = UI_BTN_OPTIONS, .label = HINT_ALL};
+  return n;
+}
 
-  if (!back)
-    return UI_SCREEN_TYPE_SETTINGS;
-  ui_home_select_settings_group(s_group);
-  return UI_SCREEN_TYPE_MAIN;
+/* ============================================================================
+ * Summary for Home
+ * ============================================================================ */
+
+const char *ui_settings_summary(bool internet) {
+  static char text[96];
+  uint32_t home = 0;
+  const uint32_t kbps = latency_policy_start_kbps(context.config.latency_mode, internet,
+                                                  context.config.away_bitrate, &home);
+  const bool fps30 = host_resolution_forces_30fps(context.config.resolution) ||
+                     context.config.fps == CHIAKI_VIDEO_FPS_PRESET_30;
+  const unsigned tenths = (unsigned)((kbps + 50u) / 100u);
+  if (tenths % 10u == 0)
+    snprintf(text, sizeof(text), "%s \xC2\xB7 %s fps \xC2\xB7 %u Mbit/s \xC2\xB7 %s",
+             ui_label_resolution(context.config.resolution), fps30 ? "30" : "60", tenths / 10u,
+             display_mode_text());
+  else
+    snprintf(text, sizeof(text), "%s \xC2\xB7 %s fps \xC2\xB7 %u.%u Mbit/s \xC2\xB7 %s",
+             ui_label_resolution(context.config.resolution), fps30 ? "30" : "60", tenths / 10u,
+             tenths % 10u, display_mode_text());
+  return text;
 }

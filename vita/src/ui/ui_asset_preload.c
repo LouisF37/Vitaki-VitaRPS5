@@ -84,46 +84,21 @@ static const PreloadEntry PRELOAD_LIST[] = {
     /* step result_popup (also loaded by toast and list_popup: check 3 times, warn twice) */
     {ICONS "popup_check.png", 3},
     {ICONS "popup_warn.png", 2},
-    /* step home: item icons (search is also the Pair popup's icon), category icons, top bar and
-     * hint row */
-    {ICONS "video.png", 2}, /* Home's list and the Settings groups (beta 2) */
-    {ICONS "network.png", 2},
-    {ICONS "display.png", 2},
-    {ICONS "appearance.png", 2},
-    {ICONS "controls.png", 2},
-    {ICONS "advanced.png", 2},
-    {ICONS "account.png", 1},
-    {ICONS "connection.png", 1},
-    {ICONS "psn.png", 1},
-    {ICONS "slot1.png", 1},
-    {ICONS "slot2.png", 1},
-    {ICONS "slot3.png", 1},
-    {ICONS "search.png", 2},
+    /* step home: the Add console plus, the top bar and the hint row */
     {ICONS "plus.png", 1},
-    {ICONS "quit.png", 1},
-    {ICONS "controller.png", 1},
-    {ICONS "profile.png", 1},
     {ICONS "wifi.png", 1},
     {ICONS "wifi_0.png", 1},
     {ICONS "wifi_1.png", 1},
     {ICONS "wifi_2.png", 1},
     {ICONS "wifi_off.png", 1},
-    {ICONS "battery.png", 1},
     {ASSETS "mark_top.png", 1},
     {ASSETS "mark_bottom.png", 1},
     {GLYPHS "hint_l.png", 1},
     {GLYPHS "hint_r.png", 1},
     {GLYPHS "hint_start.png", 1},
     {GLYPHS "hint_select.png", 1},
-    /* step connecting: the page frame icons */
-    {ICONS "page_lan.png", 1},
-    {ICONS "page_globe.png", 1},
-    {ICONS "page_moon.png", 1},
-    {ICONS "page_wifi.png", 1},
-    {ICONS "page_gear.png", 1},
+    /* the Re-pair popup's lock */
     {ICONS "page_lock.png", 1},
-    {ICONS "page_profile.png", 1},
-    {ICONS "page_controller.png", 1},
 };
 
 #define PRELOAD_COUNT (sizeof(PRELOAD_LIST) / sizeof(PRELOAD_LIST[0]))

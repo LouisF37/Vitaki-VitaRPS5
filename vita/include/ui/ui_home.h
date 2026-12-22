@@ -10,6 +10,7 @@
 #pragma once
 
 #include "host.h"
+#include "ui/ui_component.h"
 #include "ui/ui_types.h"
 
 /**
@@ -33,18 +34,6 @@ void ui_home_on_enter(void);
 UIScreenType ui_home_frame(void);
 
 /**
- * ui_home_select_settings_group() - Put Home on the Settings category with @group's item focused.
- * Call when the Settings page hands back to Home, so Home shows the group the page was on.
- */
-void ui_home_select_settings_group(int group);
-
-/**
- * ui_home_select_profile_group() - Put Home on the Profile category with @group's item focused.
- * Call when the Profile page hands back to Home, so Home shows the group the page was on.
- */
-void ui_home_select_profile_group(int group);
-
-/**
  * ui_home_select_controller_preset() - Put Home on the Controller category with @preset's item
  * focused. Call when the Controller page hands back to Home, so Home shows the preset the page was
  * on.
@@ -65,3 +54,11 @@ void ui_home_focus_console(const VitaChiakiHost *host);
  * on the item the flow started from.
  */
 void ui_home_focus_pair_item(void);
+
+/**
+ * ui_home_draw_add_frame() - Draw Home as the Add a console page around another screen's content:
+ * background, top bar, the menu (Consoles current, no focus ring), the title with its steps chip at
+ * @step (0 Find, 1 Pair, 2 Done) and the "On the PS5" card (the PS4's path when @ps4 and past
+ * Find) with its Enter an IP address row, focused when @ip_focused. @ip_hit receives that row.
+ */
+void ui_home_draw_add_frame(int step, bool ps4, bool ip_focused, UiRect *ip_hit);

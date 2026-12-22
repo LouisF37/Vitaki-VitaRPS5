@@ -71,3 +71,14 @@ void ui_spinner_draw(UiSpinnerSize size, int cx, int cy) {
     ui_draw_circle(cx + (i - 1) * gap, cy, r, ui_color_scale_alpha(UI_ACCENT, 0.35f + 0.65f * k));
   }
 }
+
+void ui_spinner_draw_arc(int cx, int cy, uint32_t colour) {
+  vita2d_texture *arc = s_arcs[UI_SPINNER_INLINE];
+  if (!arc)
+    return;
+  const int ms = SPINNER_SPECS[UI_SPINNER_INLINE].turn_ms;
+  const float turn =
+      (float)(sceKernelGetProcessTimeWide() % ((uint64_t)ms * 1000ULL)) / ((float)ms * 1000.0f);
+  vita2d_draw_texture_tint_rotate(arc, (float)cx, (float)cy, turn * 360.0f * DEG_TO_RAD,
+                                  ui_layer_color(colour));
+}

@@ -32,15 +32,21 @@
 
 #include "ui/ui_component.h"
 #include "ui/ui_hint_row.h"
-#include "ui/ui_text_button.h"
 #include "ui/ui_text_wrap.h"
 #include "ui/ui_theme.h"
 
 typedef enum ui_popup_size_t {
-  UI_POPUP_SIZE_S = 0,  ///< 480 x 256 at y 144: confirm, result, two-row list
-  UI_POPUP_SIZE_M,      ///< 480 x 352 at y 96: icon picker grid
-  UI_POPUP_SIZE_L,      ///< 480 x 432 at y 56: mapping list
+  UI_POPUP_SIZE_S = 0,  ///< 448 x 256 at y 144: two-row list, the address lookup
+  UI_POPUP_SIZE_M,      ///< 448 x 352 at y 96: icon picker grid
+  UI_POPUP_SIZE_L,      ///< 448 x 432 at y 56: mapping list
+  UI_POPUP_SIZE_FIT,    ///< 448 wide, as tall as its text, centred: messages and confirms
 } UiPopupSize;
+
+/** A button of the popup: its label (borrowed) and its rect (visible and hit). */
+typedef struct ui_popup_button_t {
+  const char *label;
+  UiRect rect;
+} UiPopupButton;
 
 /** What a popup shows. Strings are copied, except the button and hint labels, which are borrowed
  * and must outlive the popup (use string literals). */
@@ -67,9 +73,9 @@ typedef struct ui_popup_t {
   vita2d_texture *icon;
   uint32_t icon_color;
   char title[UI_POPUP_TEXT_MAX];
-  char subtitle[UI_POPUP_TEXT_MAX];  ///< empty for none
-  UiWrapped body;                    ///< count 0 for none
-  UiTextButton buttons[UI_POPUP_MAX_BUTTONS];
+  char subtitle[UI_POPUP_TEXT_MAX];             ///< empty for none
+  UiWrapped body;                               ///< count 0 for none
+  UiPopupButton buttons[UI_POPUP_MAX_BUTTONS];  ///< the right-most is the primary one
   int button_count;
   int focus;          ///< focused button
   int cancel_button;  ///< -1 for none
@@ -113,8 +119,7 @@ void ui_popup_enter(const UiPopup *popup, int *dy, float *alpha);
 
 /**
  * ui_popup_draw() - Draw the scrim, the card, its header text and its buttons. No state change.
- * Paper cost with a title, no icon or subtitle, n body lines and two buttons: scrim 1, card 17
- * (fill 9, border 8), title 1, body n, buttons 4 each (8 for the focused one).
+ * The right-most button is the primary one (the accent); the focused one carries the ring.
  */
 void ui_popup_draw(const UiPopup *popup);
 

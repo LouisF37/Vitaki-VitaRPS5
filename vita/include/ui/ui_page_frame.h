@@ -17,14 +17,7 @@
 
 /** The 32 px icon in the title row. */
 typedef enum ui_page_icon_t {
-  UI_PAGE_ICON_LAN = 0,
-  UI_PAGE_ICON_GLOBE,
-  UI_PAGE_ICON_MOON,
-  UI_PAGE_ICON_WIFI,
-  UI_PAGE_ICON_GEAR,
-  UI_PAGE_ICON_LOCK,
-  UI_PAGE_ICON_PROFILE,
-  UI_PAGE_ICON_CONTROLLER,
+  UI_PAGE_ICON_LOCK = 0,  ///< Beta 3: the only one left, for the Re-pair popup and its toast
   UI_PAGE_ICON_COUNT
 } UiPageIcon;
 
@@ -39,10 +32,9 @@ vita2d_texture *ui_page_frame_icon(UiPageIcon icon);
 
 /**
  * ui_page_frame_draw() - Draw the page wash, then the title row and its rule.
- * @icon:  Which 32 px icon (a missing texture draws no icon).
- * @title: Page title, T28 at x UI_PAGE_TITLE_X.
+ * @title: Page title, Poppins 20 at x UI_PAGE_TITLE_X (the brand name's column).
  */
-void ui_page_frame_draw(UiPageIcon icon, const char *title);
+void ui_page_frame_draw(const char *title);
 
 /**
  * ui_page_frame_back_draw() - Draw the back chevron at the left of the title row, in TEXT_2. Call

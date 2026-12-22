@@ -54,9 +54,6 @@ void ui_options_column_init(UiOptionsColumn *col);
  */
 void ui_options_column_open(UiOptionsColumn *col);
 
-/** ui_options_column_close() - Close the column (it slides out). Safe when closed. */
-void ui_options_column_close(UiOptionsColumn *col);
-
 /** ui_options_column_close_now() - Close without sliding out (the screen is being left). */
 void ui_options_column_close_now(UiOptionsColumn *col);
 

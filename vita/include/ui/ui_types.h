@@ -31,9 +31,7 @@ typedef enum ui_screen_type_t {
   UI_SCREEN_TYPE_NONE,          // Sentinel: no screen drawn yet (never a real screen)
   UI_SCREEN_TYPE_WAKING,        // Waking up console screen
   UI_SCREEN_TYPE_RECONNECTING,  // Reconnecting after packet loss
-  UI_SCREEN_TYPE_SETTINGS,
-  UI_SCREEN_TYPE_PROFILE,     // Phase 2: Profile & Registration screen
-  UI_SCREEN_TYPE_CONTROLLER,  // Phase 2: Controller Configuration screen
+  UI_SCREEN_TYPE_CONTROLLER,    // Phase 2: Controller Configuration screen
 } UIScreenType;
 
 /**
@@ -74,6 +72,9 @@ typedef struct console_card_info_t {
                            // merged PSN_REMOTE entry AND a standalone PSN_REMOTE card with no LAN
                            // route -- callers that need "has both a LAN and an internet route" must
                            // additionally check host->source != VITA_HOST_SOURCE_PSN_REMOTE.
+  bool is_away;            // VitaPlay beta 3: a paired console that is neither on this network
+                           // nor in the PSN list (Home still shows it, "Not on this network");
+                           // @host is then the config's registered host
   VitaChiakiHost *host;    // Original vitaki host reference
 } ConsoleCardInfo;
 

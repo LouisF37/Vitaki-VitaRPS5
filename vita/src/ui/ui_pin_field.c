@@ -1,6 +1,6 @@
 /**
  * @file ui_pin_field.c
- * @brief C17 PinField (SPEC.md C17, section 3.2)
+ * @brief C17 PinField (see ui_pin_field.h)
  */
 
 #include "ui/ui_pin_field.h"
@@ -10,71 +10,38 @@
 #include <vita2d.h>
 
 #include "ui/ui_animation.h"
-#include "ui/ui_bake.h"
 #include "ui/ui_constants.h"
-#include "ui/ui_shapes.h"
+#include "ui/ui_graphics.h"
+#include "ui/ui_kit.h"
 #include "ui/ui_text.h"
-
-/** Chevrons are drawn in the mock's 24 x 24 grid: the Up one is (5,15) (12,8) (19,15). */
-#define CHEVRON_GRID 24.0f
-#define CHEVRON_BACK_Y 15.0f
-#define CHEVRON_TIP_Y 8.0f
-#define CHEVRON_LEFT_X 5.0f
-#define CHEVRON_MID_X 12.0f
-#define CHEVRON_RIGHT_X 19.0f
 
 /** Digits 0 to 9 as strings, for drawing without formatting. */
 #define DIGIT_VALUES 10
 static const char *const DIGIT_TEXT[DIGIT_VALUES] = {"0", "1", "2", "3", "4",
                                                      "5", "6", "7", "8", "9"};
 
-static const char LABEL_CLEAR[] = "Clear digit";
+static const char LABEL_PAIR[] = "Pair";
+static const char LABEL_PAIRING[] = "Pairing...";
+static const char LABEL_BACK[] = "Back";
 static const char LABEL_CANCEL[] = "Cancel";
-static const char LABEL_REGISTER[] = "Register";
-static const char HINT_DIGIT[] = "Digit";
+static const char HINT_TYPE[] = "Type";
+static const char HINT_DELETE[] = "Delete";
 static const char HINT_CHANGE[] = "Change";
-static const char HINT_BUTTON[] = "Button";
-static const char HINT_DIGITS[] = "Digits";
 
-static const char *const BUTTON_LABELS[UI_PIN_BTN_COUNT] = {
-    [UI_PIN_BUTTON_CLEAR] = LABEL_CLEAR,
-    [UI_PIN_BUTTON_CANCEL] = LABEL_CANCEL,
-    [UI_PIN_BUTTON_REGISTER] = LABEL_REGISTER,
-};
-
-static vita2d_texture *s_chevron_up = NULL;
-static vita2d_texture *s_chevron_down = NULL;
-/** Width of each digit in the T40 face, measured in ui_pin_field_init(). */
+/** Width of each digit in the T20 face, measured in ui_pin_field_init(). */
 static int s_digit_w[DIGIT_VALUES];
-
-/** Alpha of a chevron; @ctx points to a bool, true for the Up chevron. */
-static float chevron_alpha(float px, float py, const void *ctx) {
-  const bool up = *(const bool *)ctx;
-  const float scale = (float)UI_PIN_CHEV_ART / CHEVRON_GRID;
-  const float back_y = (up ? CHEVRON_BACK_Y : CHEVRON_GRID - CHEVRON_BACK_Y) * scale;
-  const float tip_y = (up ? CHEVRON_TIP_Y : CHEVRON_GRID - CHEVRON_TIP_Y) * scale;
-  const float d1 = ui_bake_distance_to_segment(px, py, CHEVRON_LEFT_X * scale, back_y,
-                                               CHEVRON_MID_X * scale, tip_y);
-  const float d2 = ui_bake_distance_to_segment(px, py, CHEVRON_MID_X * scale, tip_y,
-                                               CHEVRON_RIGHT_X * scale, back_y);
-  const float d = d1 < d2 ? d1 : d2;
-  return UI_PIN_CHEV_STROKE / 2.0f + 0.5f - d;
-}
 
 /** True when box @i is focused: the digits zone, and not while locked. */
 static bool box_focused(const UiPinField *f, int i) {
   return f->zone == UI_PIN_ZONE_DIGITS && !f->locked && i == f->cur;
 }
 
-/** Bring the buttons' focus and disabled flags in line with the field's state. */
-static void sync_buttons(UiPinField *f) {
-  const bool full = ui_pin_field_is_full(f);
-  for (int i = 0; i < UI_PIN_BTN_COUNT; i++) {
-    f->buttons[i].focused = f->zone == UI_PIN_ZONE_BUTTONS && (int)f->button == i;
-    f->buttons[i].disabled = i == UI_PIN_BUTTON_CANCEL  ? false
-                             : i == UI_PIN_BUTTON_CLEAR ? f->locked
-                                                        : (f->locked || !full);
-  }
+/** True when any box holds a digit. */
+static bool has_digits(const UiPinField *f) {
+  for (int i = 0; i < UI_PIN_DIGITS; i++)
+    if (f->digit[i] != UI_PIN_EMPTY)
+      return true;
+  return false;
 }
 
 /** Restart the cursor blink so it is on right after a move or an edit. */
@@ -83,52 +50,29 @@ static void restart_blink(UiPinField *f) {
 }
 
 void ui_pin_field_init(UiPinField *f) {
-  static const bool UP = true;
-  static const bool DOWN = false;
-  if (!s_chevron_up) {
-    s_chevron_up = ui_bake_white(UI_PIN_CHEV_ART, UI_PIN_CHEV_ART, chevron_alpha, &UP);
-    s_chevron_down = ui_bake_white(UI_PIN_CHEV_ART, UI_PIN_CHEV_ART, chevron_alpha, &DOWN);
-  }
   for (int d = 0; d < DIGIT_VALUES; d++)
-    s_digit_w[d] = ui_text_face_width(UI_FACE_T40, DIGIT_TEXT[d]);
+    s_digit_w[d] = ui_text_face_width(UI_FACE_T20, DIGIT_TEXT[d]);
 
   *f = (UiPinField){0};
-  for (int i = 0; i < UI_PIN_DIGITS; i++)
-    f->digit[i] = UI_PIN_EMPTY;
-  f->zone = UI_PIN_ZONE_DIGITS;
-  f->button = UI_PIN_BUTTON_REGISTER;
-  restart_blink(f);
-
-  /* The row of boxes is centred; the chevron boxes sit above and below each. */
-  const int row_w = UI_PIN_DIGITS * UI_PIN_BOX_W + (UI_PIN_DIGITS - 1) * UI_PIN_GAP;
-  const int x0 = (VITA_WIDTH - row_w) / 2;
-  const int box_y = UI_PIN_ROW_Y + UI_PIN_CHEV_H;
   for (int i = 0; i < UI_PIN_DIGITS; i++) {
-    const int x = x0 + i * (UI_PIN_BOX_W + UI_PIN_GAP);
-    f->box[i] = (UiRect){x, box_y, UI_PIN_BOX_W, UI_PIN_BOX_H};
-    f->chev_up[i] = (UiRect){x, UI_PIN_ROW_Y, UI_PIN_CHEV_W, UI_PIN_CHEV_H};
-    f->chev_down[i] = (UiRect){x, box_y + UI_PIN_BOX_H, UI_PIN_CHEV_W, UI_PIN_CHEV_H};
+    f->digit[i] = UI_PIN_EMPTY;
+    f->box[i] =
+        (UiRect){UI_HM_CONTENT_X + i * UI_PIN_PITCH, UI_PIN_ROW_Y, UI_PIN_BOX_W, UI_PIN_BOX_H};
   }
-
-  /* The buttons are centred as a group. */
-  int total_w = UI_PIN_BTN_GAP * (UI_PIN_BTN_COUNT - 1);
-  for (int i = 0; i < UI_PIN_BTN_COUNT; i++)
-    total_w += ui_text_button_width(BUTTON_LABELS[i]);
-  int x = (VITA_WIDTH - total_w) / 2;
-  for (int i = 0; i < UI_PIN_BTN_COUNT; i++) {
-    ui_text_button_init(&f->buttons[i], BUTTON_LABELS[i], x, UI_PIN_BTN_Y);
-    x += f->buttons[i].visible.w + UI_PIN_BTN_GAP;
-  }
-  sync_buttons(f);
+  for (int i = 0; i < UI_PIN_BUTTON_COUNT; i++)
+    f->button_rect[i] = (UiRect){UI_HM_CONTENT_X + i * (UI_PIN_BTN_W + UI_PIN_BTN_GAP),
+                                 UI_PIN_BTN_Y, UI_PIN_BTN_W, UI_HM_BTN_H};
+  f->zone = UI_PIN_ZONE_DIGITS;
+  f->button = UI_PIN_BUTTON_PAIR;
+  restart_blink(f);
 }
 
 void ui_pin_field_set_locked(UiPinField *f, bool locked) {
   f->locked = locked;
   if (locked) {
     f->zone = UI_PIN_ZONE_BUTTONS;
-    f->button = UI_PIN_BUTTON_CANCEL;
+    f->button = UI_PIN_BUTTON_BACK;
   }
-  sync_buttons(f);
 }
 
 bool ui_pin_field_is_full(const UiPinField *f) {
@@ -139,28 +83,43 @@ int ui_pin_field_value(const UiPinField *f) {
   return ui_pin_digits_value(f->digit);
 }
 
+bool ui_pin_field_take_keyboard(UiPinField *f) {
+  const bool want = f->want_keyboard;
+  f->want_keyboard = false;
+  return want;
+}
+
+void ui_pin_field_set_text(UiPinField *f, const char *text) {
+  for (int i = 0; i < UI_PIN_DIGITS; i++)
+    f->digit[i] = UI_PIN_EMPTY;
+  int n = 0;
+  for (const char *c = text; c && *c && n < UI_PIN_DIGITS; c++)
+    if (*c >= '0' && *c <= '9')
+      f->digit[n++] = (int8_t)(*c - '0');
+  if (n == UI_PIN_DIGITS) {
+    f->zone = UI_PIN_ZONE_BUTTONS;
+    f->button = UI_PIN_BUTTON_PAIR;
+    f->cur = UI_PIN_DIGITS - 1;
+  } else {
+    f->zone = UI_PIN_ZONE_DIGITS;
+    f->cur = n;
+  }
+  restart_blink(f);
+}
+
 /* ============================================================================
  * Draw
  * ============================================================================ */
 
-/** Draw box @i: its outline or its focus look, its digit or cursor. */
+/** Draw box @i: a card, its digit or the blinking cursor of the focused empty box. */
 static void draw_box(const UiPinField *f, int i, float k) {
   const UiRect b = f->box[i];
   const bool focused = box_focused(f, i);
-
-  if (focused) {
-    ui_glow_draw_rect(b, UI_PIN_GLOW,
-                      ui_color_scale_alpha(UI_GLOW, (float)UI_PIN_GLOW_PCT / 100.0f));
-    ui_shape1_draw(UI_SHAPE1_PIN_BOX, b.x, b.y, UI_FILL_FOCUS);
-  }
-  ui_shape1_draw(UI_SHAPE1_PIN_BOX_BORDER, b.x, b.y,
-                 ui_color_scale_alpha(focused ? UI_TEXT : UI_LINE, k));
-
+  ui_kit_card(b, focused);
   const int digit = f->digit[i];
   if (digit != UI_PIN_EMPTY) {
-    ui_text_draw_face_centered_v(UI_FACE_T40, b.x + (b.w - s_digit_w[digit]) / 2, b.y, b.h,
-                                 ui_color_scale_alpha(focused ? UI_TEXT : UI_TEXT_2, k),
-                                 DIGIT_TEXT[digit]);
+    ui_text_draw_face_centered_v(UI_FACE_T20, b.x + (b.w - s_digit_w[digit]) / 2, b.y, b.h,
+                                 ui_color_scale_alpha(UI_TEXT, k), DIGIT_TEXT[digit]);
   } else if (focused) {
     const bool on =
         (int)ui_anim_elapsed_ms(f->blink_start_us) % UI_PIN_BLINK_MS < UI_PIN_BLINK_MS / 2;
@@ -172,24 +131,15 @@ static void draw_box(const UiPinField *f, int i, float k) {
   }
 }
 
-/** Draw a chevron centred in its box @r. */
-static void draw_chevron(vita2d_texture *tex, UiRect r) {
-  if (!tex)
-    return;
-  vita2d_draw_texture_tint(tex, (float)(r.x + (r.w - UI_PIN_CHEV_ART) / 2),
-                           (float)(r.y + (r.h - UI_PIN_CHEV_ART) / 2), ui_layer_color(UI_TEXT_2));
-}
-
 void ui_pin_field_draw(const UiPinField *f) {
   const float k = f->locked ? (float)UI_PIN_LOCKED_PCT / 100.0f : 1.0f;
   for (int i = 0; i < UI_PIN_DIGITS; i++)
     draw_box(f, i, k);
-  if (f->zone == UI_PIN_ZONE_DIGITS && !f->locked) {
-    draw_chevron(s_chevron_up, f->chev_up[f->cur]);
-    draw_chevron(s_chevron_down, f->chev_down[f->cur]);
-  }
-  for (int i = 0; i < UI_PIN_BTN_COUNT; i++)
-    ui_text_button_draw(&f->buttons[i]);
+  const bool buttons = f->zone == UI_PIN_ZONE_BUTTONS;
+  ui_kit_button(f->button_rect[UI_PIN_BUTTON_PAIR], f->locked ? LABEL_PAIRING : LABEL_PAIR, true,
+                buttons && f->button == UI_PIN_BUTTON_PAIR, f->locked || !ui_pin_field_is_full(f));
+  ui_kit_button(f->button_rect[UI_PIN_BUTTON_BACK], f->locked ? LABEL_CANCEL : LABEL_BACK, false,
+                buttons && f->button == UI_PIN_BUTTON_BACK, false);
 }
 
 /* ============================================================================
@@ -201,44 +151,49 @@ static void step_digit(UiPinField *f, bool upward) {
   f->digit[f->cur] = (int8_t)ui_pin_digit_step(f->digit[f->cur], upward);
 }
 
-/** Clear the focused digit and put the focus back on the digits. */
-static void clear_digit(UiPinField *f) {
+/**
+ * delete_digit() - The Cancel key as a backspace: clear the focused box, or the one before it when
+ * it is empty, and focus the cleared box. Returns false when there was nothing to delete.
+ */
+static bool delete_digit(UiPinField *f) {
+  if (!has_digits(f))
+    return false;
+  if (f->zone == UI_PIN_ZONE_BUTTONS) {
+    f->zone = UI_PIN_ZONE_DIGITS;
+    f->cur = UI_PIN_DIGITS - 1;
+  }
+  if (f->digit[f->cur] == UI_PIN_EMPTY && f->cur > 0)
+    f->cur--;
   f->digit[f->cur] = UI_PIN_EMPTY;
-  f->zone = UI_PIN_ZONE_DIGITS;
+  return true;
 }
 
-/** The enabled button next to @from in @dir (-1 or +1), or @from when there is none. */
-static UiPinButton neighbour_button(const UiPinField *f, UiPinButton from, int dir) {
-  for (int i = (int)from + dir; i >= 0 && i < UI_PIN_BTN_COUNT; i += dir) {
-    if (!f->buttons[i].disabled)
-      return (UiPinButton)i;
-  }
-  return from;
+/** Press button @which: Pair only with every digit typed. */
+static UiEvent press_button(const UiPinField *f, UiPinButton which) {
+  if (which == UI_PIN_BUTTON_BACK)
+    return UI_EVENT_CANCELLED;
+  return ui_pin_field_is_full(f) && !f->locked ? UI_EVENT_ACTIVATED : UI_EVENT_NONE;
 }
 
-/** Handle a tap on a box or on the focused box's chevrons. Returns true when it hit one. */
-static bool tap_digits(UiPinField *f, float x, float y) {
-  if (f->zone == UI_PIN_ZONE_DIGITS) {
-    if (ui_rect_contains(f->chev_up[f->cur], x, y)) {
-      step_digit(f, true);
-      return true;
-    }
-    if (ui_rect_contains(f->chev_down[f->cur], x, y)) {
-      step_digit(f, false);
-      return true;
-    }
-  }
+/** A tap: a button presses it; a box focuses it and asks for the keypad. */
+static UiEvent tap(UiPinField *f, float x, float y) {
+  for (int i = 0; i < UI_PIN_BUTTON_COUNT; i++)
+    if (ui_rect_contains(f->button_rect[i], x, y))
+      return press_button(f, (UiPinButton)i);
+  if (f->locked)
+    return UI_EVENT_NONE;
   for (int i = 0; i < UI_PIN_DIGITS; i++) {
     if (ui_rect_contains(f->box[i], x, y)) {
       f->cur = i;
       f->zone = UI_PIN_ZONE_DIGITS;
-      return true;
+      f->want_keyboard = true;
+      return UI_EVENT_MOVED;
     }
   }
-  return false;
+  return UI_EVENT_NONE;
 }
 
-/** D-pad, Square and Confirm in the digits zone. */
+/** D-pad and Confirm in the digits zone. */
 static UiEvent keys_in_digits(UiPinField *f, const UiInput *in) {
   if (in->repeat & UI_BTN_LEFT) {
     if (f->cur > 0)
@@ -246,31 +201,35 @@ static UiEvent keys_in_digits(UiPinField *f, const UiInput *in) {
   } else if (in->repeat & UI_BTN_RIGHT) {
     if (f->cur < UI_PIN_DIGITS - 1) {
       f->cur++;
-    } else if (ui_pin_field_is_full(f)) {
+    } else {
       f->zone = UI_PIN_ZONE_BUTTONS;
-      f->button = UI_PIN_BUTTON_REGISTER;
+      f->button = ui_pin_field_is_full(f) ? UI_PIN_BUTTON_PAIR : UI_PIN_BUTTON_BACK;
     }
   } else if (in->repeat & UI_BTN_UP) {
     step_digit(f, true);
   } else if (in->repeat & UI_BTN_DOWN) {
     step_digit(f, false);
-  } else if (in->pressed & UI_BTN_CLEAR) {
-    f->digit[f->cur] = UI_PIN_EMPTY;
-  } else if ((in->pressed & UI_BTN_CONFIRM) && ui_pin_field_is_full(f)) {
-    return UI_EVENT_ACTIVATED;
+  } else if (in->pressed & UI_BTN_CONFIRM) {
+    if (ui_pin_field_is_full(f))
+      return UI_EVENT_ACTIVATED;
+    f->want_keyboard = true;
   } else {
     return UI_EVENT_NONE;
   }
   return UI_EVENT_MOVED;
 }
 
-/** D-pad in the buttons zone; Confirm is the focused button's own input. */
+/** D-pad and Confirm in the buttons zone. */
 static UiEvent keys_in_buttons(UiPinField *f, const UiInput *in) {
-  if (in->repeat & UI_BTN_LEFT) {
-    f->button = neighbour_button(f, f->button, -1);
-  } else if (in->repeat & UI_BTN_RIGHT) {
-    f->button = neighbour_button(f, f->button, +1);
-  } else if (in->repeat & UI_BTN_UP) {
+  if (in->pressed & UI_BTN_CONFIRM)
+    return press_button(f, f->button);
+  if (f->locked)
+    return UI_EVENT_NONE;
+  if ((in->repeat & UI_BTN_LEFT) && f->button == UI_PIN_BUTTON_BACK && ui_pin_field_is_full(f)) {
+    f->button = UI_PIN_BUTTON_PAIR;
+  } else if ((in->repeat & UI_BTN_RIGHT) && f->button == UI_PIN_BUTTON_PAIR) {
+    f->button = UI_PIN_BUTTON_BACK;
+  } else if (in->repeat & (UI_BTN_UP | UI_BTN_LEFT)) {
     f->zone = UI_PIN_ZONE_DIGITS;
     f->cur = UI_PIN_DIGITS - 1;
   } else {
@@ -279,48 +238,21 @@ static UiEvent keys_in_buttons(UiPinField *f, const UiInput *in) {
   return UI_EVENT_MOVED;
 }
 
-/** What pressing button @which means for the screen. */
-static UiEvent press_button(UiPinField *f, UiPinButton which) {
-  switch (which) {
-    case UI_PIN_BUTTON_CLEAR:
-      clear_digit(f);
-      return UI_EVENT_MOVED;
-    case UI_PIN_BUTTON_CANCEL:
-      return UI_EVENT_CANCELLED;
-    default:
-      return UI_EVENT_ACTIVATED;
-  }
-}
-
 UiEvent ui_pin_field_input(UiPinField *f, const UiInput *in) {
-  if (in->pressed & UI_BTN_CANCEL)
-    return UI_EVENT_CANCELLED;
-
-  sync_buttons(f);
-  for (int i = 0; i < UI_PIN_BTN_COUNT; i++) {
-    if (ui_text_button_input(&f->buttons[i], in) == UI_EVENT_ACTIVATED) {
-      const UiEvent ev = press_button(f, (UiPinButton)i);
-      sync_buttons(f);
-      restart_blink(f);
-      return ev;
-    }
-  }
-  if (f->locked)
-    return UI_EVENT_NONE;
-
   UiEvent ev = UI_EVENT_NONE;
-  if (ui_touch_tap(in)) {
-    if (tap_digits(f, in->touch.x, in->touch.y))
-      ev = UI_EVENT_MOVED;
-  } else if (f->zone == UI_PIN_ZONE_DIGITS) {
-    ev = keys_in_digits(f, in);
-  } else {
+  if (in->pressed & UI_BTN_CANCEL) {
+    if (f->locked || !delete_digit(f))
+      return UI_EVENT_CANCELLED;
+    ev = UI_EVENT_MOVED;
+  } else if (ui_touch_tap(in)) {
+    ev = tap(f, in->touch.x, in->touch.y);
+  } else if (f->zone == UI_PIN_ZONE_BUTTONS) {
     ev = keys_in_buttons(f, in);
+  } else if (!f->locked) {
+    ev = keys_in_digits(f, in);
   }
-  if (ev != UI_EVENT_NONE) {
-    sync_buttons(f);
+  if (ev == UI_EVENT_MOVED)
     restart_blink(f);
-  }
   return ev;
 }
 
@@ -330,18 +262,16 @@ int ui_pin_field_hints(const UiPinField *f, UiHintItem out[UI_HINT_MAX_ITEMS]) {
     out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = LABEL_CANCEL};
     return n;
   }
-  if (f->zone == UI_PIN_ZONE_BUTTONS) {
-    out[n++] = (UiHintItem){.action = UI_BTN_LEFT | UI_BTN_RIGHT, .label = HINT_BUTTON};
-    out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_DIGITS};
-    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = BUTTON_LABELS[f->button]};
-    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = LABEL_CANCEL};
-    return n;
-  }
-  out[n++] = (UiHintItem){.action = UI_BTN_LEFT | UI_BTN_RIGHT, .label = HINT_DIGIT};
-  out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_CHANGE};
-  out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = LABEL_CLEAR, .low_priority = true};
-  out[n++] = (UiHintItem){
-      .action = UI_BTN_CONFIRM, .label = LABEL_REGISTER, .dim = !ui_pin_field_is_full(f)};
-  out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = LABEL_CANCEL};
+  const bool full = ui_pin_field_is_full(f);
+  if (f->zone == UI_PIN_ZONE_BUTTONS)
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM,
+                            .label = f->button == UI_PIN_BUTTON_PAIR ? LABEL_PAIR : LABEL_BACK};
+  else
+    out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = full ? LABEL_PAIR : HINT_TYPE};
+  out[n++] =
+      (UiHintItem){.action = UI_BTN_CANCEL, .label = has_digits(f) ? HINT_DELETE : LABEL_BACK};
+  if (f->zone == UI_PIN_ZONE_DIGITS)
+    out[n++] =
+        (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_CHANGE, .low_priority = true};
   return n;
 }

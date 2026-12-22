@@ -19,15 +19,14 @@
 #define PAGE_ICON_PATH_MAX 64
 
 static const char *const PAGE_ICON_FILES[UI_PAGE_ICON_COUNT] = {
-    [UI_PAGE_ICON_LAN] = "lan",         [UI_PAGE_ICON_GLOBE] = "globe",
-    [UI_PAGE_ICON_MOON] = "moon",       [UI_PAGE_ICON_WIFI] = "wifi",
-    [UI_PAGE_ICON_GEAR] = "gear",       [UI_PAGE_ICON_LOCK] = "lock",
-    [UI_PAGE_ICON_PROFILE] = "profile", [UI_PAGE_ICON_CONTROLLER] = "controller",
+    [UI_PAGE_ICON_LOCK] = "lock",
 };
 
 static vita2d_texture *s_icons[UI_PAGE_ICON_COUNT];
 static vita2d_texture *s_back_icon;
-static const UiRect BACK_HIT = {0, UI_TITLE_Y, UI_TAP_MIN, UI_TAP_MIN};
+/* Beta 3: the back chevron sits on the grid's left edge (24) and the title on the brand name's
+ * column (72), in Poppins 20 as every page title. */
+static const UiRect BACK_HIT = {UI_HM_MENU_X, UI_TITLE_Y, UI_TAP_MIN, UI_TAP_MIN};
 
 void ui_page_frame_init(void) {
   char path[PAGE_ICON_PATH_MAX];
@@ -44,14 +43,9 @@ vita2d_texture *ui_page_frame_icon(UiPageIcon icon) {
   return s_icons[icon];
 }
 
-void ui_page_frame_draw(UiPageIcon icon, const char *title) {
+void ui_page_frame_draw(const char *title) {
   vita2d_draw_rectangle(0.0f, 0.0f, (float)VITA_WIDTH, (float)VITA_HEIGHT, UI_PAGE_WASH);
-
-  if (icon >= 0 && icon < UI_PAGE_ICON_COUNT && s_icons[icon]) {
-    vita2d_draw_texture_tint(s_icons[icon], (float)UI_MARGIN_X,
-                             (float)(UI_TITLE_Y + (UI_PAGE_TITLE_H - UI_PAGE_ICON) / 2), UI_TEXT);
-  }
-  ui_text_draw_face_centered_v(UI_FACE_T28, UI_PAGE_TITLE_X, UI_TITLE_Y, UI_PAGE_TITLE_H, UI_TEXT,
+  ui_text_draw_face_centered_v(UI_FACE_T20, UI_PAGE_TITLE_X, UI_TITLE_Y, UI_PAGE_TITLE_H, UI_TEXT,
                                title);
   vita2d_draw_rectangle((float)UI_MARGIN_X, (float)UI_RULE_Y,
                         (float)(UI_CONTENT_RIGHT - UI_MARGIN_X), (float)UI_LW1, UI_LINE);

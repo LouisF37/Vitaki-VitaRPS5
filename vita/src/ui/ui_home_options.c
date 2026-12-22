@@ -47,7 +47,6 @@ enum { REPAIR_CANCEL = 0, REPAIR_CONFIRM = 1 };
 #define FAILURE_BODY_MAX (VITA_HOST_DISPLAY_NAME_LEN + UI_CONNECT_FAILURE_REASON_LEN + 8)
 
 /** Index of Try again in the Could not connect popup, after Close (button 0). */
-enum { FAILED_RETRY = 1 };
 
 /** Rows of the Connect via popup, in order. */
 enum { VIA_ROW_LOCAL = 0, VIA_ROW_INTERNET = 1, VIA_ROW_COUNT };
@@ -70,7 +69,9 @@ static ActivePopup s_active = POPUP_NONE;
 /** The console the open popup is about. */
 static VitaChiakiHost *s_host = NULL;
 /** The Could not connect popup offers Try again (the console is still in the list). */
-static bool s_failed_can_retry = false;
+/** What each button of the Could not connect popup does, left to right. */
+typedef enum failed_action_t { FAILED_CLOSE = 0, FAILED_INTERNET, FAILED_RETRY } FailedAction;
+static FailedAction s_failed_actions[UI_RESULT_MAX_BUTTONS];
 static UiHomeConnectFn s_connect = NULL;
 
 /** The words on an Options row, indexed by UiConsoleOption. */
@@ -171,7 +172,7 @@ static void open_repair_popup(const ConsoleCardInfo *card) {
   s_host = card->host;
   s_active = POPUP_REPAIR;
   ui_popup_open(&s_repair, &(UiPopupSpec){
-                               .size = UI_POPUP_SIZE_S,
+                               .size = UI_POPUP_SIZE_FIT,
                                .icon = ui_page_frame_icon(UI_PAGE_ICON_LOCK),
                                .title = title,
                                .body = REPAIR_BODY,
@@ -230,19 +231,25 @@ static void open_icon_popup(const ConsoleCardInfo *card) {
                               });
 }
 
-void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry) {
+void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry,
+                                  bool can_internet) {
   char body[FAILURE_BODY_MAX];
   UiResultCopy copy;
-  if (!ui_result_copy_connect_failed(failure->name, failure->reason, can_retry, body, sizeof(body),
-                                     &copy)) {
+  if (!ui_result_copy_connect_failed(failure->name, failure->reason, can_retry, can_internet, body,
+                                     sizeof(body), &copy)) {
     LOGE("Could not connect popup: no copy for \"%s\"", failure->name);
     return;
   }
 
-  LOGD("Could not connect popup: console=\"%s\" reason=\"%s\" retry=%s", failure->name,
-       failure->reason, can_retry ? "yes" : "no");
+  LOGD("Could not connect popup: console=\"%s\" reason=\"%s\" retry=%s internet=%s", failure->name,
+       failure->reason, can_retry ? "yes" : "no", can_internet ? "yes" : "no");
   s_host = failure->host;
-  s_failed_can_retry = can_retry;
+  int n = 0;
+  s_failed_actions[n++] = FAILED_CLOSE;
+  if (can_internet)
+    s_failed_actions[n++] = FAILED_INTERNET;
+  if (can_retry)
+    s_failed_actions[n++] = FAILED_RETRY;
   s_active = POPUP_CONNECT_FAILED;
   ui_result_popup_open(&s_failed, &copy, body);
 }
@@ -291,12 +298,13 @@ static UIScreenType update_failed_popup(const UiInput *in) {
     return UI_SCREEN_TYPE_MAIN;
 
   VitaChiakiHost *host = s_host;
-  const bool retry = s_failed_can_retry && choice == FAILED_RETRY;
+  const FailedAction action =
+      choice < UI_RESULT_MAX_BUTTONS ? s_failed_actions[choice] : FAILED_CLOSE;
   close_popups();
-  if (!retry)
+  if (action == FAILED_CLOSE)
     return UI_SCREEN_TYPE_MAIN;
   ui_options_column_close_now(&s_col);
-  return s_connect(host, false);
+  return s_connect(host, action == FAILED_INTERNET);
 }
 
 /** Drive the Change icon popup. Choose saves the icon and closes the popup; the column stays. */
