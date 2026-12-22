@@ -282,8 +282,7 @@ typedef struct chiaki_session_t
 	 * after chiaki_session_init() and may flip them during the stream (stream menu); the core
 	 * reads them live, so each one is a single aligned word. All off/0 after init. */
 	volatile bool heartbeat_reply;       // answer each console HEARTBEAT at once
-	volatile bool fast_idr_request;      // re-request a key frame after 200 ms, not 1 s
-	volatile bool report_zero_loss;      // diagnostic: congestion reports always say 0 lost
+	volatile int loss_reports;           // ChiakiLossReports: which losses the reports pass on
 	volatile uint32_t feedback_min_ms;   // floor between two input state packets, 0 = 8 ms
 } ChiakiSession;
 

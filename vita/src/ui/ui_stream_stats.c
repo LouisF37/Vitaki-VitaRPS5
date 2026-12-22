@@ -62,3 +62,26 @@ void ui_stream_stats_bitrate(uint32_t received_kbps, uint32_t target_kbps, char 
   unsigned t = tenths_of_mbps(target_kbps);
   snprintf(out, out_size, "%u.%u / %u.%u Mbps", r / 10u, r % 10u, t / 10u, t % 10u);
 }
+
+void ui_stream_stats_damaged(uint32_t per_minute, uint32_t seconds_known, char *out,
+                             size_t out_size) {
+  if (!out || out_size == 0)
+    return;
+  if (seconds_known < 60u)
+    snprintf(out, out_size, "%s", UI_STREAM_STATS_NA);
+  else
+    snprintf(out, out_size, "%u / min", (unsigned)per_minute);
+}
+
+void ui_stream_stats_wifi(int rssi_pct, uint32_t channel, char *out, size_t out_size) {
+  if (!out || out_size == 0)
+    return;
+  if (rssi_pct < 0)
+    snprintf(out, out_size, "%s", UI_STREAM_STATS_NA);
+  else if (channel == 0)
+    snprintf(out, out_size, "%d %%", rssi_pct);
+  else if (channel >= 32u)
+    snprintf(out, out_size, "%d %% \xC2\xB7 ch %u \xC2\xB7 5 GHz", rssi_pct, (unsigned)channel);
+  else
+    snprintf(out, out_size, "%d %% \xC2\xB7 ch %u", rssi_pct, (unsigned)channel);
+}

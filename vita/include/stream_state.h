@@ -234,6 +234,11 @@ typedef struct vita_chiaki_stream_t {
   // quit handler reconnects at once instead of treating it as a plain user stop. Present in every
   // build: the 1080p decoder-backlog safety net uses it too.
   volatile bool resync_requested;
+  // VitaPlay beta 3 (HOST_START_*, host_input.h): the cause the resync's stream records, the cause
+  // the next host_stream() takes, and the running stream's. UI and session threads; one byte each.
+  volatile uint8_t resync_cause;
+  volatile uint8_t pending_start_cause;
+  uint8_t stream_start_cause;
 #if VITARPS5_DEBUG_TOOLS
   // GH #275: the input thread raises resync_tap_requested on the touch-down of a tap on the
   // debug widget; the UI thread consumes it.
@@ -310,6 +315,15 @@ typedef struct vita_chiaki_stream_t {
 
   // --- Diagnostic instrumentation (D6: Wi-Fi RSSI) ---
   volatile int32_t wifi_rssi;  // Latest Wi-Fi signal strength (-1 if unavailable)
+  // VitaPlay beta 3, the stats panel: the Wi-Fi channel (0 unknown, read every 5 s), and the
+  // pictures FEC could not repair over the last minute, with how many seconds that minute covers.
+  volatile uint32_t wifi_channel;
+  volatile uint32_t damaged_per_min;
+  volatile uint32_t damaged_seconds_known;
+  // VitaPlay beta 3: until when the "picture quality dropped" pill shows (0 none), and whether it
+  // has shown in this stream (once per stream).
+  volatile uint64_t quality_drop_until_us;
+  bool quality_drop_shown;
 
   // --- Diagnostic instrumentation (D7: Display FPS) ---
   volatile uint32_t display_fps;         // Frames actually rendered to screen per second

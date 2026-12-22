@@ -48,10 +48,7 @@ typedef struct {
 
 /** The scenes this module builds (Legacy, Mauricio's waves, stays in ui_background.c). */
 typedef enum {
-  UI_BG_SCENE_LUMIERE,
-  UI_BG_SCENE_HALO,
-  UI_BG_SCENE_SWELL, /* "Houle": PS3-style layered swell, lighter by day */
-  UI_BG_SCENE_CREST, /* "Crete": one crest line with a light that travels along it */
+  UI_BG_SCENE_LUMIERE, /* beta 3: the only one (Halo, Swell and Crest were removed) */
   UI_BG_SCENE_COUNT
 } UiBgScene;
 
@@ -59,7 +56,7 @@ typedef enum {
 typedef struct {
   float t;           /* seconds */
   uint8_t accent[3]; /* the colour theme's accent, RGB */
-  float hour;        /* local time of day 0..24 (Swell only) */
+  float hour;        /* local time of day 0..24 (unused since Swell was removed) */
   float z;           /* depth written into every vertex */
 } UiBgParams;
 
@@ -70,9 +67,6 @@ static inline uint32_t ui_bg_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
 
 /** ui_bg_scene_build() - Empty @mesh and build @scene into it. */
 void ui_bg_scene_build(UiBgMesh *mesh, UiBgScene scene, const UiBgParams *params);
-
-/** ui_bg_day_light() - 0 at night to 1 at 13:00 (Swell's brightness), from the hour 0..24. */
-float ui_bg_day_light(float hour);
 
 /* Primitives the animations share (the splash, the connection screen). They append to @mesh. */
 

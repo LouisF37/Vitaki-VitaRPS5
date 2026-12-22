@@ -14,6 +14,7 @@
 #include "ui/ui_stream_stats.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_text.h"
+#include "ui/ui_value_labels.h"
 #include "video.h"
 
 #include <stdbool.h>
@@ -144,8 +145,10 @@ static void draw_stream_hints(void) {
  * 12.8); beta 1's "Vita delay" took the newest frame fed and read 9 to 23 ms for 27 to 94. */
 /* "Round trip" (VitaPlay): network round trip to the console and back, median of the last acks
  * (streaming.md 13.1). */
-static const char *const stats_labels[UI_STATS_ROWS] = {"Shown", "Real delay", "Round trip",
-                                                        "Bitrate"};
+/* Beta 3: "Damaged" (pictures FEC could not repair over the last minute) and "Wi-Fi" (signal and
+ * channel), for the ratchet tests. */
+static const char *const stats_labels[UI_STATS_ROWS] = {"Shown",   "Real delay", "Round trip",
+                                                        "Bitrate", "Damaged",    "Wi-Fi"};
 static const char *const stats_title = "Stream Stats";
 
 /**
@@ -199,6 +202,10 @@ static void stats_cache_update(uint64_t now_us) {
                              sizeof(stats_cache.values[2]));
   ui_stream_stats_bitrate(received_kbps, context.stream.console_target_kbps, stats_cache.values[3],
                           sizeof(stats_cache.values[3]));
+  ui_stream_stats_damaged(context.stream.damaged_per_min, context.stream.damaged_seconds_known,
+                          stats_cache.values[4], sizeof(stats_cache.values[4]));
+  ui_stream_stats_wifi((int)context.stream.wifi_rssi, context.stream.wifi_channel,
+                       stats_cache.values[5], sizeof(stats_cache.values[5]));
   stats_cache.built_us = now_us;
   stats_cache.valid = true;
   stats_cache_measure();
@@ -240,7 +247,9 @@ static void draw_stream_stats_panel(void) {
 }
 
 /* VitaPlay beta 1: the stream menu (quick_menu.h), drawn from the copy the input thread
- * publishes. No text is measured: values sit in a fixed column. */
+ * publishes. Beta 3 layout (mock-up 13-stream-menu): the console's name and the live figures in
+ * the head, eight rows of 48 px every 56 px, values right-aligned before a chevron. Values are
+ * short fixed strings; the live line is formatted at most once a second. */
 static const char *quick_menu_label(int row, bool confirm_quit) {
   switch (row) {
     case QM_RESUME:
@@ -249,20 +258,14 @@ static const char *quick_menu_label(int row, bool confirm_quit) {
       return "Statistics";
     case QM_DISPLAY:
       return "Display";
-    case QM_HEARTBEAT:
-      return "Heartbeat reply (test)";
-    case QM_FAST_IDR:
-      return "Fast key frame (test)";
-    case QM_CATCHUP:
-      return "Smooth catch-up (test)";
-    case QM_FAST_INPUT:
-      return "Faster input (test)";
-    case QM_ZERO_LOSS:
-      return "Report zero loss (diag.)";
-    case QM_RELAUNCH:
-      return "Auto relaunch (test)";
     case QM_MEASURE:
       return "Measure delay";
+    case QM_LOSS_REPORTS:
+      return "Loss reports";
+    case QM_RELAUNCH:
+      return "Auto relaunch";
+    case QM_RELAUNCH_NOW:
+      return "Relaunch now";
     case QM_QUIT:
       return confirm_quit ? "Press again to quit" : "Quit stream";
     default:
@@ -280,16 +283,8 @@ static const char *quick_menu_value(int row) {
       if (context.config.display_mode == VITA_DISPLAY_MODE_LOWEST)
         return "Lowest latency";
       return "Current";
-    case QM_HEARTBEAT:
-      return context.config.heartbeat_reply ? "On" : "Off";
-    case QM_FAST_IDR:
-      return context.config.fast_idr_request ? "On" : "Off";
-    case QM_CATCHUP:
-      return context.config.smooth_catchup ? "On" : "Off";
-    case QM_FAST_INPUT:
-      return context.config.faster_input ? "On" : "Off";
-    case QM_ZERO_LOSS:
-      return context.config.report_zero_loss ? "On" : "Off";
+    case QM_LOSS_REPORTS:
+      return ui_label_loss_reports(context.config.loss_reports);
     case QM_RELAUNCH:
       return context.config.auto_relaunch ? "On" : "Off";
     case QM_MEASURE:
@@ -299,8 +294,33 @@ static const char *quick_menu_value(int row) {
   }
 }
 
-#define QM_TEXT_X (QM_X + 24)
-#define QM_VALUE_RIGHT (QM_X + QM_W - 24)
+/* The head's live line, "Delay 51 ms · 7.8 Mbit/s · Round trip 4 ms", rebuilt once a second. */
+static struct {
+  uint64_t built_us;
+  char text[80];
+} qm_live;
+
+static const char *quick_menu_live_line(uint64_t now_us) {
+  if (qm_live.built_us != 0 && now_us - qm_live.built_us < UI_STATS_REBUILD_US)
+    return qm_live.text;
+  qm_live.built_us = now_us;
+  char delay[16], rtt[16];
+  ui_stream_stats_delay(context.stream.latency_p50_ms, delay, sizeof(delay));
+  ui_stream_stats_round_trip(context.stream.net_rtt_us, rtt, sizeof(rtt));
+  const uint32_t t = (context.stream.console_target_kbps + 50u) / 100u;
+  if (t > 0)
+    snprintf(qm_live.text, sizeof(qm_live.text),
+             "Delay %s \xC2\xB7 %u.%u Mbit/s \xC2\xB7 Round trip %s", delay, (unsigned)(t / 10u),
+             (unsigned)(t % 10u), rtt);
+  else
+    snprintf(qm_live.text, sizeof(qm_live.text), "Delay %s \xC2\xB7 Round trip %s", delay, rtt);
+  return qm_live.text;
+}
+
+#define QM_TEXT_X (QM_X + QM_ROW_INSET + 16)
+#define QM_ROW_X (QM_X + QM_ROW_INSET)
+#define QM_ROW_W (QM_W - 2 * QM_ROW_INSET)
+#define QM_VALUE_RIGHT (QM_ROW_X + QM_ROW_W - 16)
 
 static void draw_quick_menu(void) {
   int selected = 0;
@@ -310,38 +330,67 @@ static void draw_quick_menu(void) {
   UiRect panel = {QM_X, QM_Y, QM_W, QM_H};
   ui_shape9_draw(UI_SHAPE9_LG, panel, UI_ST_PICK_FILL);
   ui_shape9_draw(UI_SHAPE9_LG_BORDER, panel, UI_HM_CARD_BORDER);
-  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X, QM_Y + 16, 28, UI_TEXT, "VitaPlay");
   const char *console = context.active_host && context.active_host->hostname[0]
                             ? context.active_host->hostname
                             : "Stream";
-  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X, QM_Y + 46, 22, UI_TEXT_3, console);
+  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X - 16, QM_Y + 8, 28, UI_TEXT, console);
+  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X - 16, QM_Y + 32, 16, UI_TEXT_3,
+                               quick_menu_live_line(sceKernelGetProcessTimeWide()));
+  const int chevron_w = ui_text_face_width(UI_FACE_T16, ">");
   for (int row = 0; row < QM_COUNT; row++) {
-    const int y = QM_Y + QM_HEAD + row * QM_ROW_H;
+    const int y = QM_Y + QM_HEAD + row * QM_ROW_PITCH;
     const bool focus = row == selected;
-    if (focus)
-      ui_focus_row_draw((UiRect){QM_X + 10, y + 1, QM_W - 20, QM_ROW_H - 2}, 1.0f);
+    UiRect r = {QM_ROW_X, y, QM_ROW_W, QM_ROW_H};
+    ui_shape9_draw(UI_SHAPE9_LG, r, focus ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
+    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
+    if (focus) {
+      const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
+      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g},
+                     UI_HM_FOCUS_RING);
+    }
     const unsigned int label_colour = (row == QM_QUIT && confirm_quit) ? UI_WARN
+                                      : row == QM_QUIT                 ? UI_ERR
                                       : focus                          ? UI_TEXT
                                                                        : UI_TEXT_2;
     ui_text_draw_face_centered_v(UI_FACE_T16, QM_TEXT_X, y, QM_ROW_H, label_colour,
                                  quick_menu_label(row, confirm_quit));
     const char *value = quick_menu_value(row);
     if (value) {
-      const int w = ui_text_face_width(UI_FACE_T14, value);
-      ui_text_draw_face_centered_v(UI_FACE_T14, QM_VALUE_RIGHT - w, y, QM_ROW_H,
-                                   focus ? UI_TEXT : UI_TEXT_3, value);
+      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_RIGHT - chevron_w, y, QM_ROW_H, UI_TEXT_3,
+                                   ">");
+      const int w = ui_text_face_width(UI_FACE_T16, value);
+      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_RIGHT - chevron_w - 8 - w, y, QM_ROW_H,
+                                   UI_TEXT_2, value);
     }
   }
-  /* Footer: the buttons that work here. */
-  const int fy = QM_Y + QM_HEAD + QM_COUNT * QM_ROW_H;
-  int x = QM_TEXT_X;
-  ui_hint_row_glyph_draw(UI_BTN_CONFIRM, x, fy, QM_FOOT, UI_TEXT_2);
-  x += ui_hint_row_glyph_width(UI_BTN_CONFIRM) + 6;
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, fy, QM_FOOT, UI_TEXT_3, "Select");
-  x += ui_text_face_width(UI_FACE_T14, "Select") + 18;
-  ui_hint_row_glyph_draw(UI_BTN_CANCEL, x, fy, QM_FOOT, UI_TEXT_2);
-  x += ui_hint_row_glyph_width(UI_BTN_CANCEL) + 6;
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, fy, QM_FOOT, UI_TEXT_3, "Resume");
+}
+
+/* VitaPlay beta 3: "Picture quality dropped" (host_metrics.c, at most once a stream, Auto relaunch
+ * off). A plain pill at the bottom left for 8 s, fading out over its last second; hidden while the
+ * stream menu is open, which offers Relaunch now itself. */
+static UiPillPart quality_drop_parts[] = {
+    {.text = "Picture quality dropped \xC2\xB7 Stream menu: Relaunch now"},
+};
+static int quality_drop_width = 0;
+
+static void draw_quality_drop(void) {
+  const uint64_t until = context.stream.quality_drop_until_us;
+  if (!until)
+    return;
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (now_us >= until)
+    return;
+  int selected = 0;
+  bool confirm_quit = false;
+  if (host_input_quick_menu(&selected, &confirm_quit))
+    return;
+  if (quality_drop_width == 0)
+    quality_drop_width = ui_pill_plain_layout(quality_drop_parts, 1);
+  const uint64_t left = until - now_us;
+  ui_layer_set_alpha(left < 1000000ull ? (float)left / 1000000.0f : 1.0f);
+  ui_pill_plain_draw(UI_STREAM_OVERLAY_MARGIN, SCREEN_HEIGHT - UI_STREAM_OVERLAY_MARGIN - UI_PILL_H,
+                     quality_drop_width, quality_drop_parts, 1);
+  ui_layer_set_alpha(1.0f);
 }
 
 /* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2): a panel at the top centre
@@ -428,6 +477,7 @@ void vitavideo_overlay_render(void) {
   draw_stream_hints();
   draw_stream_stats_panel();
   draw_indicators();
+  draw_quality_drop();
   draw_press_measure();
   draw_quick_menu();
   ui_mic_draw();

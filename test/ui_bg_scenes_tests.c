@@ -76,19 +76,10 @@ static void test_same_time_same_picture(void) {
   }
 }
 
-/* catches: Swell's day light not peaking at 13:00 or not dark at night. */
-static void test_day_light(void) {
-  assert(fabsf(ui_bg_day_light(13.0f) - 1.0f) < 1e-4f);
-  assert(ui_bg_day_light(1.0f) == 0.0f);
-  assert(ui_bg_day_light(22.0f) == 0.0f);
-  assert(fabsf(ui_bg_day_light(9.0f) - 0.5f) < 1e-3f); /* cos(-pi/3) */
-}
-
 int main(void) {
   test_every_scene_fits_and_is_sane();
   test_first_draw_covers_the_screen();
   test_same_time_same_picture();
-  test_day_light();
   printf("ui_bg_scenes_tests: all passed\n");
   return 0;
 }

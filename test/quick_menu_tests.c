@@ -28,7 +28,7 @@ static QmAction tap(QuickMenu *m, int x, int y) {
 }
 
 static int row_y(int row) {
-  return QM_Y + QM_HEAD + row * QM_ROW_H + QM_ROW_H / 2;
+  return QM_Y + QM_HEAD + row * QM_ROW_PITCH + QM_ROW_H / 2;
 }
 
 static void test_combo_opens_and_closes(void) {
@@ -60,16 +60,21 @@ static void test_navigation_and_actions(void) {
   assert(press(&m, CROSS) == QM_ACT_TOGGLE_STATS && m.open);
   assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_DISPLAY);
   assert(press(&m, CROSS) == QM_ACT_CYCLE_DISPLAY && m.open);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_HEARTBEAT);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_FAST_IDR);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_CATCHUP);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_FAST_INPUT);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_ZERO_LOSS);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_RELAUNCH);
-  assert(m.open && m.selected == QM_RELAUNCH);
   /* Measure delay closes the menu: the test runs in the game. */
   assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_MEASURE);
   assert(press(&m, CROSS) == QM_ACT_MEASURE_DELAY && !m.open);
+  qm_buttons(&m, 0, &B);
+  qm_buttons(&m, L | R | START, &B);
+  qm_buttons(&m, 0, &B);
+  assert(m.open);
+  m.selected = QM_MEASURE;
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_CYCLE_LOSS_REPORTS);
+  assert(m.open && m.selected == QM_LOSS_REPORTS);
+  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_RELAUNCH);
+  assert(m.open && m.selected == QM_RELAUNCH);
+  /* Relaunch now closes the menu at once. */
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RELAUNCH_NOW);
+  assert(press(&m, CROSS) == QM_ACT_RELAUNCH_NOW && !m.open);
   qm_buttons(&m, 0, &B);
   qm_buttons(&m, L | R | START, &B);
   qm_buttons(&m, 0, &B);
@@ -134,9 +139,13 @@ static void test_row_hit_test(void) {
   assert(qm_row_at(QM_X + QM_W, row_y(0)) == -2);
   assert(qm_row_at(QM_X, QM_Y) == -1);
   assert(qm_row_at(QM_X, QM_Y + QM_H - 1) == -1);
-  for (int r = 0; r < QM_COUNT; r++)
+  for (int r = 0; r < QM_COUNT; r++) {
     assert(qm_row_at(QM_X + 1, row_y(r)) == r);
-  /* The panel fits on the screen. */
+    /* the 8 px gap under a row is no row, so a tap between two rows runs neither */
+    assert(qm_row_at(QM_X + 1, QM_Y + QM_HEAD + r * QM_ROW_PITCH + QM_ROW_H) == -1);
+  }
+  /* The panel fits on the screen and keeps 16 px under it (mock-up 13: 16 to 528). */
+  assert(QM_Y + QM_H == 528);
   assert(QM_X + QM_W <= 960 && QM_Y + QM_H <= 544);
 }
 

@@ -24,6 +24,8 @@
  * Configs at a lower provenance value predate the duid fix and have their
  * PSN OAuth tokens invalidated by migrate_auth_provenance() in config.c. */
 #define PSN_AUTH_PROVENANCE_CURRENT 1
+/* VitaPlay beta 3: raise it to move existing configs to new defaults once (config.c). */
+#define VITAPLAY_DEFAULTS_REV_CURRENT 1
 
 /// Colour theme of the XMB UI (issue #348). The integer is what is saved under settings.theme, so
 /// presets may only be appended before THEME_COUNT; reordering or inserting would recolour every
@@ -40,12 +42,10 @@ typedef enum vita_chiaki_theme_t {
 /// Which picture is drawn behind menus (VitaPlay, SPEC C27). Saved as text under
 /// settings.background_scene (config_values.c), so the order here is free. The old integer key
 /// `background` (Waves or Glyphs) is never read and the next save drops it: everyone starts on
-/// Light, the new default; Legacy VitaRPS5 is Mauricio's Waves.
+/// Light, the new default; Legacy VitaRPS5 is Mauricio's Waves. Beta 3 removed Halo, Swell and
+/// Crest: their saved names are unknown now, so they load as Light.
 typedef enum vita_chiaki_background_t {
   VITA_BACKGROUND_LUMIERE = 0, /* "Light" */
-  VITA_BACKGROUND_HALO,
-  VITA_BACKGROUND_SWELL, /* "Houle" */
-  VITA_BACKGROUND_CREST, /* "Crete" */
   VITA_BACKGROUND_LEGACY,
   VITA_BACKGROUND_COUNT
 } VitaChiakiBackground;
@@ -119,14 +119,15 @@ typedef struct vita_chiaki_config_t {
   bool two_step_decoder;      // T12: internal two-step decoder at 540p and 720p, falls back (off)
   bool auto_relaunch;         // patch 17: restart when the console's bitrate collapses (off)
   bool frame_records;         // R, D and V records in the session log (on)
-  /* VitaPlay beta 2 (docs/design/streaming.md, section 12): tests, all off by default. Each one
-   * is in Settings > Advanced and in the stream menu, and applies live. */
-  bool heartbeat_reply;   // answer each console heartbeat at once (12.1)
-  bool fast_idr_request;  // re-request a key frame after 200 ms, at most 4 times (12.2)
-  bool smooth_catchup;    // Smooth drops the oldest picture of a lasting backlog (12.3)
-  bool faster_input;      // 4 ms floor between two input packets instead of 8 (12.4)
-  bool report_zero_loss;  // diagnostic: tell the console nothing was lost (12.5)
+  /* VitaPlay beta 2 tests (docs/design/streaming.md, section 12), in Settings > Advanced; they
+   * apply live. Beta 3 (section 14) turned the first three on by default and replaced Fast key
+   * frame and Report zero loss with Loss reports. */
+  bool heartbeat_reply;   // answer each console heartbeat at once (12.1), on
+  bool smooth_catchup;    // Smooth drops the oldest picture of a lasting backlog (12.3), on
+  bool faster_input;      // 4 ms floor between two input packets instead of 8 (12.4), on
+  int loss_reports;       // ChiakiLossReports: All (default), Sustained only, None (14.1)
   int auto_relaunch_pct;  // auto relaunch threshold, 50, 60 or 70 percent of the start target
+  int defaults_rev;       // one-time migration marker of the beta 3 defaults (config.c)
   /* VitaPlay beta 2: the last stream of 30 s or more, for Home ("Last session"). 0 = none. */
   int last_session_date;      // YYYYMMDD, Vita local time
   int last_session_minutes;   // length, rounded

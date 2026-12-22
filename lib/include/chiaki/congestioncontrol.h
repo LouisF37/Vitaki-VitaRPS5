@@ -6,6 +6,7 @@
 #include "takion.h"
 #include "thread.h"
 #include "packetstats.h"
+#include "lossfilter.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,10 +39,19 @@ typedef struct chiaki_congestion_control_t
 	volatile uint32_t total_received;
 	volatile uint32_t total_lost;
 
-	// VitaPlay beta 2 diagnostic (docs/design/streaming.md section 12.5): when it points at true,
-	// every report says 0 lost. Set by the stream connection before start (NULL = off); the
-	// flag behind it is ChiakiSession.report_zero_loss, flipped live by the app.
-	const volatile bool *report_zero_loss;
+	// VitaPlay (docs/design/streaming.md section 14.1): which losses the reports pass on, a
+	// ChiakiLossReports value. Set by the stream connection before start (NULL = all); the value
+	// behind it is ChiakiSession.loss_reports, changed live by the app.
+	const volatile int *loss_reports;
+	ChiakiLossFilter loss_filter; // 10 s loss window for "Sustained only"
+
+	// 1 Hz probes next to the CONGESTION/LOSS line: losses the reports left out, and the
+	// longest gap between two sends (the PS5 reads the report rate too).
+	uint64_t log_accum_hidden;
+	uint64_t last_send_ms;
+	uint64_t log_max_gap_ms;
+	// Losses left out since start, for the session log (same 32-bit rules as total_lost).
+	volatile uint32_t total_hidden;
 } ChiakiCongestionControl;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionControl *control, ChiakiTakion *takion, ChiakiPacketStats *stats, ChiakiLog *log);

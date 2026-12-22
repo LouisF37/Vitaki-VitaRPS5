@@ -26,3 +26,17 @@ bool host_input_quick_menu(int *selected, bool *confirm_quit);
  * mutexes, so it must never be called with a video lock (`mtx` in video.c) held; the decode thread
  * calls it only after decode_frame_now() has returned. */
 bool host_request_stream_resync(void);
+
+/* VitaPlay beta 3: why a stream starts (H stream_start record, Sessions page). */
+enum {
+  HOST_START_CONNECT = 0,   /* the player pressed Connect */
+  HOST_START_AUTO_RELAUNCH, /* Auto relaunch reconnected (streaming.md 11.6) */
+  HOST_START_RELAUNCH_NOW,  /* the player chose Relaunch now in the stream menu */
+  HOST_START_RECONNECT,     /* recovery or another resync */
+};
+
+/* host_request_stream_resync() with the cause the next stream records (HOST_START_*). */
+bool host_request_stream_resync_for(uint8_t cause);
+
+/* "connect", "auto_relaunch", "relaunch_now" or "reconnect". */
+const char *host_start_cause_name(uint8_t cause);

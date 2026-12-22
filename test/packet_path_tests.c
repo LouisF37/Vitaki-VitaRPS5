@@ -499,19 +499,6 @@ static void test_lost_mark_wraparound(void) {
   assert(mark.last_counted == 1);
 }
 
-/* VitaPlay beta 2: Fast Key-Frame Request. */
-static void test_idr_timeout_default_is_one_second(void) {
-  assert(chiaki_idr_request_timeout_ms(false, 0) == 1000);
-  assert(chiaki_idr_request_timeout_ms(false, 7) == 1000);
-}
-
-static void test_idr_timeout_fast_until_repeat_cap(void) {
-  for (uint32_t done = 0; done < CHIAKI_IDR_FAST_RETRY_MAX; done++)
-    assert(chiaki_idr_request_timeout_ms(true, done) == 200);
-  assert(chiaki_idr_request_timeout_ms(true, CHIAKI_IDR_FAST_RETRY_MAX) == 1000);
-  assert(chiaki_idr_request_timeout_ms(true, CHIAKI_IDR_FAST_RETRY_MAX + 5) == 1000);
-}
-
 void run_packet_path_tests(void) {
   test_reorder_find_first_set_after_skip_and_drop();
   test_reorder_wraparound_progression();
@@ -544,6 +531,4 @@ void run_packet_path_tests(void) {
   test_lost_mark_new_stall_after_completion();
   test_lost_mark_stale_mark_is_ignored();
   test_lost_mark_wraparound();
-  test_idr_timeout_default_is_one_second();
-  test_idr_timeout_fast_until_repeat_cap();
 }

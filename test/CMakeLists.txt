@@ -657,6 +657,19 @@ target_include_directories(auto_relaunch_tests PRIVATE
 
 add_test(NAME vitaplay_auto_relaunch_tests COMMAND auto_relaunch_tests)
 
+# loss_filter_tests.c checks which losses the congestion reports pass on (lib/include/chiaki/
+# lossfilter.h, streaming.md 14.1): All, Sustained only over a 10 s window, None.
+add_executable(loss_filter_tests
+    loss_filter_tests.c
+    ../lib/src/lossfilter.c
+)
+
+target_include_directories(loss_filter_tests PRIVATE
+    ${VITARPS5_ROOT}/lib/include
+)
+
+add_test(NAME vitaplay_loss_filter_tests COMMAND loss_filter_tests)
+
 # net_rtt_tests.c checks the VitaPlay network round trip (vita/include/net_rtt.h): taking the
 # core's new ack samples once a second, the recent median of the stats panel, the stream percentiles.
 add_executable(net_rtt_tests

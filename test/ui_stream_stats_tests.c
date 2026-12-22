@@ -67,7 +67,27 @@ static void test_round_trip_row(void) {
   assert(strcmp(v, "38 ms") == 0);
 }
 
+/** VitaPlay beta 3: damaged pictures per minute and the Wi-Fi row. */
+static void test_damaged_and_wifi_rows(void) {
+  char v[48];
+  ui_stream_stats_damaged(3, 59, v, sizeof(v));
+  assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
+  ui_stream_stats_damaged(0, 60, v, sizeof(v));
+  assert(strcmp(v, "0 / min") == 0);
+  ui_stream_stats_damaged(12, 600, v, sizeof(v));
+  assert(strcmp(v, "12 / min") == 0);
+  ui_stream_stats_wifi(-1, 6, v, sizeof(v));
+  assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
+  ui_stream_stats_wifi(72, 0, v, sizeof(v));
+  assert(strcmp(v, "72 %") == 0);
+  ui_stream_stats_wifi(72, 6, v, sizeof(v));
+  assert(strcmp(v, "72 % \xC2\xB7 ch 6") == 0);
+  ui_stream_stats_wifi(55, 36, v, sizeof(v));
+  assert(strcmp(v, "55 % \xC2\xB7 ch 36 \xC2\xB7 5 GHz") == 0);
+}
+
 int main(void) {
+  test_damaged_and_wifi_rows();
   test_delay_and_bitrate_rows();
   test_round_trip_row();
   test_fps_shows_incoming_against_target();

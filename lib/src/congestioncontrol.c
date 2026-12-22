@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 #include <chiaki/congestioncontrol.h>
+#include <chiaki/time.h>
 
 #define CONGESTION_CONTROL_INTERVAL_MS 200
 
@@ -57,10 +58,22 @@ static void *congestion_control_thread_func(void *user)
 			}
 		}
 
-		/* VitaPlay beta 2 diagnostic: tell the console nothing was lost. The CONGESTION/LOSS
-		 * line still shows what would have been sent (reported_precap) next to the 0. */
-		if(control->report_zero_loss && *control->report_zero_loss)
-			reported_lost = 0;
+		/* VitaPlay (streaming.md 14.1): All passes every loss on, Sustained only only while the
+		 * 10 s loss is above 5 %, None never. The CONGESTION/LOSS line keeps what was hidden. */
+		int mode = control->loss_reports ? *control->loss_reports : CHIAKI_LOSS_REPORTS_ALL;
+		uint64_t capped_lost = reported_lost;
+		reported_lost = chiaki_loss_filter_tick(&control->loss_filter, (ChiakiLossReports)mode,
+			received, lost, recovered, capped_lost);
+		uint64_t hidden = capped_lost - reported_lost;
+
+		uint64_t now_ms = chiaki_time_now_monotonic_ms();
+		if(control->last_send_ms != 0 && now_ms > control->last_send_ms)
+		{
+			uint64_t gap_ms = now_ms - control->last_send_ms;
+			if(gap_ms > control->log_max_gap_ms)
+				control->log_max_gap_ms = gap_ms;
+		}
+		control->last_send_ms = now_ms;
 
 		ChiakiTakionCongestionPacket packet = { 0 };
 		packet.received = (uint16_t)received;
@@ -87,21 +100,30 @@ static void *congestion_control_thread_func(void *user)
 		control->log_accum_recovered += recovered;
 		control->log_accum_reported_lost_precap += raw_reported_lost;
 		control->log_accum_reported_lost += reported_lost;
+		control->log_accum_hidden += hidden;
+		control->total_hidden += (uint32_t)hidden;
 		control->log_accum_ticks++;
 		if(control->log_accum_ticks >= CONGESTION_LOG_INTERVAL_TICKS)
 		{
 			CHIAKI_LOGD(control->log,
-				"CONGESTION/LOSS received=%llu raw_lost=%llu fec_recovered=%llu reported_precap=%llu reported=%llu",
+				"CONGESTION/LOSS received=%llu raw_lost=%llu fec_recovered=%llu reported_precap=%llu reported=%llu "
+				"hidden=%llu mode=%s win10s_pm=%u max_gap_ms=%llu",
 				(unsigned long long)control->log_accum_received,
 				(unsigned long long)control->log_accum_raw_lost,
 				(unsigned long long)control->log_accum_recovered,
 				(unsigned long long)control->log_accum_reported_lost_precap,
-				(unsigned long long)control->log_accum_reported_lost);
+				(unsigned long long)control->log_accum_reported_lost,
+				(unsigned long long)control->log_accum_hidden,
+				chiaki_loss_reports_name((ChiakiLossReports)mode),
+				(unsigned int)chiaki_loss_filter_permille(&control->loss_filter),
+				(unsigned long long)control->log_max_gap_ms);
 			control->log_accum_received = 0;
 			control->log_accum_raw_lost = 0;
 			control->log_accum_recovered = 0;
 			control->log_accum_reported_lost_precap = 0;
 			control->log_accum_reported_lost = 0;
+			control->log_accum_hidden = 0;
+			control->log_max_gap_ms = 0;
 			control->log_accum_ticks = 0;
 		}
 	}
@@ -130,6 +152,11 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionCo
 	control->log_accum_ticks = 0;
 	control->total_received = 0;
 	control->total_lost = 0;
+	control->total_hidden = 0;
+	control->log_accum_hidden = 0;
+	control->last_send_ms = 0;
+	control->log_max_gap_ms = 0;
+	chiaki_loss_filter_init(&control->loss_filter);
 
 	ChiakiErrorCode err = chiaki_bool_pred_cond_init(&control->stop_cond);
 	if(err != CHIAKI_ERR_SUCCESS)

@@ -474,33 +474,19 @@ static void quick_menu_apply(QmAction act) {
       context.config.display_mode = (context.config.display_mode + 1) % VITA_DISPLAY_MODE_COUNT;
       quick_menu_note_setting("display_mode", context.config.display_mode);
       break;
-    case QM_ACT_TOGGLE_HEARTBEAT:
-      context.config.heartbeat_reply = !context.config.heartbeat_reply;
+    case QM_ACT_CYCLE_LOSS_REPORTS:
+      context.config.loss_reports = (context.config.loss_reports + 1) % 3;
       host_apply_live_tests();
-      quick_menu_note_setting("heartbeat_reply", context.config.heartbeat_reply ? 1 : 0);
-      break;
-    case QM_ACT_TOGGLE_FAST_IDR:
-      context.config.fast_idr_request = !context.config.fast_idr_request;
-      host_apply_live_tests();
-      quick_menu_note_setting("fast_idr", context.config.fast_idr_request ? 1 : 0);
-      break;
-    case QM_ACT_TOGGLE_CATCHUP:
-      context.config.smooth_catchup = !context.config.smooth_catchup;
-      quick_menu_note_setting("smooth_catchup", context.config.smooth_catchup ? 1 : 0);
-      break;
-    case QM_ACT_TOGGLE_FAST_INPUT:
-      context.config.faster_input = !context.config.faster_input;
-      host_apply_live_tests();
-      quick_menu_note_setting("faster_input", context.config.faster_input ? 1 : 0);
-      break;
-    case QM_ACT_TOGGLE_ZERO_LOSS:
-      context.config.report_zero_loss = !context.config.report_zero_loss;
-      host_apply_live_tests();
-      quick_menu_note_setting("zero_loss", context.config.report_zero_loss ? 1 : 0);
+      quick_menu_note_setting("loss_reports", context.config.loss_reports);
       break;
     case QM_ACT_TOGGLE_RELAUNCH:
       context.config.auto_relaunch = !context.config.auto_relaunch;
       quick_menu_note_setting("auto_relaunch", context.config.auto_relaunch ? 1 : 0);
+      break;
+    case QM_ACT_RELAUNCH_NOW:
+      LOGD("MENU/RELAUNCH_NOW target_kbps=%u", context.stream.console_target_kbps);
+      if (!host_request_stream_resync_for(HOST_START_RELAUNCH_NOW))
+        LOGW("MENU/RELAUNCH_NOW refused (no session, or a stop is already under way)");
       break;
     case QM_ACT_MEASURE_DELAY:
       LOGD("MENU/MEASURE");

@@ -2,17 +2,17 @@
  * @file ui_background.c
  * @brief C27 Background: the picture behind every screen (SPEC.md C27)
  *
- * Five scenes, chosen by context.config.background (VitaPlay): Lumiere (the default), Halo,
- * Swell, Crest and Legacy VitaRPS5. The first four are built by ui_bg_scenes.c (pure) into one
- * UiBgMesh; Legacy is Mauricio's Waves, a port of paintRibbons (docs/design/ui-mocks/xmb-wave.js)
- * kept here: a gradient and horizon glow (1 draw), 5 ribbon fills and 5 highlight lines, the dust
- * (1) = 12 draws, plus the Home vignette (3) on Home.
+ * Two scenes, chosen by context.config.background (VitaPlay beta 3): Lumiere (Light, the
+ * default) and Legacy VitaRPS5. Light is built by ui_bg_scenes.c (pure) into one UiBgMesh; Legacy
+ * is Mauricio's Waves, a port of paintRibbons (docs/design/ui-mocks/xmb-wave.js) kept here: a
+ * gradient and horizon glow (1 draw), 5 ribbon fills and 5 highlight lines, the dust (1) = 12
+ * draws, plus the Home vignette (3) on Home.
  *
  * The moving vertices are recomputed on the CPU every UI_BG_UPDATE_US (half rate on the
  * Connecting screens) and copied into vita2d's per-frame pool to draw (vita2d_draw_array hands the
  * pointer to the GPU, so the memory must outlive the call); nothing allocates on the heap. With
  * Animations Off (config background_animation) the scene is built once at a fixed time and only
- * rebuilt when the scene, the colour theme or (Swell) the hour changes. Nothing is drawn while a
+ * rebuilt when the scene or the colour theme changes. Nothing is drawn while a
  * stream runs: the UI loop skips the menus then (ui.c).
  *
  * VitaPlay removed Glyphs and the blur chain (beta 2 already never used it).
@@ -24,7 +24,6 @@
 #include <string.h>
 #include <vita2d.h>
 #include <psp2/kernel/processmgr.h>
-#include <psp2/rtc.h>
 #include <shared.h>
 
 #include "context.h"
@@ -330,45 +329,15 @@ _Static_assert(sizeof(UiBgVertex) == sizeof(vita2d_color_vertex),
 
 /* Animations Off: every scene is shown as it is at this time (a pleasant moment of each). */
 #define STILL_TIME_S 3.0f
-/* Swell reads the hour this often (its sky changes slowly). */
-#define HOUR_REFRESH_US (60ULL * 1000000ULL)
 
 static UiBgMesh s_mesh;
 static bool s_geometry_valid = false;
 static uint64_t s_last_update_us = 0;
 /* What the current geometry was built for; a change rebuilds it at once. */
 static int s_built_background = -1;
-static float s_built_hour = -1.0f;
-static float s_hour = 21.0f;
-static uint64_t s_hour_read_us = 0;
 
 static bool legacy_selected(void) {
   return context.config.background == VITA_BACKGROUND_LEGACY;
-}
-
-static UiBgScene scene_of(VitaChiakiBackground b) {
-  switch (b) {
-    case VITA_BACKGROUND_HALO:
-      return UI_BG_SCENE_HALO;
-    case VITA_BACKGROUND_SWELL:
-      return UI_BG_SCENE_SWELL;
-    case VITA_BACKGROUND_CREST:
-      return UI_BG_SCENE_CREST;
-    case VITA_BACKGROUND_LUMIERE:
-    default:
-      return UI_BG_SCENE_LUMIERE;
-  }
-}
-
-/* The local hour 0..24, read from the clock at most once a minute. */
-static float local_hour(uint64_t now_us) {
-  if (s_hour_read_us != 0 && now_us - s_hour_read_us < HOUR_REFRESH_US)
-    return s_hour;
-  SceDateTime t;
-  if (sceRtcGetCurrentClockLocalTime(&t) >= 0)
-    s_hour = (float)t.hour + (float)t.minute / 60.0f;
-  s_hour_read_us = now_us;
-  return s_hour;
 }
 
 /** Recomputes the selected scene's vertices for the process time @p now_us. */
@@ -384,11 +353,10 @@ static void update_geometry(uint64_t now_us) {
     UiBgParams params = {
         .t = animate ? (float)((double)now_us / 1000000.0) : STILL_TIME_S,
         .accent = {accent.r, accent.g, accent.b},
-        .hour = local_hour(now_us),
+        .hour = 0.0f,
         .z = UI_BG_Z,
     };
-    ui_bg_scene_build(&s_mesh, scene_of(context.config.background), &params);
-    s_built_hour = params.hour;
+    ui_bg_scene_build(&s_mesh, UI_BG_SCENE_LUMIERE, &params);
     if (s_mesh.overflow && !s_pool_warned) {
       LOGE("UI/BACKGROUND scene %d does not fit the mesh; some draws are left out",
            (int)context.config.background);
@@ -401,9 +369,7 @@ static void update_geometry(uint64_t now_us) {
 /** Recomputes the vertices when due. Animations Off: only when stale (scene, theme or hour). */
 static bool refresh_geometry(bool slow, uint64_t now_us) {
   if (!context.config.background_animation) {
-    const bool hour_moved = context.config.background == VITA_BACKGROUND_SWELL &&
-                            fabsf(local_hour(now_us) - s_built_hour) >= 0.25f;
-    if (s_geometry_valid && !hour_moved)
+    if (s_geometry_valid)
       return false;
   } else {
     const uint64_t interval_us =

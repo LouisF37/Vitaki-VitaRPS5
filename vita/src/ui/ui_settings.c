@@ -400,9 +400,6 @@ static const char *background_label(int i) {
 }
 static const char *const BACKGROUND_DETAILS[VITA_BACKGROUND_COUNT] = {
     [VITA_BACKGROUND_LUMIERE] = "A thread of light on near-black",
-    [VITA_BACKGROUND_HALO] = "Two soft clouds of colour",
-    [VITA_BACKGROUND_SWELL] = "Layered waves, lighter by day",
-    [VITA_BACKGROUND_CREST] = "One crest with a travelling light",
     [VITA_BACKGROUND_LEGACY] = "The waves of VitaRPS5",
 };
 static const SettingPicker BACKGROUND_PICKER = {
@@ -431,9 +428,8 @@ static void ui_sounds_change(int step) {
 
 static const SettingDef APPEARANCE_ROWS[] = {
     {"Background", UI_SETTING_CHOICE,
-     "The picture behind every menu. Light, Halo, Swell (lighter by day), Crest, or Legacy "
-     "VitaRPS5's waves.",
-     NULL, background_text, background_change, .picker = &BACKGROUND_PICKER},
+     "The picture behind every menu: Light, or Legacy VitaRPS5's waves.", NULL, background_text,
+     background_change, .picker = &BACKGROUND_PICKER},
     {"Theme", UI_SETTING_CHOICE, "Colour of the background and highlights. Text stays the same.",
      NULL, theme_text, theme_change, .picker = &THEME_PICKER},
     {"Animations", UI_SETTING_TOGGLE,
@@ -600,17 +596,6 @@ static void heartbeat_reply_change(int step) {
   ui_settings_persist_config();
 }
 
-static bool fast_idr_is_on(void) {
-  return context.config.fast_idr_request;
-}
-
-static void fast_idr_change(int step) {
-  (void)step;
-  context.config.fast_idr_request = !context.config.fast_idr_request;
-  host_apply_live_tests();
-  ui_settings_persist_config();
-}
-
 static bool smooth_catchup_is_on(void) {
   return context.config.smooth_catchup;
 }
@@ -632,16 +617,30 @@ static void faster_input_change(int step) {
   ui_settings_persist_config();
 }
 
-static bool zero_loss_is_on(void) {
-  return context.config.report_zero_loss;
+/* VitaPlay beta 3 (streaming.md 14.1): which losses the congestion reports pass on. */
+static const char *loss_reports_text(void) {
+  return ui_label_loss_reports(context.config.loss_reports);
 }
 
-static void zero_loss_change(int step) {
-  (void)step;
-  context.config.report_zero_loss = !context.config.report_zero_loss;
+static void loss_reports_change(int step) {
+  context.config.loss_reports = wrap_index(context.config.loss_reports, step, 3);
   host_apply_live_tests();
   ui_settings_persist_config();
 }
+
+static int loss_reports_current(void) {
+  return context.config.loss_reports;
+}
+static const char *loss_reports_label(int i) {
+  return ui_label_loss_reports(i);
+}
+static const char *const LOSS_REPORTS_DETAILS[3] = {"Every lost packet, as before",
+                                                    "Only while over 5 % is lost for 10 s",
+                                                    "Never (to measure only)"};
+static const PickerTag LOSS_REPORTS_TAGS[3] = {TAG_NONE, TAG_NONE, TAG_NOT_RECOMMENDED};
+static const SettingPicker LOSS_REPORTS_PICKER = {
+    3,           loss_reports_current, loss_reports_label, LOSS_REPORTS_DETAILS, LOSS_REPORTS_TAGS,
+    NOTE_AT_ONCE};
 
 static const char *relaunch_pct_text(void) {
   switch (context.config.auto_relaunch_pct) {
@@ -697,33 +696,29 @@ static const SettingDef ADVANCED_ROWS[] = {
      "At 720p and below, take each picture out as soon as it is ready. Falls back to the usual "
      "decoder if refused. From the next stream; restart VitaPlay after turning it off.",
      two_step_is_on, NULL, two_step_change},
-    {"Auto Relaunch (Test)", UI_SETTING_TOGGLE,
-     "Reconnect when the console has kept its bitrate under the threshold below for 60 s on a "
-     "good link (strong signal, under 0.5 % loss). At most once every 5 minutes.",
+    {"Loss Reports", UI_SETTING_CHOICE,
+     "What VitaPlay tells the PS5 about lost packets. The PS5 lowers its bitrate on each report "
+     "and raises it slowly; Sustained only hides short Wi-Fi accidents. Also in the stream menu.",
+     NULL, loss_reports_text, loss_reports_change, .picker = &LOSS_REPORTS_PICKER},
+    {"Auto Relaunch", UI_SETTING_TOGGLE,
+     "Reconnect when the PS5 has kept its bitrate under the threshold below for 60 s while the "
+     "Wi-Fi is fine (signal 50 % or more, under 0.5 % loss). At most once every 5 minutes.",
      auto_relaunch_is_on, NULL, auto_relaunch_change},
     {"Auto Relaunch Threshold", UI_SETTING_CHOICE,
-     "Auto Relaunch reconnects when the console's bitrate stays under this share of its start. "
+     "Auto Relaunch reconnects when the PS5's bitrate stays under this share of its start. "
      "60 and 70 % relaunch sooner.",
      NULL, relaunch_pct_text, relaunch_pct_change, .picker = &RELAUNCH_PCT_PICKER},
-    {"Heartbeat Reply (Test)", UI_SETTING_TOGGLE,
-     "Answer the console's heartbeats at once, so it measures the real round trip. Also in the "
-     "stream menu.",
+    {"Heartbeat Reply", UI_SETTING_TOGGLE,
+     "Answer the PS5's heartbeats at once, so it measures the real round trip (4 ms instead of "
+     "about 100 at home). Its bitrate then holds better.",
      heartbeat_reply_is_on, NULL, heartbeat_reply_change},
-    {"Fast Key-Frame Request (Test)", UI_SETTING_TOGGLE,
-     "After a loss, ask again for a key frame after 200 ms instead of 1 s, up to 4 times. Also in "
-     "the stream menu.",
-     fast_idr_is_on, NULL, fast_idr_change},
-    {"Smooth Catch-up (Test)", UI_SETTING_TOGGLE,
-     "In Smooth, drop the oldest picture when two have waited for 20 refreshes in a row. Also in "
-     "the stream menu.",
+    {"Smooth Catch-up", UI_SETTING_TOGGLE,
+     "In Smooth, drop the oldest picture when two have waited for 20 refreshes in a row, so the "
+     "picture does not stay one refresh late.",
      smooth_catchup_is_on, NULL, smooth_catchup_change},
-    {"Faster Input (Test)", UI_SETTING_TOGGLE,
-     "Send button and stick changes 4 ms apart at least, instead of 8. Also in the stream menu.",
-     faster_input_is_on, NULL, faster_input_change},
-    {"Report Zero Loss (Diagnostic)", UI_SETTING_TOGGLE,
-     "For a measuring session only: tell the console no packet was lost. Also in the stream "
-     "menu.",
-     zero_loss_is_on, NULL, zero_loss_change},
+    {"Faster Input", UI_SETTING_TOGGLE,
+     "Send button and stick changes 4 ms apart at least, instead of 8.", faster_input_is_on, NULL,
+     faster_input_change},
     {"Frame Records", UI_SETTING_TOGGLE,
      "Write one line per frame in the session log. Turn off to measure what the log costs.",
      frame_records_is_on, NULL, frame_records_change},

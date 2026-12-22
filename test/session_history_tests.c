@@ -46,6 +46,29 @@ static void test_roundtrip_newest_first(void) {
   remove(PATH);
 }
 
+/* catches (beta 3): the v2 fields not surviving a round trip, or a v1 line written by beta 2 no
+ * longer loading (it must, with the new fields at 0). */
+static void test_v2_fields_and_v1_lines(void) {
+  remove(PATH);
+  FILE *f = fopen(PATH, "w");
+  fputs("v1|20261220|1946|42|44|594|0|540|60|5|Old PS5\n", f);
+  fclose(f);
+  SessionRecord r = rec(20261222, 1324, 13, 51, "PS5-133");
+  r.start_kbps = 7766;
+  r.end_kbps = 2310;
+  r.cause = 1;
+  r.internet = 1;
+  assert(session_history_append(PATH, &r));
+  SessionRecord out[4];
+  assert(session_history_load(PATH, out, 4) == 2);
+  assert(out[0].start_kbps == 7766 && out[0].end_kbps == 2310);
+  assert(out[0].cause == 1 && out[0].internet == 1);
+  assert(strcmp(out[0].console, "PS5-133") == 0);
+  assert(out[1].start_kbps == 0 && out[1].end_kbps == 0 && out[1].cause == 0);
+  assert(out[1].minutes == 42 && strcmp(out[1].console, "Old PS5") == 0);
+  remove(PATH);
+}
+
 /* catches: the file growing forever, or the trim losing the newest records. */
 static void test_trim_keeps_newest(void) {
   remove(PATH);
@@ -70,7 +93,7 @@ static void test_trim_keeps_newest(void) {
 /* catches: broken or future-format lines breaking the load. */
 static void test_bad_lines_skipped(void) {
   FILE *f = fopen(PATH, "w");
-  fputs("garbage\nv2|whatever\nv1|20261220|1946|42|44|594|0|540|60|5|Good\nv1|1|2\n", f);
+  fputs("garbage\nv2|whatever\nv3|1|2\nv1|20261220|1946|42|44|594|0|540|60|5|Good\nv1|1|2\n", f);
   fclose(f);
   SessionRecord out[4];
   assert(session_history_load(PATH, out, 4) == 1);
@@ -108,6 +131,7 @@ static void test_summary(void) {
 
 int main(void) {
   test_roundtrip_newest_first();
+  test_v2_fields_and_v1_lines();
   test_trim_keeps_newest();
   test_bad_lines_skipped();
   test_days_between();

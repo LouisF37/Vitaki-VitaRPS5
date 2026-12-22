@@ -32,8 +32,7 @@
 void host_apply_live_tests(void) {
   ChiakiSession *session = &context.stream.session;
   session->heartbeat_reply = context.config.heartbeat_reply;
-  session->fast_idr_request = context.config.fast_idr_request;
-  session->report_zero_loss = context.config.report_zero_loss;
+  session->loss_reports = context.config.loss_reports;
   session->feedback_min_ms = context.config.faster_input ? 4u : 0u;
 }
 
@@ -189,10 +188,25 @@ void host_request_stream_stop_from_input(const char *reason) {
   request_stream_stop(reason);
 }
 
-bool host_request_stream_resync(void) {
+const char *host_start_cause_name(uint8_t cause) {
+  switch (cause) {
+    case HOST_START_AUTO_RELAUNCH:
+      return "auto_relaunch";
+    case HOST_START_RELAUNCH_NOW:
+      return "relaunch_now";
+    case HOST_START_RECONNECT:
+      return "reconnect";
+    case HOST_START_CONNECT:
+    default:
+      return "connect";
+  }
+}
+
+bool host_request_stream_resync_for(uint8_t cause) {
   if (!context.stream.session_init || context.stream.stop_requested)
     return false;
   // Marker first: the quit handler must see it by the time the stop it triggers is handled.
+  context.stream.resync_cause = cause;
   context.stream.resync_requested = true;
   request_stream_stop("resync");
   if (!context.stream.stop_requested) {
@@ -200,6 +214,10 @@ bool host_request_stream_resync(void) {
     return false;
   }
   return true;
+}
+
+bool host_request_stream_resync(void) {
+  return host_request_stream_resync_for(HOST_START_RECONNECT);
 }
 
 bool host_resolution_forces_30fps(ChiakiVideoResolutionPreset resolution) {
@@ -238,6 +256,10 @@ int host_stream(VitaChiakiHost *host) {
   // whether the user's most recent connect choice targeted PSN/Internet.
   context.stream.last_connect_used_psn_holepunch = psn_remote;
   context.stream.force_psn_holepunch = false;
+  /* VitaPlay beta 3: why this stream starts, for the session log and the Sessions page. The next
+   * one is a plain Connect unless the quit handler schedules a relaunch or a reconnect. */
+  context.stream.stream_start_cause = context.stream.pending_start_cause;
+  context.stream.pending_start_cause = HOST_START_CONNECT;
   context.stream.psn_selected_addr[0] = '\0';
   LOGD("host_stream target: host_ptr=%p source=%d type=0x%x hostname=%s psn_remote=%d uid_zero=%d",
        (void *)host, host ? host->source : -1, host ? host->type : 0,
@@ -531,8 +553,8 @@ int host_stream(VitaChiakiHost *host) {
         "latency_mode=%s|away_bitrate=%s|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|"
         "show_latency=%d|"
         "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
-        "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|fast_idr=%d|"
-        "smooth_catchup=%d|faster_input=%d|zero_loss=%d|relaunch_pct=%d\n",
+        "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|"
+        "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
         profile.height, profile.max_fps, profile.bitrate,
@@ -544,9 +566,9 @@ int host_stream(VitaChiakiHost *host) {
         context.config.display_mode, context.config.two_step_decoder ? 1 : 0,
         context.config.auto_relaunch ? 1 : 0, context.config.frame_records ? 1 : 0,
         context.config.clamp_soft_restart_bitrate ? 1 : 0, context.config.heartbeat_reply ? 1 : 0,
-        context.config.fast_idr_request ? 1 : 0, context.config.smooth_catchup ? 1 : 0,
-        context.config.faster_input ? 1 : 0, context.config.report_zero_loss ? 1 : 0,
-        context.config.auto_relaunch_pct);
+        context.config.smooth_catchup ? 1 : 0, context.config.faster_input ? 1 : 0,
+        context.config.loss_reports, context.config.auto_relaunch_pct,
+        host_start_cause_name(context.stream.stream_start_cause));
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

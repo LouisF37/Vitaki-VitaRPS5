@@ -81,17 +81,22 @@ const char *ui_label_on_off(bool on) {
 
 const char *ui_label_background(VitaChiakiBackground background) {
   switch (background) {
-    case VITA_BACKGROUND_HALO:
-      return "Halo";
-    case VITA_BACKGROUND_SWELL:
-      return "Swell";
-    case VITA_BACKGROUND_CREST:
-      return "Crest";
     case VITA_BACKGROUND_LEGACY:
       return "Legacy VitaRPS5";
     case VITA_BACKGROUND_LUMIERE:
     default:
       return "Light";
+  }
+}
+
+const char *ui_label_loss_reports(int loss_reports) {
+  switch (loss_reports) {
+    case 1:
+      return "Sustained only";
+    case 2:
+      return "None";
+    default:
+      return "All";
   }
 }
 

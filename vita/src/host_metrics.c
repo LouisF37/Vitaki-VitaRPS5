@@ -184,8 +184,47 @@ static uint32_t s_ar_prev_received = 0;
 static uint32_t s_ar_prev_lost = 0;
 static bool s_ar_cooldown_logged = false;
 
+/* VitaPlay beta 3: pictures FEC could not repair (av_fec_fail_events) over the last 60 s, for the
+ * stats panel. One snapshot of the counter a second; UI thread only. */
+#define DAMAGED_WINDOW_S 60u
+static uint32_t s_damaged_ring[DAMAGED_WINDOW_S];
+static uint32_t s_damaged_pos = 0;
+static uint32_t s_damaged_filled = 0;
+
+static void damaged_window_reset(void) {
+  s_damaged_pos = 0;
+  s_damaged_filled = 0;
+}
+
+static void damaged_window_tick(uint32_t fec_fail_total) {
+  /* The oldest snapshot still in the ring is the one a minute ago once it is full. */
+  const uint32_t oldest =
+      s_damaged_filled < DAMAGED_WINDOW_S ? s_damaged_ring[0] : s_damaged_ring[s_damaged_pos];
+  if (s_damaged_filled == 0) {
+    s_damaged_ring[0] = fec_fail_total;
+    s_damaged_pos = 1;
+    s_damaged_filled = 1;
+    context.stream.damaged_per_min = 0;
+    context.stream.damaged_seconds_known = 0;
+    return;
+  }
+  context.stream.damaged_per_min = fec_fail_total >= oldest ? fec_fail_total - oldest : 0;
+  context.stream.damaged_seconds_known = s_damaged_filled;
+  s_damaged_ring[s_damaged_pos] = fec_fail_total;
+  s_damaged_pos = (s_damaged_pos + 1) % DAMAGED_WINDOW_S;
+  if (s_damaged_filled < DAMAGED_WINDOW_S)
+    s_damaged_filled++;
+}
+
+/* VitaPlay beta 3: with Auto relaunch off, the stream says once when the console has kept its
+ * target under half its start for this long, and offers Relaunch now (video_overlay.c). */
+#define QUALITY_DROP_SECONDS 30u
+#define QUALITY_DROP_SHOW_US (8ull * 1000000ull)
+static uint32_t s_qd_low_seconds = 0;
+
 static void auto_relaunch_stream_reset(void) {
   auto_relaunch_new_stream(&s_auto_relaunch);
+  s_qd_low_seconds = 0;
   s_ar_totals_valid = false;
   s_ar_cooldown_logged = false;
 }
@@ -288,6 +327,12 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
 
   // D6: Wi-Fi RSSI
   context.stream.wifi_rssi = -1;
+  context.stream.wifi_channel = 0;
+  context.stream.damaged_per_min = 0;
+  context.stream.damaged_seconds_known = 0;
+  context.stream.quality_drop_until_us = 0;
+  context.stream.quality_drop_shown = false;
+  damaged_window_reset();
 
   // D7: Display FPS
   context.stream.display_fps = 0;
@@ -808,6 +853,20 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
   s_ar_prev_received = total_received;
   s_ar_prev_lost = total_lost;
 
+  if (!context.config.auto_relaunch && !context.stream.quality_drop_shown &&
+      s_auto_relaunch.start_kbps && target_kbps && !context.stream.stop_requested) {
+    if (auto_relaunch_is_low(target_kbps, s_auto_relaunch.start_kbps, AUTO_RELAUNCH_LOW_PCT)) {
+      if (++s_qd_low_seconds >= QUALITY_DROP_SECONDS) {
+        context.stream.quality_drop_shown = true;
+        context.stream.quality_drop_until_us = now_us + QUALITY_DROP_SHOW_US;
+        LOGD("AUTO/QUALITY_DROP target=%u start=%u for %u s: Relaunch now offered", target_kbps,
+             s_auto_relaunch.start_kbps, s_qd_low_seconds);
+      }
+    } else {
+      s_qd_low_seconds = 0;
+    }
+  }
+
   if (!context.config.auto_relaunch) {
     /* Off (or switched off from the stream menu): forget any run, keep the stream's first target
      * so switching it on later in the stream still compares with the right start. */
@@ -869,7 +928,7 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
                               before.low_seconds + 1, run_lost, run_total, rssi);
       if (n > 0)
         vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
-      if (!host_request_stream_resync())
+      if (!host_request_stream_resync_for(HOST_START_AUTO_RELAUNCH))
         LOGW("AUTO/RELAUNCH reconnect refused (a stop is already under way)");
       break;
     }
@@ -1093,7 +1152,31 @@ void host_metrics_update_latency(void) {
       SceNetCtlInfo rssi_info;
       int rssi_ret = sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &rssi_info);
       context.stream.wifi_rssi = (rssi_ret >= 0) ? (int32_t)rssi_info.rssi_percentage : -1;
+      /* VitaPlay beta 3: the channel changes only when the box moves it, so every 5 s. */
+      static uint32_t channel_tick = 0;
+      if (context.stream.wifi_channel == 0 || ++channel_tick >= 5) {
+        channel_tick = 0;
+        SceNetCtlInfo channel_info;
+        const uint32_t was = context.stream.wifi_channel;
+        context.stream.wifi_channel =
+            sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_CHANNEL, &channel_info) >= 0
+                ? channel_info.channel
+                : 0;
+        if (context.stream.wifi_channel != was && context.stream.wifi_channel != 0)
+          LOGD("NET/WIFI channel=%u rssi=%d", context.stream.wifi_channel,
+               (int)context.stream.wifi_rssi);
+      }
       rssi_probe_us_last = (uint32_t)(sceKernelGetProcessTimeWide() - probe_start_us);
+    }
+    damaged_window_tick(context.stream.av_diag.fec_fail_count);
+    /* VitaPlay beta 3: a stream is not idle even when no button is pressed (a cutscene, a film):
+     * keep the Vita from dimming its screen and going to sleep, as VitaMoon does (every 10 s;
+     * the system's timers are minutes long). Menus keep the usual power saving. */
+    static uint32_t power_tick = 0;
+    if (++power_tick >= 10) {
+      power_tick = 0;
+      sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+      sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
     }
     auto_relaunch_tick(stream_connection, now_us);
     host_metrics_net_rtt_tick(stream_connection);
@@ -1580,11 +1663,19 @@ void host_metrics_store_last_session(uint32_t duration_s) {
   rec.height = (int)profile->height;
   rec.fps = (int)profile->max_fps;
   rec.rtt_ms = (int)net_rtt_percentile_ms(&s_net_rtt, 50);
+  /* Beta 3: the console's first and last target, why the stream started, and the path. */
+  rec.start_kbps = (int)s_auto_relaunch.start_kbps;
+  rec.end_kbps = (int)context.stream.console_target_kbps;
+  rec.cause = (int)context.stream.stream_start_cause;
+  rec.internet = context.stream.last_connect_used_psn_holepunch ? 1 : 0;
   const char *name = context.active_host && context.active_host->hostname[0]
                          ? context.active_host->hostname
                          : "Console";
   snprintf(rec.console, sizeof(rec.console), "%s", name);
   const bool saved = date != 0 && session_history_append(VITAPLAY_SESSIONS_FILE, &rec);
-  LOGD("HOME/SESSION_SAVED ok=%d shown_x10=%d freezes=%d rtt_ms=%d", saved ? 1 : 0, rec.shown_x10,
-       rec.freezes, rec.rtt_ms);
+  LOGD(
+      "HOME/SESSION_SAVED ok=%d shown_x10=%d freezes=%d rtt_ms=%d start_kbps=%d end_kbps=%d "
+      "cause=%s",
+      saved ? 1 : 0, rec.shown_x10, rec.freezes, rec.rtt_ms, rec.start_kbps, rec.end_kbps,
+      host_start_cause_name(context.stream.stream_start_cause));
 }

@@ -69,12 +69,14 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->two_step_decoder = true;
   cfg->auto_relaunch = false;
   cfg->frame_records = true;
-  cfg->heartbeat_reply = false;
-  cfg->fast_idr_request = false;
-  cfg->smooth_catchup = false;
-  cfg->faster_input = false;
-  cfg->report_zero_loss = false;
+  /* VitaPlay beta 3 defaults (docs/design/streaming.md 14): chosen from the tests of 21 and
+   * 22/12/2026. A config written before them is moved once by migrate_beta3_defaults(). */
+  cfg->heartbeat_reply = true;
+  cfg->smooth_catchup = true;
+  cfg->faster_input = true;
+  cfg->loss_reports = 0; /* CHIAKI_LOSS_REPORTS_ALL until the Sustained only test decides */
   cfg->auto_relaunch_pct = 50;
+  cfg->defaults_rev = 0;
   cfg->last_session_date = 0;
   cfg->last_session_minutes = 0;
   cfg->last_session_delay_ms = 0;
@@ -409,6 +411,15 @@ static void parse_basic_settings(VitaChiakiConfig *cfg, toml_table_t *settings,
   if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DISPLAY_MODE_COUNT)
     cfg->display_mode = (int)datum.u.i;
 
+  /* VitaPlay beta 3: Loss reports, 0 All, 1 Sustained only, 2 None; anything else keeps All. */
+  datum = toml_int_in(settings, "loss_reports");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i <= 2)
+    cfg->loss_reports = (int)datum.u.i;
+
+  datum = toml_int_in(settings, "defaults_rev");
+  if (datum.ok && datum.u.i >= 0)
+    cfg->defaults_rev = (int)datum.u.i;
+
   /* VitaPlay beta 2: only 50, 60 and 70 are offered; anything else keeps 50. */
   datum = toml_int_in(settings, "auto_relaunch_pct");
   if (datum.ok && (datum.u.i == 50 || datum.u.i == 60 || datum.u.i == 70))
@@ -517,11 +528,9 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"two_step_decoder", true, &cfg->two_step_decoder},
       {"auto_relaunch", false, &cfg->auto_relaunch},
       {"frame_records", true, &cfg->frame_records},
-      {"heartbeat_reply", false, &cfg->heartbeat_reply},
-      {"fast_idr_request", false, &cfg->fast_idr_request},
-      {"smooth_catchup", false, &cfg->smooth_catchup},
-      {"faster_input", false, &cfg->faster_input},
-      {"report_zero_loss", false, &cfg->report_zero_loss},
+      {"heartbeat_reply", true, &cfg->heartbeat_reply},
+      {"smooth_catchup", true, &cfg->smooth_catchup},
+      {"faster_input", true, &cfg->faster_input},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
       {"ui_sounds", false, &cfg->ui_sounds},
@@ -593,17 +602,39 @@ static void migrate_latency_mode(VitaChiakiConfig *cfg, bool *migrated) {
   *migrated = true;
 }
 
+/*
+ * migrate_beta3_defaults — One-time move of a config written before VitaPlay beta 3
+ * (docs/design/streaming.md 14). The beta 2 tests chose Heartbeat reply, Smooth catch-up and
+ * Faster input as defaults; Loss reports starts at All (the old Report zero loss diagnostic is not
+ * carried over); a scene Louis removed (Halo, Swell, Crest) was already read as Light by
+ * parse_background_scene(). The marker stops it from overriding a later choice.
+ */
+static void migrate_beta3_defaults(VitaChiakiConfig *cfg, bool *migrated) {
+  if (cfg->defaults_rev >= VITAPLAY_DEFAULTS_REV_CURRENT)
+    return;
+  cfg->heartbeat_reply = true;
+  cfg->smooth_catchup = true;
+  cfg->faster_input = true;
+  cfg->loss_reports = 0;
+  cfg->defaults_rev = VITAPLAY_DEFAULTS_REV_CURRENT;
+  LOGD("Defaults migration: beta 3 (heartbeat_reply, smooth_catchup, faster_input on)");
+  *migrated = true;
+}
+
 static void persist_migrated_config_if_needed(VitaChiakiConfig *cfg, bool migrated_legacy_settings,
                                               bool migrated_root_settings,
                                               bool migrated_plaintext_tokens,
                                               bool migrated_plaintext_host_keys,
                                               bool migrated_auth_provenance,
-                                              bool migrated_latency_mode) {
+                                              bool migrated_latency_mode, bool migrated_defaults) {
   if (!(migrated_legacy_settings || migrated_root_settings || migrated_plaintext_tokens ||
-        migrated_plaintext_host_keys || migrated_auth_provenance || migrated_latency_mode))
+        migrated_plaintext_host_keys || migrated_auth_provenance || migrated_latency_mode ||
+        migrated_defaults))
     return;
 
-  if (migrated_latency_mode) {
+  if (migrated_defaults) {
+    LOGD("Migrating to the beta 3 defaults; rewriting %s", CFG_FILENAME);
+  } else if (migrated_latency_mode) {
     LOGD("Migrating latency mode (GH #420); rewriting %s", CFG_FILENAME);
   } else if (migrated_auth_provenance) {
     LOGD("Migrating PSN auth provenance (GH #204); rewriting %s", CFG_FILENAME);
@@ -652,6 +683,7 @@ void config_parse(VitaChiakiConfig *cfg) {
      * would see 0 and wipe the freshly-minted GOOD tokens (GH #204). */
     cfg->psn_auth_provenance = PSN_AUTH_PROVENANCE_CURRENT;
     cfg->latency_mode_migration = LATENCY_MODE_MIGRATION_CURRENT;
+    cfg->defaults_rev = VITAPLAY_DEFAULTS_REV_CURRENT;
     goto config_done;
   }
 
@@ -662,6 +694,7 @@ void config_parse(VitaChiakiConfig *cfg) {
      * current for the same reason as the fresh-install branch above. */
     cfg->psn_auth_provenance = PSN_AUTH_PROVENANCE_CURRENT;
     cfg->latency_mode_migration = LATENCY_MODE_MIGRATION_CURRENT;
+    cfg->defaults_rev = VITAPLAY_DEFAULTS_REV_CURRENT;
     return;
   }
 
@@ -670,6 +703,7 @@ void config_parse(VitaChiakiConfig *cfg) {
      * Same rationale as the two early-outs above. */
     cfg->psn_auth_provenance = PSN_AUTH_PROVENANCE_CURRENT;
     cfg->latency_mode_migration = LATENCY_MODE_MIGRATION_CURRENT;
+    cfg->defaults_rev = VITAPLAY_DEFAULTS_REV_CURRENT;
     toml_free(parsed);
     return;
   }
@@ -680,6 +714,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   bool migrated_plaintext_host_keys = false;
   bool migrated_auth_provenance = false;
   bool migrated_latency_mode = false;
+  bool migrated_defaults = false;
   toml_table_t *settings = toml_table_in(parsed, "settings");
 
   parse_basic_settings(cfg, settings, &migrated_plaintext_tokens);
@@ -698,6 +733,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   parse_latency_mode_with_migration(cfg, settings, parsed, &migrated_legacy_settings,
                                     &migrated_root_settings);
   migrate_latency_mode(cfg, &migrated_latency_mode);
+  migrate_beta3_defaults(cfg, &migrated_defaults);
   parse_away_bitrate(cfg, settings);
   parse_background(cfg, settings);
   parse_theme(cfg, settings);
@@ -718,7 +754,8 @@ void config_parse(VitaChiakiConfig *cfg) {
   toml_free(parsed);
   persist_migrated_config_if_needed(cfg, migrated_legacy_settings, migrated_root_settings,
                                     migrated_plaintext_tokens, migrated_plaintext_host_keys,
-                                    migrated_auth_provenance, migrated_latency_mode);
+                                    migrated_auth_provenance, migrated_latency_mode,
+                                    migrated_defaults);
 
 config_done:
   LOGD(
@@ -880,6 +917,9 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   fprintf(fp, "controller_map_id = %d\n", cfg->controller_map_id);
   fprintf(fp, "display_mode = %d\n", cfg->display_mode);
   fprintf(fp, "auto_relaunch_pct = %d\n", cfg->auto_relaunch_pct);
+  fprintf(fp, "loss_reports = %d\n", cfg->loss_reports);
+  /* Unconditional, as the other markers: without it the beta 3 migration would run every boot. */
+  fprintf(fp, "defaults_rev = %d\n", cfg->defaults_rev);
   if (cfg->last_session_date > 0) {
     fprintf(fp, "last_session_date = %d\n", cfg->last_session_date);
     fprintf(fp, "last_session_minutes = %d\n", cfg->last_session_minutes);
@@ -905,10 +945,8 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"auto_relaunch", cfg->auto_relaunch},
       {"frame_records", cfg->frame_records},
       {"heartbeat_reply", cfg->heartbeat_reply},
-      {"fast_idr_request", cfg->fast_idr_request},
       {"smooth_catchup", cfg->smooth_catchup},
       {"faster_input", cfg->faster_input},
-      {"report_zero_loss", cfg->report_zero_loss},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
       {"ui_sounds", cfg->ui_sounds},

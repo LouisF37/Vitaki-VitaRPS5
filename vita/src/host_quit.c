@@ -6,6 +6,7 @@
 #include "host_feedback.h"
 #include "host_lifecycle.h"
 #include "host_metrics.h"
+#include "host_input.h"
 #include "host_quit.h"
 
 // Defensive include: ChiakiStreamConnectionDisconnectDelivery is already visible
@@ -393,6 +394,8 @@ void host_handle_quit_event(ChiakiEvent *event) {
                                     : transport_death     ? "transport death"
                                                           : "failed packet-loss soft restart";
     context.stream.loss_retry_ready_us = ready_us;
+    context.stream.pending_start_cause =
+        resync_quit ? context.stream.resync_cause : (uint8_t)HOST_START_RECONNECT;
     LOGD(
         "Recovery attempt %u/%u scheduled in %llu ms at %u kbps (reason=%d fast_restart=%d "
         "continuing=%d)",

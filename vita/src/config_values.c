@@ -98,8 +98,7 @@ const char *serialize_resolution_preset(ChiakiVideoResolutionPreset preset) {
 }
 
 static const char *const BACKGROUND_SCENE_KEYS[VITA_BACKGROUND_COUNT] = {
-    [VITA_BACKGROUND_LUMIERE] = "light", [VITA_BACKGROUND_HALO] = "halo",
-    [VITA_BACKGROUND_SWELL] = "swell",   [VITA_BACKGROUND_CREST] = "crest",
+    [VITA_BACKGROUND_LUMIERE] = "light",
     [VITA_BACKGROUND_LEGACY] = "legacy",
 };
 

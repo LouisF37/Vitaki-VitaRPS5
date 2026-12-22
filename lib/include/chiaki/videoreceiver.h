@@ -71,7 +71,6 @@ typedef struct chiaki_video_receiver_t
 	uint32_t units_expected_ewma_x8; // EWMA of frame_processor.units_source_expected, fixed-point x8 (alpha=1/8, see VIDEO_IDR_UNITS_EWMA_SHIFT)
 	bool idr_request_pending;            // IDR requested, tracks state (never blocks decode)
 	uint64_t idr_request_start_ms;       // Timestamp for timeout detection
-	uint32_t idr_fast_repeats;           // VitaPlay beta 2: 200 ms repeats since the last key frame
 	uint32_t old_frame_rejects_window;   // Phase 1: count late-packet rejections per 1s window
 	uint64_t last_idr_request_ms;        // Phase 2: cooldown to prevent IDR flooding
 	uint32_t consecutive_missing_ref;    // Consecutive unrecovered missing-ref P-frames

@@ -320,8 +320,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	stream_connection->takion.stream_connection = stream_connection;
 #endif /* VITARPS5_ENHANCED_RECOVERY */
 
-	// VitaPlay beta 2: the zero-loss diagnostic follows the session's live switch.
-	stream_connection->congestion_control.report_zero_loss = &session->report_zero_loss;
+	// VitaPlay: the reports' loss mode follows the session's live setting (streaming.md 14.1).
+	stream_connection->congestion_control.loss_reports = &session->loss_reports;
 	err = chiaki_congestion_control_start(&stream_connection->congestion_control, &stream_connection->takion, &stream_connection->packet_stats, stream_connection->log);
 	if(err != CHIAKI_ERR_SUCCESS)
 	{

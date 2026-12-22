@@ -21,6 +21,7 @@
 #include "context.h"
 #include "host.h"
 #include "host_feedback.h"
+#include "host_input.h"
 #include "ui.h"
 #include "util.h"
 #include "video.h"
@@ -143,6 +144,7 @@ UIScreenType ui_screens_connect_host(VitaChiakiHost *host) {
   // unbounded retry loop from resetting this here.
   context.stream.rp_in_use_retry_pending = false;
   context.stream.rp_in_use_retry_used = false;
+  context.stream.pending_start_cause = HOST_START_CONNECT;
 
   bool discovered =
       (context.active_host->type & DISCOVERED) && (context.active_host->discovery_state);

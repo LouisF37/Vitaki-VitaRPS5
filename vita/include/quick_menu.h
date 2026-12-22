@@ -18,19 +18,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** The rows, top to bottom. Beta 2: the five test switches join the menu so an A-B-A test runs
- * in one stream; Spaced decoder calls stays in Settings only. */
+/** The rows, top to bottom. Beta 3 (mock-up 13-stream-menu, 22/12/2026): eight rows; the tests
+ * chosen as defaults left the menu (they stay in Settings > Advanced) and Loss reports, Auto
+ * relaunch and Relaunch now joined it. */
 enum {
   QM_RESUME,
   QM_STATS,
   QM_DISPLAY,
-  QM_HEARTBEAT,
-  QM_FAST_IDR,
-  QM_CATCHUP,
-  QM_FAST_INPUT,
-  QM_ZERO_LOSS,
-  QM_RELAUNCH,
   QM_MEASURE, /* VitaPlay: start or stop the "Measure delay" test (press_measure.h) */
+  QM_LOSS_REPORTS,
+  QM_RELAUNCH,
+  QM_RELAUNCH_NOW,
   QM_QUIT,
   QM_COUNT
 };
@@ -38,18 +36,15 @@ enum {
 /** What an input asks for. */
 typedef enum {
   QM_ACT_NONE,
-  QM_ACT_OPEN,               ///< the menu just opened
-  QM_ACT_CLOSE,              ///< back to the game
-  QM_ACT_TOGGLE_STATS,       ///< statistics on screen on or off (the menu stays)
-  QM_ACT_CYCLE_DISPLAY,      ///< next display mode (the menu stays)
-  QM_ACT_TOGGLE_HEARTBEAT,   ///< heartbeat reply on or off (the menu stays)
-  QM_ACT_TOGGLE_FAST_IDR,    ///< fast key-frame request on or off (the menu stays)
-  QM_ACT_TOGGLE_CATCHUP,     ///< Smooth catch-up on or off (the menu stays)
-  QM_ACT_TOGGLE_FAST_INPUT,  ///< faster input on or off (the menu stays)
-  QM_ACT_TOGGLE_ZERO_LOSS,   ///< zero-loss diagnostic on or off (the menu stays)
-  QM_ACT_TOGGLE_RELAUNCH,    ///< auto relaunch on or off (the menu stays)
-  QM_ACT_MEASURE_DELAY,      ///< start or stop the delay test (the menu closes)
-  QM_ACT_QUIT,               ///< quit the stream (second press on Quit)
+  QM_ACT_OPEN,                ///< the menu just opened
+  QM_ACT_CLOSE,               ///< back to the game
+  QM_ACT_TOGGLE_STATS,        ///< statistics on screen on or off (the menu stays)
+  QM_ACT_CYCLE_DISPLAY,       ///< next display mode (the menu stays)
+  QM_ACT_CYCLE_LOSS_REPORTS,  ///< next Loss reports value (the menu stays)
+  QM_ACT_TOGGLE_RELAUNCH,     ///< auto relaunch on or off (the menu stays)
+  QM_ACT_RELAUNCH_NOW,        ///< reconnect at once (the menu closes)
+  QM_ACT_MEASURE_DELAY,       ///< start or stop the delay test (the menu closes)
+  QM_ACT_QUIT,                ///< quit the stream (second press on Quit)
 } QmAction;
 
 /** The button bits to read, so the logic needs no SDK header (host_input.c passes SCE_CTRL_*). */
@@ -68,26 +63,30 @@ typedef struct {
   int touch_row;     ///< row the finger went down on; -1 none, -2 outside, -3 wait for lift
 } QuickMenu;
 
-/* Layout on the 960 x 544 screen, shared by the drawing and the touch test. Beta 2: the panel
- * sits on the left as in the design mock-ups, ten rows tall. */
-/* VitaPlay redesign: a near-black panel on the left, 16 px from the edges, as the mock-up. */
-#define QM_X 16
+/* Layout on the 960 x 544 screen (8 px grid, mock-up 13), shared by the drawing and the touch
+ * test: a near-black panel 24 px from the left and 16 from the top, the console's name and the
+ * live figures in its head, then rows of 48 px every 56 px from y 72, 16 px inside the panel. */
+#define QM_X 24
 #define QM_Y 16
 #define QM_W 352
-#define QM_HEAD 84
-#define QM_ROW_H 36
-#define QM_FOOT 32
-#define QM_H (QM_HEAD + QM_COUNT * QM_ROW_H + QM_FOOT)
+#define QM_HEAD 56
+#define QM_ROW_H 48
+#define QM_ROW_PITCH 56
+#define QM_ROW_INSET 16
+#define QM_FOOT 8
+#define QM_H (QM_HEAD + QM_COUNT * QM_ROW_PITCH + QM_FOOT)
 
-/** Row under (x, y) in screen pixels: the row index, -1 inside the panel but on no row, -2 outside.
- */
+/** Row under (x, y) in screen pixels: the row index, -1 inside the panel but on no row (the head,
+ * a gap, the foot), -2 outside. */
 static inline int qm_row_at(int x, int y) {
   if (x < QM_X || x >= QM_X + QM_W || y < QM_Y || y >= QM_Y + QM_H)
     return -2;
   int ry = y - QM_Y - QM_HEAD;
-  if (ry < 0 || ry >= QM_COUNT * QM_ROW_H)
+  if (ry < 0 || ry >= QM_COUNT * QM_ROW_PITCH)
     return -1;
-  return ry / QM_ROW_H;
+  if (ry % QM_ROW_PITCH >= QM_ROW_H)
+    return -1;
+  return ry / QM_ROW_PITCH;
 }
 
 static inline void qm_init(QuickMenu *m) {
@@ -125,18 +124,13 @@ static inline QmAction qm_activate(QuickMenu *m, int row) {
       return QM_ACT_TOGGLE_STATS;
     case QM_DISPLAY:
       return QM_ACT_CYCLE_DISPLAY;
-    case QM_HEARTBEAT:
-      return QM_ACT_TOGGLE_HEARTBEAT;
-    case QM_FAST_IDR:
-      return QM_ACT_TOGGLE_FAST_IDR;
-    case QM_CATCHUP:
-      return QM_ACT_TOGGLE_CATCHUP;
-    case QM_FAST_INPUT:
-      return QM_ACT_TOGGLE_FAST_INPUT;
-    case QM_ZERO_LOSS:
-      return QM_ACT_TOGGLE_ZERO_LOSS;
+    case QM_LOSS_REPORTS:
+      return QM_ACT_CYCLE_LOSS_REPORTS;
     case QM_RELAUNCH:
       return QM_ACT_TOGGLE_RELAUNCH;
+    case QM_RELAUNCH_NOW:
+      qm_close(m);
+      return QM_ACT_RELAUNCH_NOW;
     case QM_MEASURE:
       qm_close(m); /* the test needs the game: the player presses in a PS5 menu */
       return QM_ACT_MEASURE_DELAY;

@@ -107,21 +107,6 @@ static inline uint32_t chiaki_video_lost_uncounted(ChiakiVideoLostMark *mark, Ch
 	return chiaki_seq16_span(from, end);
 }
 
-// VitaPlay beta 2 (Fast Key-Frame Request, docs/design/streaming.md section 12.2):
-// how long a key-frame request may stay unanswered before it is sent again. At
-// 720p the PS5 ignores about 3 first requests in 4 and answers a repeat within
-// about 50 ms, so with the fast switch on the repeat leaves after 200 ms instead
-// of 1 s, for at most CHIAKI_IDR_FAST_RETRY_MAX repeats per loss; then the usual
-// 1 s applies until a key frame arrives (which resets the count).
-#define CHIAKI_IDR_TIMEOUT_MS 1000
-#define CHIAKI_IDR_FAST_TIMEOUT_MS 200
-#define CHIAKI_IDR_FAST_RETRY_MAX 4
-
-static inline uint64_t chiaki_idr_request_timeout_ms(bool fast, uint32_t fast_repeats_done)
-{
-	return (fast && fast_repeats_done < CHIAKI_IDR_FAST_RETRY_MAX) ? CHIAKI_IDR_FAST_TIMEOUT_MS : CHIAKI_IDR_TIMEOUT_MS;
-}
-
 // --- D5: console->Vita video delivery-pattern probe (GH #251) --------------
 // Inter-frame gap histogram edges, ms, upper-exclusive. Deliberately ABSOLUTE
 // rather than fps-scaled: the behaviours under test (console-side byte pacing,

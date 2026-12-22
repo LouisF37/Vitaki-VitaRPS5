@@ -517,6 +517,44 @@ static void test_old_config_gets_new_field_defaults(void) {
   assert(cfg.stretch_video == true);
 }
 
+/* catches (beta 3): a config written before beta 3 keeping the old test defaults (Heartbeat reply,
+ * Smooth catch-up and Faster input off, Report zero loss on), the migration running again after
+ * the player changed one (the marker must be saved), a removed background (Halo) not falling
+ * back to Light, or the removed keys being written back. */
+static void test_beta3_defaults_migration(void) {
+  reset_config_file();
+  write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+                    "heartbeat_reply = false\nsmooth_catchup = false\nfaster_input = false\n"
+                    "report_zero_loss = true\nfast_idr_request = true\n"
+                    "background_scene = \"halo\"\n");
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  assert(cfg.heartbeat_reply && cfg.smooth_catchup && cfg.faster_input);
+  assert(cfg.loss_reports == 0);
+  assert(cfg.defaults_rev == VITAPLAY_DEFAULTS_REV_CURRENT);
+  assert(cfg.background == VITA_BACKGROUND_LUMIERE);
+  char *text = read_config_text();
+  assert(text && strstr(text, "report_zero_loss") == NULL && strstr(text, "fast_idr") == NULL);
+  assert(strstr(text, "defaults_rev = 1") != NULL);
+  free(text);
+
+  /* The player turns one off and picks Sustained only: both survive the next launch. */
+  cfg.faster_input = false;
+  cfg.loss_reports = 1;
+  assert(config_serialize(&cfg));
+  VitaChiakiConfig again;
+  init_cfg(&again);
+  assert(!again.faster_input && again.heartbeat_reply && again.loss_reports == 1);
+
+  /* A hand-edited Loss reports out of range keeps All. */
+  reset_config_file();
+  write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+                    "defaults_rev = 1\nloss_reports = 7\nbackground_scene = \"legacy\"\n");
+  VitaChiakiConfig odd;
+  init_cfg(&odd);
+  assert(odd.loss_reports == 0 && odd.background == VITA_BACKGROUND_LEGACY);
+}
+
 /* catches: the removed Show Only Paired key lingering in the config file forever (written back
  * on every save), or an old file that still carries it failing to load its other settings. */
 static void test_removed_show_only_paired_key_is_dropped(void) {
@@ -968,6 +1006,7 @@ int main(void) {
   test_resolution_roundtrip();
   test_registered_hosts_require_required_fields();
   test_old_config_gets_new_field_defaults();
+  test_beta3_defaults_migration();
   test_removed_show_only_paired_key_is_dropped();
   test_removed_force_30fps_key_is_ignored_and_dropped();
   test_new_fields_survive_save_and_load();

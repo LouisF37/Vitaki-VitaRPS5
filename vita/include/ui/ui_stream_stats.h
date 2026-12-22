@@ -43,3 +43,17 @@ void ui_stream_stats_round_trip(uint32_t round_trip_us, char *out, size_t out_si
  */
 void ui_stream_stats_bitrate(uint32_t received_kbps, uint32_t target_kbps, char *out,
                              size_t out_size);
+
+/**
+ * ui_stream_stats_damaged() - VitaPlay beta 3: pictures FEC could not repair over the last minute,
+ * "0 / min", "3 / min"; "N/A" while less than a minute of the stream is known (@seconds_known).
+ */
+void ui_stream_stats_damaged(uint32_t per_minute, uint32_t seconds_known, char *out,
+                             size_t out_size);
+
+/**
+ * ui_stream_stats_wifi() - VitaPlay beta 3: the Vita's Wi-Fi signal and channel, "72 % · ch 6",
+ * "72 %" when the channel is unknown (0), "N/A" when the signal is (negative). Channels 32 and up
+ * are the 5 GHz band ("ch 36 · 5 GHz").
+ */
+void ui_stream_stats_wifi(int rssi_pct, uint32_t channel, char *out, size_t out_size);

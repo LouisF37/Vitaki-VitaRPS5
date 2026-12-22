@@ -715,9 +715,9 @@ In VitaMoon's frame traces, a feed less than 8 ms after the previous one gave no
 
 ### 11.3 Stream menu and statistics
 
-**Menu.** L + R + Start, or three fingers on the front screen, opens the stream menu over the game; the same again, Cancel or a tap outside closes it. It replaces the old exit (holding L + R + Start for about a second): Quit stream is the last row and asks for a second press. Rows: Resume, Statistics (Show Latency), Display (Current, Smooth, Lowest latency), the five beta 2 test switches (section 12.6), Auto relaunch (test), Measure delay (VitaPlay, section 13.2; it closes the menu and shows Running while the test runs), Quit stream; Spaced decoder calls left the menu in beta 2 and stays in Settings. Up and down move, Confirm (Cross, or Circle with Circle Button Confirm) runs the row; a finger that goes down on a row selects it and its lift runs it. The state machine is `vita/include/quick_menu.h`, pure and tested natively (`test/quick_menu_tests.c`), after VitaMoon's `quickmenu_logic.h`. The input thread (`host_input.c`) owns it, carries out the actions and publishes a copy that the UI thread draws (`draw_quick_menu()` in `video_overlay.c`). While the menu is open, and until every button and finger is released after it closes, the console gets an idle controller (`chiaki_controller_state_set_idle`, touches released, the touch zone and touchpad gesture trackers reset), so nothing pressed in the menu reaches the game. A setting changed from the menu applies at once, is logged (`MENU/SET name=value` and an `H|...|kind=menu_set|name=value` record, so a log says from when it applied) and is saved when the stream ends (`config_persist_pending`; the UI loop saves only outside a stream).
+**Menu.** L + R + Start, or three fingers on the front screen, opens the stream menu over the game; the same again, Cancel or a tap outside closes it. It replaces the old exit (holding L + R + Start for about a second): Quit stream is the last row and asks for a second press. Rows (beta 3, section 14.5): Resume, Statistics (Show Latency), Display (Current, Smooth, Lowest latency), Measure delay (VitaPlay, section 13.2; it closes the menu and shows Running while the test runs), Loss reports (14.1), Auto relaunch, Relaunch now (14.3), Quit stream. The beta 2 test switches left the menu in beta 3 (they stay in Settings > Advanced); Spaced decoder calls left it in beta 2. Up and down move, Confirm (Cross, or Circle with Circle Button Confirm) runs the row; a finger that goes down on a row selects it and its lift runs it. The state machine is `vita/include/quick_menu.h`, pure and tested natively (`test/quick_menu_tests.c`), after VitaMoon's `quickmenu_logic.h`. The input thread (`host_input.c`) owns it, carries out the actions and publishes a copy that the UI thread draws (`draw_quick_menu()` in `video_overlay.c`). While the menu is open, and until every button and finger is released after it closes, the console gets an idle controller (`chiaki_controller_state_set_idle`, touches released, the touch zone and touchpad gesture trackers reset), so nothing pressed in the menu reaches the game. A setting changed from the menu applies at once, is logged (`MENU/SET name=value` and an `H|...|kind=menu_set|name=value` record, so a log says from when it applied) and is saved when the stream ends (`config_persist_pending`; the UI loop saves only outside a stream).
 
-**Statistics.** With Show Latency on, the panel at the top right has four rows (three before the VitaPlay round trip, section 13.1), rebuilt once a second: Shown (`display_fps`, pictures put on screen, against the target frame rate; VitaRPS5 showed the received frames, 60 / 60, while 40 to 48 were shown in the 14/12 logs), Real delay (`latency_p50_ms`: the median time from a picture's first packet to its swap over the last second, the same measure as `PIPE/LATENCY` p50; called Vita delay in beta 1, when it timed the wrong frame, see 12.8), Round trip (`net_rtt_us`, section 13.1) and Bitrate (received over the last second against the console's target from its quality messages, `console_target_kbps`, in Mbps with one decimal). The delay is the Vita side only: the console's encoding and the network trip are not in it.
+**Statistics.** With Show Latency on, the panel at the top right has six rows (three before the VitaPlay round trip, section 13.1; Damaged and Wi-Fi since beta 3, 14.4), rebuilt once a second: Shown (`display_fps`, pictures put on screen, against the target frame rate; VitaRPS5 showed the received frames, 60 / 60, while 40 to 48 were shown in the 14/12 logs), Real delay (`latency_p50_ms`: the median time from a picture's first packet to its swap over the last second, the same measure as `PIPE/LATENCY` p50; called Vita delay in beta 1, when it timed the wrong frame, see 12.8), Round trip (`net_rtt_us`, section 13.1) and Bitrate (received over the last second against the console's target from its quality messages, `console_target_kbps`, in Mbps with one decimal). The delay is the Vita side only: the console's encoding and the network trip are not in it.
 
 ### 11.4 Display modes: Current, Smooth, Lowest Latency
 
@@ -751,7 +751,7 @@ In VitaMoon's frame traces, a feed less than 8 ms after the previous one gave no
 
 **Why.** The PS5 lowers its target bitrate after loss in steps much larger than it raises it: in Louis's sessions of 15 to 18/12/2026 it climbed about 25 to 50 kbps a second on clean stretches and dropped by hundreds of kbps at once, so over a session the target ratchets down (in his VitaRPS5 logs the median change over loss-free minutes was -25 kbps). Only a new session started at the full rate again (30/10/2026: 4 384 back to 9 708 kbps after a reconnect). The Chiaki core cannot ask the console for more; it only sends packet counts. A reconnect is the only lever.
 
-**Rule** (`vita/include/auto_relaunch.h`, pure, `test/auto_relaunch_tests.c`; called once a second from `auto_relaunch_tick()` in `host_metrics.c`, UI thread). The stream's first target from the console (`target_bitrate` of its quality messages) is the start. When the target stays under 50 % of the start (60 or 70 % if chosen, section 12.6) for 60 seconds in a row, with the Wi-Fi signal at 80 or more every one of those seconds and packet loss over them under 0.5 % (raw counts from the congestion control, `total_received` and `total_lost`), VitaPlay reconnects through `host_request_stream_resync()` (the same stop-and-reconnect as the #473 safety net), at the start bitrate of Latency Mode as for any connection: the clamp of soft restarts does not apply. A second without a target neither counts nor ends a run; a weaker signal or a target back above half ends it; 60 seconds with too much loss start it again (a target lowered because of real loss is the console doing its job). At most one relaunch per 5 minutes, across streams; a run that reaches 60 seconds sooner waits and relaunches once the 5 minutes are over. Nothing happens while a stop or a soft restart is under way.
+**Rule** (`vita/include/auto_relaunch.h`, pure, `test/auto_relaunch_tests.c`; called once a second from `auto_relaunch_tick()` in `host_metrics.c`, UI thread). The stream's first target from the console (`target_bitrate` of its quality messages) is the start. When the target stays under 50 % of the start (60 or 70 % if chosen, section 12.6) for 60 seconds in a row, with the Wi-Fi signal at 50 or more every one of those seconds (80 until beta 3, section 14.2) and packet loss over them under 0.5 % (raw counts from the congestion control, `total_received` and `total_lost`), VitaPlay reconnects through `host_request_stream_resync_for(HOST_START_AUTO_RELAUNCH)` (the same stop-and-reconnect as the #473 safety net, with the cause the next stream records, 14.3), at the start bitrate of Latency Mode as for any connection: the clamp of soft restarts does not apply. A second without a target neither counts nor ends a run; a weaker signal or a target back above half ends it; 60 seconds with too much loss start it again (a target lowered because of real loss is the console doing its job). At most one relaunch per 5 minutes, across streams; a run that reaches 60 seconds sooner waits and relaunches once the 5 minutes are over. Nothing happens while a stop or a soft restart is under way.
 
 **Why a reconnect and not a soft restart.** Upstream removed the self-triggered soft restarts (#272: none succeeded in the field logs it had), and the soft restart's bitrate is clamped to 1.5 Mbps by default; the reconnect is what reset the target on 30/10. It costs the reconnect time (3 to 11 s in the VitaRPS5 logs).
 
@@ -777,7 +777,9 @@ Louis validated the plan on 19/12/2026. Each new behaviour is a setting that is 
 
 **Log.** Once a second, `PIPE/HEARTBEAT rx_win=N rx_total=N rx_ms=[t1,t2,...] replies_win=N reply_fail_win=N reply=0|1 own_win=N own_last_ms=T`: the arrival times of the console's heartbeats since the previous line (monotonic ms, the clock of the session log's records divided by 1000; the ring keeps the last 16), our answers, and when our own heartbeat last left (`hb_own_last_ms`, low 32 bits). If the hypothesis holds, `rtt` stops jumping within a minute of turning it on.
 
-### 12.2 Fast Key-Frame Request (Test)
+### 12.2 Fast Key-Frame Request (Test), removed in beta 3
+
+Removed in beta 3 (section 14.6): in the logs of 15, 16 and 22/12 the PS5 sent the key frame about 1.06 s after the first request whatever was repeated, so the repeats gained nothing. What follows is what it was.
 
 **Why.** At 720p the PS5 ignored 75 % of the first key-frame requests and answered the repeat 44 to 60 ms after it, but the repeat leaves only when the first request is 1 s old (`IDR_REQUEST_TIMEOUT_MS`): a loss took 1.06 s (median) to clean up at 720p against 0.58 s at 540p, and with Motion during loss on the picture can be damaged during that time.
 
@@ -793,9 +795,9 @@ Louis validated the plan on 19/12/2026. Each new behaviour is a setting that is 
 
 The input thread already reads the controller every 2 ms (`ms_per_loop`); what spaced the packets was the feedback sender's floor of 8 ms between two non-idle state packets (`FEEDBACK_STATE_TIMEOUT_MIN_MS`, at most 125 a second; the 17/12 logs show about 120 a second while playing and a press waiting 3.3 to 4.3 ms for the wire, median, `PIPE/INPUT`). With the switch on the floor is 4 ms (`feedback_min_ms`, read by the sender thread each round through `min_interval_ms_live`; 0 means the default 8). Expected: about 2 ms less from press to wire, at most 250 small packets a second upstream.
 
-### 12.5 Report Zero Loss (Diagnostic)
+### 12.5 Report Zero Loss (Diagnostic), replaced in beta 3
 
-For one measuring session only, after 12.1. With the switch on the congestion control reports 0 lost in every packet (`report_zero_loss`, `lib/src/congestioncontrol.c`), whatever was lost or recovered; the `CONGESTION/LOSS` line still shows what would have been sent (`reported_precap`) and the 0 actually sent (`reported`). It shows how much of the ratchet remains when the console believes the link is clean. Not for play: a console that never hears about loss cannot back off when the link really is congested.
+Replaced in beta 3 by Loss reports None (section 14.1). What follows is what it was. For one measuring session only, after 12.1. With the switch on the congestion control reports 0 lost in every packet (`report_zero_loss`, `lib/src/congestioncontrol.c`), whatever was lost or recovered; the `CONGESTION/LOSS` line still shows what would have been sent (`reported_precap`) and the 0 actually sent (`reported`). It shows how much of the ratchet remains when the console believes the link is clean. Not for play: a console that never hears about loss cannot back off when the link really is congested.
 
 ### 12.6 Settings and stream menu
 
@@ -841,3 +843,51 @@ Louis asked on 20/12/2026 for the network round trip and the delay from a button
 
 **Log.** `MENU/MEASURE` from the menu, `MEASURE/PRESS start`, `stopped by the player`, `ended by a reconnect`, and at the end `MEASURE/PRESS done n= rejected= total_ms= ps5_net_ms= vita_ms= min_ms= max_ms= rtt_ms= secs=` (or `failed n= rejected= secs=`) with the record `H|<us>|kind=press_measure|result=done|failed|n|rejected|total_ms|ps5_net_ms|vita_ms|min_ms|max_ms|rtt_ms|secs`. Each sample is also on its `PIPE/PRESS_SAMPLE` line as before.
 
+
+## 14. VitaPlay beta 3: the bitrate ratchet, defaults and reliability
+
+Louis chose the contents on 22/12/2026 after the tests of 21 and 22/12. The values in use are on the `H|...|kind=stream_start` record, which now carries `heartbeat_reply`, `smooth_catchup`, `faster_input`, `loss_reports` (0 All, 1 Sustained only, 2 None), `relaunch_pct` and `start_cause` (`fast_idr` and `zero_loss` are gone).
+
+### 14.1 Loss reports
+
+**Why.** The tests showed what drives the ratchet. Session of 21/12 17:34 (720p, Extreme): with Heartbeat Reply on, the console's `rtt` went from a 98 ms sawtooth (median) to 3.8 ms. Test 1 of 22/12 13:24 (540p, Max+): with Heartbeat Reply on and no loss reported from the start, the console's target stayed at 7 766 kbps for 13 minutes, with no drop, through 537 lost packets (0.23 %) and 162 pictures FEC could not repair; with both off, it dropped 4 times in 3 minutes (7.77 to 7.12 Mbit/s). Every drop of the zero-loss test of 11:49 (Heartbeat Reply off) came with a jump of the false `rtt`. So the console lowers its target on our loss reports together with its own delay reading; with the reading right (12.1) the reports are what is left. Telling it nothing, though, leaves it blind to a real saturation (a link narrower than the bitrate).
+
+**What it does** (`lib/include/chiaki/lossfilter.h`, `lib/src/lossfilter.c`, pure, `test/loss_filter_tests.c`; called by `congestioncontrol.c` for each report, every 200 ms). *Loss Reports* (Settings > Advanced and the stream menu, config `loss_reports`, `ChiakiSession.loss_reports`, read live; default All until Louis's test):
+
+| Value | The report's lost count |
+|---|---|
+| All (default) | as before: lost + recovered / 4, capped at 10 % |
+| Sustained only | the same, but only while the packet loss over the last 10 s (50 reports) is above 5 %; 0 otherwise |
+| None | always 0 (the old Report Zero Loss, for measuring only) |
+
+The window counts every packet the console sent (`received`, which includes the repaired ones, plus the unrepaired lost) and every packet the network lost (repaired or not), so FEC does not hide a saturation. 5 % over 10 s: in the logs of 21 and 22/12 the 5-second loss had a 99th percentile of 0.39 to 3.5 % and a maximum of 11 %, so the threshold lets the usual Wi-Fi accidents through as 0 and still tells the console when loss lasts; to be tuned from the test. These are the only `lib/` changes of beta 3 besides 14.6.
+
+**Log.** The 1 Hz `CONGESTION/LOSS` line gains `hidden=` (lost counts the filter turned into 0 over the second), `mode=all|sustained|none`, `win10s_pm=` (loss over the window in tenths of a percent) and `max_gap_ms=` (the longest gap between two reports in that second: the console may read the report rate too). Duplicate packets were already logged by the Takion reorder queue (`dup=`).
+
+### 14.2 Automatic relaunch at a signal of 50
+
+The rule of 11.6 asked for a signal of 80 or more every second of the run; Louis's home Wi-Fi reached it in 25 of the 2 136 seconds of 21/12, so it could never fire. At 50 (`AUTO_RELAUNCH_MIN_RSSI`) it would have fired at 36 minutes in that session. Still off by default.
+
+### 14.3 Relaunch now and the quality message
+
+**Relaunch now** (stream menu): the same reconnect as the automatic relaunch, at once (`host_request_stream_resync_for(HOST_START_RELAUNCH_NOW)` from the input thread, as Quit stream stops from there), over the same path, PSN or local network (`last_connect_used_psn_holepunch`). `MENU/RELAUNCH_NOW target_kbps=N` in the log.
+
+**Why the stream started.** `context.stream.stream_start_cause` (`HOST_START_CONNECT`, `AUTO_RELAUNCH`, `RELAUNCH_NOW`, `RECONNECT`, `host_input.h`) is set by `host_stream()` from `pending_start_cause`, which the quit handler sets when it schedules a reconnect (the resync's own cause, or `RECONNECT` for a recovery) and a Connect press resets. It is on the stream start record (`start_cause=`) and in the Sessions history (14.4).
+
+**The message.** With Auto Relaunch off, when the console's target has stayed under half its start for 30 s in a row, a pill at the bottom left says "Picture quality dropped · Stream menu: Relaunch now" for 8 s, once per stream (`AUTO/QUALITY_DROP` in the log; `host_metrics.c`, drawn by `video_overlay.c`, hidden while the stream menu is open).
+
+### 14.4 Statistics, Sessions and sleep
+
+**Statistics** gains two rows: Damaged (pictures FEC could not repair over the last minute, `damaged_per_min`, from `av_fec_fail_events` sampled once a second; N/A during the first minute) and Wi-Fi (the signal and the channel, "72 % · ch 6", "· 5 GHz" from channel 32; the channel is read with `SCE_NETCTL_INFO_GET_CHANNEL` every 5 s, and `NET/WIFI channel=N rssi=N` is logged when it changes).
+
+**Sessions** (`session_history.h`): format v2 adds the console's first and last target (`start_kbps`, `end_kbps`: the ratchet at a glance), why the stream started (`cause`) and the path (`internet`). v1 lines still load.
+
+**Sleep.** During a stream the Vita dimmed its screen and went to sleep when no button was pressed for a few minutes (a cutscene). `host_metrics.c` now calls `sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND)` and `(..._DISABLE_OLED_OFF)` every 10 s while a stream runs, as VitaMoon does (`src/power/vita.c`); menus keep the system's power saving.
+
+### 14.5 Stream menu
+
+Eight rows (mock-up 13-stream-menu of 22/12/2026): Resume, Statistics, Display, Measure delay, Loss reports, Auto relaunch, Relaunch now, Quit stream. The panel is 352 x 512 at (24, 16) on the 8 px grid of the redesign; its head has the console's name and a live line ("Delay 51 ms · 7.8 Mbit/s · Round trip 4 ms", rebuilt once a second); rows are 48 px every 56 px from y 72, values right-aligned before a chevron. Between two rows the 8 px gap is no row, so a tap there runs nothing (`qm_row_at()`, `test/quick_menu_tests.c`).
+
+### 14.6 Defaults and removals
+
+From the tests of 21 and 22/12: Heartbeat Reply, Smooth Catch-up (seconds one refresh behind 30 % to 4 %, no visible skip for Louis) and Faster Input (press to wire 4.4 to 0.28 ms, median) are on by default. A config written before beta 3 is moved to these values once (`migrate_beta3_defaults()` in `config.c`, marker `defaults_rev`, `VITAPLAY_DEFAULTS_REV_CURRENT`); Loss reports starts at All. Fast Key-Frame Request is removed (12.2; `lib/src/videoreceiver.c` is back to one request a second), Report Zero Loss is Loss reports None (12.5). The backgrounds Halo, Swell and Crest are removed at Louis's request (`ui_bg_scenes.c` keeps Light); a saved one loads as Light.

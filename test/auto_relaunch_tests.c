@@ -50,11 +50,11 @@ static void test_weak_signal_ends_the_run(void) {
   uint64_t now = 0;
   run(&ar, &now, 1, 6000, 95, 500, 0);
   assert(run(&ar, &now, 30, 2000, 95, 500, 0) == AUTO_RELAUNCH_WATCHING);
-  assert(run(&ar, &now, 1, 2000, 79, 500, 0) == AUTO_RELAUNCH_RUN_ENDED);
+  assert(run(&ar, &now, 1, 2000, 49, 500, 0) == AUTO_RELAUNCH_RUN_ENDED);
   assert(run(&ar, &now, 1, 2000, -1, 500, 0) == AUTO_RELAUNCH_NONE);  // unknown signal
-  // A fresh run needs the full 60 s again.
-  assert(run(&ar, &now, 59, 2000, 90, 500, 0) == AUTO_RELAUNCH_WATCHING);
-  assert(run(&ar, &now, 1, 2000, 90, 500, 0) == AUTO_RELAUNCH_FIRE);
+  // A fresh run needs the full 60 s again; 50 is enough signal (beta 3).
+  assert(run(&ar, &now, 59, 2000, 50, 500, 0) == AUTO_RELAUNCH_WATCHING);
+  assert(run(&ar, &now, 1, 2000, 50, 500, 0) == AUTO_RELAUNCH_FIRE);
 }
 
 static void test_lossy_run_restarts(void) {

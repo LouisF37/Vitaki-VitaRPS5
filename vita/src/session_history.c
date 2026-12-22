@@ -9,18 +9,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LINE_MAX_LEN 160
+#define LINE_MAX_LEN 200
 #define TRIM_AT (SESSION_HISTORY_KEEP * 2)
 
 static bool parse_line(const char *line, SessionRecord *r) {
-  if (strncmp(line, "v1|", 3) != 0)
-    return false;
   int consumed = 0;
-  if (sscanf(line + 3, "%d|%d|%d|%d|%d|%d|%d|%d|%d|%n", &r->date, &r->hhmm, &r->minutes,
-             &r->delay_ms, &r->shown_x10, &r->freezes, &r->height, &r->fps, &r->rtt_ms,
-             &consumed) != 9 ||
-      consumed <= 0)
+  if (strncmp(line, "v2|", 3) == 0) {
+    if (sscanf(line + 3, "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%n", &r->date, &r->hhmm,
+               &r->minutes, &r->delay_ms, &r->shown_x10, &r->freezes, &r->height, &r->fps,
+               &r->rtt_ms, &r->start_kbps, &r->end_kbps, &r->cause, &r->internet,
+               &consumed) != 13 ||
+        consumed <= 0)
+      return false;
+  } else if (strncmp(line, "v1|", 3) == 0) {
+    if (sscanf(line + 3, "%d|%d|%d|%d|%d|%d|%d|%d|%d|%n", &r->date, &r->hhmm, &r->minutes,
+               &r->delay_ms, &r->shown_x10, &r->freezes, &r->height, &r->fps, &r->rtt_ms,
+               &consumed) != 9 ||
+        consumed <= 0)
+      return false;
+  } else {
     return false;
+  }
   const char *name = line + 3 + consumed;
   size_t len = strcspn(name, "\r\n");
   if (len >= SESSION_NAME_MAX)
@@ -38,8 +47,9 @@ static void format_line(char *out, size_t size, const SessionRecord *r) {
     name[j++] = (c == '|' || c == '\n' || c == '\r') ? ' ' : c;
   }
   name[j] = '\0';
-  snprintf(out, size, "v1|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s\n", r->date, r->hhmm, r->minutes,
-           r->delay_ms, r->shown_x10, r->freezes, r->height, r->fps, r->rtt_ms, name);
+  snprintf(out, size, "v2|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s\n", r->date, r->hhmm,
+           r->minutes, r->delay_ms, r->shown_x10, r->freezes, r->height, r->fps, r->rtt_ms,
+           r->start_kbps, r->end_kbps, r->cause, r->internet ? 1 : 0, name);
 }
 
 /* Reads every line of @path into @lines (at most @max, the newest kept). Returns the count. */
