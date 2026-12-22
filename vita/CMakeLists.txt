@@ -331,8 +331,8 @@ if(CHIAKI_IS_VITA)
         FILE res/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
         FILE res/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
         # Textures, other assets
-        FILE res/assets/ps4.png assets/ps4.png
         FILE res/assets/controller_front.png assets/controller_front.png
+        FILE res/assets/controller_card.png assets/controller_card.png
         FILE res/assets/controller_back_clean.png assets/controller_back_clean.png
         FILE res/assets/fonts/Inter-Regular.otf assets/fonts/Inter-Regular.otf
         FILE res/assets/fonts/Poppins-Regular.ttf assets/fonts/Poppins-Regular.ttf
@@ -349,6 +349,7 @@ if(CHIAKI_IS_VITA)
         # VitaPlay side menu icons, 24 px line icons (flat white)
         FILE assets/icons/nav_consoles.png assets/icons/nav_consoles.png
         FILE assets/icons/nav_sessions.png assets/icons/nav_sessions.png
+        FILE assets/icons/nav_controller.png assets/icons/nav_controller.png
         FILE assets/icons/nav_settings.png assets/icons/nav_settings.png
         FILE assets/icons/nav_help.png assets/icons/nav_help.png
         FILE assets/icons/nav_quit.png assets/icons/nav_quit.png
@@ -389,7 +390,6 @@ if(CHIAKI_IS_VITA)
         FILE assets/VitaPlay_logo.png assets/VitaPlay_logo.png
         FILE assets/mark_top.png assets/mark_top.png
         FILE assets/mark_bottom.png assets/mark_bottom.png
-        FILE assets/PS5_logo.png assets/PS5_logo.png
         FILE ../assets/psn-ca-bundle.pem assets/psn-ca-bundle.pem
     )
 endif()

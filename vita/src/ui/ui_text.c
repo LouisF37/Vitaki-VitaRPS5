@@ -1,6 +1,6 @@
 /**
  * @file ui_text.c
- * @brief Text rendering for the VitaPlay UI: the six type faces (Inter and Poppins)
+ * @brief Text rendering for the VitaPlay UI: the seven type faces (Inter and Poppins)
  *
  * Eliminates first-frame atlas hitches and baseline jitter by:
  *  1. Pre-warming the vita2d_font glyph atlas for every type face before the
@@ -24,7 +24,7 @@
  * ============================================================================ */
 
 /*
- * The six SPEC type faces, indexed by UiFace: point size and which weight draws it.
+ * The seven SPEC type faces, indexed by UiFace: point size and which weight draws it.
  * Light faces use s_font_light, falling back to the regular font if Light failed to load.
  */
 typedef struct {
@@ -40,6 +40,7 @@ static const FaceSpec UI_FACE_TABLE[UI_FACE_COUNT] = {
     [UI_FACE_T28] = {UI_T28_SIZE, UI_T28_LINE, UI_T28_WEIGHT},
     [UI_FACE_T40] = {UI_T40_SIZE, UI_T40_LINE, UI_T40_WEIGHT},
     [UI_FACE_T20_REGULAR] = {UI_T20_REGULAR_SIZE, UI_T20_REGULAR_LINE, UI_T20_REGULAR_WEIGHT},
+    [UI_FACE_T18] = {UI_T18_SIZE, UI_T18_LINE, UI_T18_WEIGHT},
 };
 
 /*

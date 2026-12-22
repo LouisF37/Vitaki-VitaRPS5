@@ -54,6 +54,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
     cfg->custom_maps_valid[i] = false;
   }
   cfg->show_latency = false;
+  cfg->stats_light = false;
   cfg->show_network_indicator = true;
   cfg->show_stream_exit_hint = true;
   cfg->latency_mode = VITA_LATENCY_MODE_MAX;
@@ -517,6 +518,7 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"show_mic_button", true, &cfg->show_mic_button},
       {"motion_deadband", false, &cfg->motion_deadband},
       {"show_latency", false, &cfg->show_latency},
+      {"stats_light", false, &cfg->stats_light},
       {"show_network_indicator", true, &cfg->show_network_indicator},
       {"show_stream_exit_hint", true, &cfg->show_stream_exit_hint},
       {"stretch_video", false, &cfg->stretch_video},
@@ -933,6 +935,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"show_mic_button", cfg->show_mic_button},
       {"motion_deadband", cfg->motion_deadband},
       {"show_latency", cfg->show_latency},
+      {"stats_light", cfg->stats_light},
       {"show_network_indicator", cfg->show_network_indicator},
       {"show_stream_exit_hint", cfg->show_stream_exit_hint},
       {"stretch_video", cfg->stretch_video},

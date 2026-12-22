@@ -1,3 +1,21 @@
+# VitaPlay 0.1.27 (Louis's photos of 0.1.26, 22/12/2026)
+
+This section overrides everything below it. Louis photographed 0.1.26 on his Vita and asked for these changes; the proposal was approved in the chat of 22/12/2026 ("Tu peux lancer").
+
+- **Menu**: Consoles, Sessions, Controller, Settings, Help, and Quit apart. Controller is a section again (its icon `nav_controller.png` is back); its page is the former Controller tab under the title "Controller", without tabs, and L and R change the section there as everywhere on Home. The labels are in Inter 18 (`UI_FACE_T18`).
+- **Settings tabs**: six (Video, Network, Display, Account, Appearance, Advanced) in Inter 18, the menu's size, padded 16 with 8 between them (about 676 of the 704 px).
+- **Console tile**: "PS5" or "PS4" written in Poppins 40, centred on its ink (advance width and capital height), instead of VitaRPS5's cropped `PS5_logo.png` and `ps4.png` (removed), whose "5" sat higher than "PS".
+- **Away cards**: a registration adds a card only when no card has its MAC or its name, so there is at most one card per name and none beside a console found under that name. The small card says "Not here" (the large one still says "Not on this network"; "Not found" said the console was lost).
+- **Value picker** (a choice row of Settings): it takes the side card's place, (600, 112), 336 x 384, opaque, over a scrim; the card is not drawn under it. Title at +20, note at +48, rows of 296 from +80, five in view. A tag sits on the label's line when the row has a detail line; a detail too long is shortened with an ellipsis. Quick settings' picker keeps the sheet's place.
+- **Sheets on Home** (Quick settings, Options): what they cover stays at a fifth of its brightness (scrim 80 %, Options' dimming 20 %), so the large card they cut in half no longer reads. Options is as tall as its rows (one padding under the last).
+- **Scroll bar** of a list: in the middle of the 24 px between the list and the side card, x 587 (11 px each side of its 2 px), on Settings and Sessions.
+- **Rows**: a label never runs under its switch, chevron or a short value (48 px kept): it is shortened with an ellipsis. "Motion during loss (artifacts) (Experimental)" is now "Motion During Loss", its card starting with "Experimental.".
+- **Side card title**: wraps to two lines when too long; what follows moves down by the second line.
+- **Controller card**: the Vita drawing is VitaRPS5's, reduced ahead of time to 296 x 134 with its lines thickened first (`res/assets/controller_card.png`, white on transparent, tinted TEXT_2), drawn pixel for pixel; scaled down at run time it broke into dots. The Edit Layout page keeps the full drawing.
+- **Circles**: discs (switch knobs, status dots, numbered discs, spinner dots) are one GPU polygon (`vita2d_draw_fill_circle`) and outlines one 1.5 px ring (a triangle strip), both smoothed by the 4x MSAA the UI starts with, as in VitaMoon; before, a disc was one 1 x 1 rectangle per pixel, which MSAA cannot smooth. A switch's knob is centred exactly on its track's end (4 px all round). The session log's `stream_start` record says whether MSAA started (`ui_msaa`).
+- **Quality Preset's card** no longer repeats its description as a tip.
+- **Statistics** (Video tab, Quick settings and the stream menu; was Show Latency, on or off): Off, Light or Full. Light shows pictures shown, the real delay and the bitrate, with no title; Full is the former panel. The stream menu's row steps Off, Light, Full. Config: `show_latency` as before and `stats_light` (bool, default false), so an older config reads as Off or Full.
+
 # VitaPlay beta 3 redesign (Louis, 22/12/2026)
 
 This section overrides everything below it. The goal, in Louis's words: "un parcours utilisateur plus ergonomique, un alignement parfait et on enlève les restes de VitaRPS5". The 13 mock-ups were shown as images in the chat of 22/12/2026 (1-home to 13-stream-menu, 7-grid the grid) and approved before the build. The screens are drawn from one kit (`ui_kit.c`) on one grid (`UI_HM_*`, `UI_SHEET_*` in `ui_theme.h`).
@@ -13,7 +31,7 @@ This section overrides everything below it. The goal, in Louis's words: "un parc
 
 ## Home
 
-- **Menu**: Consoles, Sessions, Settings, Help, and Quit apart. Controller and Profile are no longer sections: Controller is a Settings tab, Profile became Settings > Account.
+- **Menu**: Consoles, Sessions, Settings, Help, and Quit apart. Controller and Profile are no longer sections: Controller is a Settings tab, Profile became Settings > Account. (0.1.27: Controller is a section again, above.)
 - **Consoles** (mock-up 1): the title and a PSN chip; the console card 704 x 216: a 152 x 184 tile with the PS5 or PS4 wordmark, the name in Poppins 28, the status and route ("Ready · Local network · Internet"), the settings that the next connection will use and Triangle Change, the last session, then Connect (Wake at rest, Please wait in cooldown) and Options. Below, "Your consoles": 164 x 120 cards every 180, then a dashed Add console card. Triangle opens Quick settings, Square the console's Options.
 - **A console away from this network** (mock-up 8): every registered console that discovery does not show gets its own card ("Not found"); its card says "Not on this network" and what to do, and its button is Sign in to PSN (opens Settings > Account) or, signed in, Look over the Internet (refreshes the PSN consoles).
 - **No console yet**: the card says so, its tile shows the plus, and its button is Add console.

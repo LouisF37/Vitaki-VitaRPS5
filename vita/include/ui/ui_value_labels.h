@@ -30,6 +30,9 @@ const char *ui_label_away_bitrate(int away_bitrate, VitaChiakiLatencyMode home_m
 /** ui_label_background() - "Light" or "Legacy VitaRPS5" (Light when out of range). */
 const char *ui_label_background(VitaChiakiBackground background);
 
+/** ui_label_stats() - VitaPlay 0.1.27: "Off", "Light" or "Full" (vita_stats_view()). */
+const char *ui_label_stats(int view);
+
 /** ui_label_loss_reports() - VitaPlay beta 3: "All", "Sustained only" or "None" (All when out of
  * range), the values of config.loss_reports (ChiakiLossReports). */
 const char *ui_label_loss_reports(int loss_reports);

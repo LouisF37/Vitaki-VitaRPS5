@@ -35,6 +35,14 @@ static float slide_progress(const UiOptionsColumn *col) {
   return col->slide_from + (target - col->slide_from) * UI_EASE_OUT(t);
 }
 
+/* 0.1.27: the sheet ends one padding under its last row, instead of running empty to the bottom
+ * (Louis, 22/12/2026: three rows of Options over a tall black sheet). */
+static int sheet_height(int rows) {
+  const int h = (UI_SHEET_ROW_Y - UI_SHEET_Y) + rows * UI_HM_LIST_PITCH -
+                (UI_HM_LIST_PITCH - UI_HM_LIST_ROW_H) + UI_SHEET_PAD;
+  return rows <= 0 || h > UI_SHEET_H ? UI_SHEET_H : h;
+}
+
 void ui_options_column_init(UiOptionsColumn *col) {
   memset(col, 0, sizeof(*col));
   for (int i = 0; i < UI_OPTS_MAX_ROWS; i++) {
@@ -78,6 +86,7 @@ void ui_options_column_set_rows(UiOptionsColumn *col, const char *name, const Ui
   memcpy(col->rows, rows, (size_t)col->count * sizeof(rows[0]));
   if (col->focus >= col->count)
     col->focus = col->count > 0 ? col->count - 1 : 0;
+  col->column_hit = (UiRect){UI_SHEET_X, UI_SHEET_Y, UI_SHEET_W, sheet_height(col->count)};
 }
 
 float ui_options_column_behind_alpha(const UiOptionsColumn *col) {
@@ -92,7 +101,7 @@ void ui_options_column_draw(const UiOptionsColumn *col) {
   if (p <= 0.0f)
     return;
   const int dx = (int)((1.0f - p) * (float)(VITA_WIDTH - UI_SHEET_X) + 0.5f);
-  const UiRect sheet = {UI_SHEET_X + dx, UI_SHEET_Y, UI_SHEET_W, UI_SHEET_H};
+  const UiRect sheet = {UI_SHEET_X + dx, UI_SHEET_Y, UI_SHEET_W, sheet_height(col->count)};
   ui_shape9_draw(UI_SHAPE9_LG, sheet, UI_ST_PICK_FILL);
   ui_shape9_draw(UI_SHAPE9_LG_BORDER, sheet, UI_WHITE_PCT(12));
   const int x = UI_SHEET_X + UI_SHEET_PAD + dx;

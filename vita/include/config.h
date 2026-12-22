@@ -104,6 +104,9 @@ typedef struct vita_chiaki_config_t {
                          // off. Kept while microphone is off, ignored then (on by default, #474)
   bool motion_deadband;  // Vita motion sensor ignores small movements (off by default, #455)
   bool show_latency;     // Display live latency/FPS metrics in Profile + stream HUD
+  /* VitaPlay 0.1.27: with show_latency on, the light stats panel (pictures shown, the delay on the
+   * Vita and the bitrate) instead of the full one. Statistics: Off, Light or Full. */
+  bool stats_light;
   bool show_network_indicator;  // Display "Network unstable" overlay in stream HUD
   bool show_stream_exit_hint;   // Display stream exit shortcut hint in stream HUD
   bool stretch_video;
@@ -144,6 +147,18 @@ typedef struct vita_chiaki_config_t {
   bool show_button_hints;    // Draw the button hint row on menus (not the in-stream exit hint)
   RoomIconTable room_icons;  // Per-console room icon choices, keyed by console MAC
 } VitaChiakiConfig;
+
+/* VitaPlay 0.1.27: the Statistics choice, 0 Off, 1 Light, 2 Full, kept as show_latency and
+ * stats_light so an older config (show_latency only) reads as Off or Full. */
+#define VITA_STATS_VIEW_COUNT 3
+static inline int vita_stats_view(const VitaChiakiConfig *cfg) {
+  return !cfg->show_latency ? 0 : (cfg->stats_light ? 1 : 2);
+}
+static inline void vita_stats_view_set(VitaChiakiConfig *cfg, int view) {
+  cfg->show_latency = view != 0;
+  if (view != 0)
+    cfg->stats_light = view == 1;
+}
 
 void config_parse(VitaChiakiConfig *cfg);
 /* What the first-launch import of the VitaRPS5 settings file did during config_parse()

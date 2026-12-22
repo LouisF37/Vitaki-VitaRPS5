@@ -38,7 +38,7 @@ typedef enum {
   QM_ACT_NONE,
   QM_ACT_OPEN,                ///< the menu just opened
   QM_ACT_CLOSE,               ///< back to the game
-  QM_ACT_TOGGLE_STATS,        ///< statistics on screen on or off (the menu stays)
+  QM_ACT_TOGGLE_STATS,        ///< statistics: Off, Light, Full in turn (the menu stays)
   QM_ACT_CYCLE_DISPLAY,       ///< next display mode (the menu stays)
   QM_ACT_CYCLE_LOSS_REPORTS,  ///< next Loss reports value (the menu stays)
   QM_ACT_TOGGLE_RELAUNCH,     ///< auto relaunch on or off (the menu stays)

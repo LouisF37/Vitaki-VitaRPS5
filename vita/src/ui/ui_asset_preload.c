@@ -54,14 +54,12 @@ typedef struct {
 static const PreloadEntry PRELOAD_LIST[] = {
     {UI_ASSET_LOGO_PATH, 1},
     /* step textures */
-    {ASSETS "ps4.png", 1},
     {ASSETS "symbol_triangle.png", 1},
     {ASSETS "symbol_circle.png", 1},
     {ASSETS "symbol_ex.png", 1},
     {ASSETS "symbol_square.png", 1},
     {ASSETS "icon_play.png", 1},
     {ASSETS "icon_settings.png", 1},
-    {ASSETS "PS5_logo.png", 1},
     /* step room_icons: each room at the row, grid and ring size */
     {ICONS "room_tv_38.png", 1},
     {ICONS "room_tv_48.png", 1},

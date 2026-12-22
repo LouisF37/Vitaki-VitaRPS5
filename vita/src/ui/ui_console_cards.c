@@ -202,7 +202,10 @@ void ui_cards_update_cache(bool force_update) {
 
   /* VitaPlay beta 3: a paired console that nothing lists (away from home, not signed in to PSN, or
    * the PSN list not in yet) still shows, as "Not on this network", so Home never says "No console
-   * yet" for a Vita that has one. Matched by MAC, then by name (a PSN entry may have no MAC). */
+   * yet" for a Vita that has one. 0.1.27: a card is listed already when one has its MAC or its
+   * name, so an old registration of a console found under the same name, or a second registration
+   * of the same name, adds no card (Louis's photo: two "PS5-133 · Not found" beside the real one).
+   */
   for (size_t r = 0; r < context.config.num_registered_hosts && num_hosts < MAX_CONTEXT_HOSTS;
        r++) {
     VitaChiakiHost *reg = context.config.registered_hosts[r];
@@ -214,8 +217,8 @@ void ui_cards_update_cache(bool force_update) {
     for (int i = 0; i < num_hosts && !listed; i++) {
       const VitaChiakiHost *h = temp_cards[i].host;
       const bool mac_known = !mac_is_zero(reg->server_mac) && !mac_is_zero(h->server_mac);
-      if (mac_known ? memcmp(h->server_mac, reg->server_mac, 6) == 0
-                    : strcmp(temp_cards[i].name, temp.name) == 0)
+      if ((mac_known && memcmp(h->server_mac, reg->server_mac, 6) == 0) ||
+          strcmp(temp_cards[i].name, temp.name) == 0)
         listed = true;
     }
     if (listed)

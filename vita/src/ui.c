@@ -83,13 +83,10 @@
 #include "ui/ui_splash.h"
 #include "ui/ui_toast.h"
 
-vita2d_texture *img_ps4;
-
 // VitaRPS5 UI textures
 vita2d_texture *symbol_triangle, *symbol_circle, *symbol_ex, *symbol_square;
 vita2d_texture *icon_play, *icon_settings;
 vita2d_texture *vita_rps5_logo;
-vita2d_texture *ps5_logo;
 
 // Input state (managed by ui_input.c - accessed via pointers for direct manipulation)
 static uint32_t *button_block_mask = NULL;
@@ -202,8 +199,6 @@ static const char *draw_stats_screen_name(UIScreenType screen) {
  * be checked before rendering.
  */
 static void load_textures(void) {
-  img_ps4 = ui_load_png_linear(IMG_PS4_PATH);
-
   // Load VitaRPS5 UI assets
   symbol_triangle = ui_load_png_linear("app0:/assets/symbol_triangle.png");
   symbol_circle = ui_load_png_linear("app0:/assets/symbol_circle.png");
@@ -213,9 +208,6 @@ static void load_textures(void) {
   // Load the Home category icons
   icon_play = ui_load_png_linear("app0:/assets/icon_play.png");
   icon_settings = ui_load_png_linear("app0:/assets/icon_settings.png");
-
-  // Load new professional assets
-  ps5_logo = ui_load_png_linear("app0:/assets/PS5_logo.png");
 
   // Controller diagram textures are managed separately by the controller
   // diagram module, so load_textures() does not load them here.
@@ -600,10 +592,15 @@ void init_ui() {
   const uint64_t vita2d_start_us = sceKernelGetProcessTimeWide();
   int vita2d_init_ret =
       vita2d_init_advanced_with_msaa(SCE_GXM_DEFAULT_PARAMETER_BUFFER_SIZE, SCE_GXM_MULTISAMPLE_4X);
+  context.ui_msaa = vita2d_init_ret >= 0;
   if (vita2d_init_ret < 0) {
     sceClibPrintf("[WARN] MSAA init failed (0x%08x), falling back to default init\n",
                   vita2d_init_ret);
+    LOGW("UI/MSAA 4x init failed (0x%08x): circles and rings will have stepped edges",
+         (unsigned)vita2d_init_ret);
     vita2d_init();
+  } else {
+    LOGD("UI/MSAA 4x on");
   }
   vita2d_set_clear_color(UI_SCENE_CLEAR_COLOR);
   const uint64_t logo_wait_start_us = sceKernelGetProcessTimeWide();

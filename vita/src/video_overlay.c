@@ -150,6 +150,10 @@ static void draw_stream_hints(void) {
 static const char *const stats_labels[UI_STATS_ROWS] = {"Shown",   "Real delay", "Round trip",
                                                         "Bitrate", "Damaged",    "Wi-Fi"};
 static const char *const stats_title = "Stream Stats";
+/* VitaPlay 0.1.27: Statistics Light shows these rows only (pictures shown, the delay on the Vita,
+ * the bitrate) and no title (Louis, 22/12/2026: too many figures over the game). */
+static const int stats_light_rows[] = {0, 1, 3};
+#define STATS_LIGHT_COUNT ((int)(sizeof(stats_light_rows) / sizeof(stats_light_rows[0])))
 
 /**
  * The stats panel's text and measurements. Rebuilt at most once per UI_STATS_REBUILD_US so the
@@ -162,6 +166,7 @@ typedef struct {
   int value_w[UI_STATS_ROWS];
   int label_w[UI_STATS_ROWS];
   int panel_w;
+  int light_w; /**< The light panel's width (its three rows only). */
 } StatsCache;
 
 static StatsCache stats_cache;
@@ -180,6 +185,14 @@ static void stats_cache_measure(void) {
   stats_cache.panel_w = content_w + UI_STATS_PAD_X * 2;
   if (stats_cache.panel_w < UI_STATS_MIN_W)
     stats_cache.panel_w = UI_STATS_MIN_W;
+  int light_w = 0;
+  for (int k = 0; k < STATS_LIGHT_COUNT; k++) {
+    const int i = stats_light_rows[k];
+    const int row_w = stats_cache.label_w[i] + UI_STATS_COL_GAP + stats_cache.value_w[i];
+    if (row_w > light_w)
+      light_w = row_w;
+  }
+  stats_cache.light_w = light_w + UI_STATS_PAD_X * 2;
 }
 
 /**
@@ -223,9 +236,11 @@ static void draw_stream_stats_panel(void) {
 
   stats_cache_update(sceKernelGetProcessTimeWide());
 
-  const int box_w = stats_cache.panel_w;
-  const int box_h =
-      UI_STATS_PAD_Y * 2 + UI_STATS_LINE_H + UI_STATS_TITLE_GAP + UI_STATS_ROWS * UI_STATS_LINE_H;
+  const bool light = context.config.stats_light;
+  const int rows = light ? STATS_LIGHT_COUNT : UI_STATS_ROWS;
+  const int box_w = light ? stats_cache.light_w : stats_cache.panel_w;
+  const int box_h = UI_STATS_PAD_Y * 2 + (light ? 0 : UI_STATS_LINE_H + UI_STATS_TITLE_GAP) +
+                    rows * UI_STATS_LINE_H;
   const int box_x = SCREEN_WIDTH - UI_STREAM_OVERLAY_MARGIN - box_w;
   const int top = UI_STATS_TOP + (hints_stacked() ? UI_STREAM_HINT_STEP : 0);
   UiRect box = {box_x, top, box_w, box_h};
@@ -233,10 +248,13 @@ static void draw_stream_stats_panel(void) {
 
   const int text_x = box_x + UI_STATS_PAD_X;
   int line_y = top + UI_STATS_PAD_Y;
-  ui_text_draw_face_centered_v(UI_FACE_T16, text_x, line_y, UI_STATS_LINE_H, UI_TEXT_2,
-                               stats_title);
-  line_y += UI_STATS_LINE_H + UI_STATS_TITLE_GAP;
-  for (int i = 0; i < UI_STATS_ROWS; i++) {
+  if (!light) {
+    ui_text_draw_face_centered_v(UI_FACE_T16, text_x, line_y, UI_STATS_LINE_H, UI_TEXT_2,
+                                 stats_title);
+    line_y += UI_STATS_LINE_H + UI_STATS_TITLE_GAP;
+  }
+  for (int k = 0; k < rows; k++) {
+    const int i = light ? stats_light_rows[k] : k;
     ui_text_draw_face_centered_v(UI_FACE_T16, text_x, line_y, UI_STATS_LINE_H, UI_TEXT_3,
                                  stats_labels[i]);
     ui_text_draw_face_centered_v(UI_FACE_T16,
@@ -276,7 +294,7 @@ static const char *quick_menu_label(int row, bool confirm_quit) {
 static const char *quick_menu_value(int row) {
   switch (row) {
     case QM_STATS:
-      return context.config.show_latency ? "On" : "Off";
+      return ui_label_stats(vita_stats_view(&context.config));
     case QM_DISPLAY:
       if (context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH)
         return "Smooth";

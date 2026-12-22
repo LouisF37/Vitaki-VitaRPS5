@@ -94,63 +94,74 @@ void ui_draw_card_with_shadow(int x, int y, int width, int height, int radius, u
   ui_draw_rounded_rect(x, y, width, height, radius, color);
 }
 
+/** The former disc's colour fixes, kept for every caller. */
+static uint32_t circle_colour(uint32_t color) {
+  // Fix problematic color values (vita2d rendering issue workaround)
+  if (color == 0xFFFFFFFF)
+    color = RGBA8(254, 254, 254, 255);
+  // Ensure alpha channel is set
+  if ((color & 0xFF000000) == 0)
+    color |= 0xFF000000;
+  return color;
+}
+
+static bool circle_off_screen(float cx, float cy, float radius) {
+  return cx < -UI_OFFSCREEN_MARGIN || cx > VITA_WIDTH + UI_OFFSCREEN_MARGIN ||
+         cy < -UI_OFFSCREEN_MARGIN || cy > VITA_HEIGHT + UI_OFFSCREEN_MARGIN || radius <= 0.0f ||
+         radius > 1000.0f;
+}
+
 /**
  * Draw a filled circle
  *
- * Uses pixel-by-pixel rasterization with circle equation: x^2 + y^2 <= r^2
- * Includes extensive bounds checking and color validation.
+ * VitaPlay 0.1.27: one GPU polygon instead of one 1x1 rectangle per pixel, so the 4x MSAA the UI
+ * starts with smooths its edge (VitaMoon's theme_circle). The disc covers the same pixels as the
+ * former raster: centre (cx + 0.5, cy + 0.5), radius + 0.5.
  */
 void ui_draw_circle(int cx, int cy, int radius, uint32_t color) {
-  // Bounds checking - prevent expensive off-screen rendering
-  if (cx < -UI_OFFSCREEN_MARGIN || cx > VITA_WIDTH + UI_OFFSCREEN_MARGIN ||
-      cy < -UI_OFFSCREEN_MARGIN || cy > VITA_HEIGHT + UI_OFFSCREEN_MARGIN || radius <= 0 ||
-      radius > 1000) {
+  if (radius <= 0)
     return;
-  }
+  ui_draw_circle_f((float)cx + 0.5f, (float)cy + 0.5f, (float)radius + 0.5f, color);
+}
 
-  // Fix problematic color values (vita2d rendering issue workaround)
-  if (color == 0xFFFFFFFF) {
-    color = RGBA8(254, 254, 254, 255);
-  }
-
-  // Ensure alpha channel is set
-  if ((color & 0xFF000000) == 0) {
-    color |= 0xFF000000;
-  }
-
-  // Rasterize circle using bounding box
-  for (int y = -radius; y <= radius; y++) {
-    for (int x = -radius; x <= radius; x++) {
-      if (x * x + y * y <= radius * radius) {
-        int draw_x = cx + x;
-        int draw_y = cy + y;
-
-        // Clip to screen bounds
-        if (draw_x < 0 || draw_x >= 960 || draw_y < 0 || draw_y >= 544) {
-          continue;
-        }
-
-        vita2d_draw_rectangle(draw_x, draw_y, 1, 1, color);
-      }
-    }
-  }
+void ui_draw_circle_f(float cx, float cy, float radius, uint32_t color) {
+  if (circle_off_screen(cx, cy, radius))
+    return;
+  vita2d_draw_fill_circle(cx, cy, radius, circle_colour(color));
 }
 
 /**
  * Draw a circle outline
  *
- * Uses 48 line segments for smooth circular appearance.
+ * VitaPlay 0.1.27: a ring UI_CIRCLE_RING_W px wide, one triangle strip from the frame's vertex
+ * pool (VitaMoon's theme_ring), smoothed by MSAA. If the pool is full, the former 1 px segments.
  */
 void ui_draw_circle_outline(int cx, int cy, int radius, uint32_t color) {
-  float step = (2.0f * M_PI) / (float)UI_CIRCLE_OUTLINE_SEGMENTS;
-  for (int i = 0; i < UI_CIRCLE_OUTLINE_SEGMENTS; i++) {
+  const float fx = (float)cx + 0.5f, fy = (float)cy + 0.5f, r = (float)radius;
+  if (circle_off_screen(fx, fy, r))
+    return;
+  const int segments = UI_CIRCLE_OUTLINE_SEGMENTS;
+  const int count = 2 * (segments + 1);
+  vita2d_color_vertex *v = vita2d_pool_memalign((unsigned int)(count * sizeof(vita2d_color_vertex)),
+                                                sizeof(vita2d_color_vertex));
+  if (v) {
+    const uint32_t c = circle_colour(color);
+    const float r0 = r - UI_CIRCLE_RING_W / 2.0f, r1 = r + UI_CIRCLE_RING_W / 2.0f;
+    for (int i = 0; i <= segments; i++) {
+      const float a = (2.0f * (float)M_PI) * (float)i / (float)segments;
+      const float co = cosf(a), si = sinf(a);
+      v[2 * i] = (vita2d_color_vertex){fx + r1 * co, fy + r1 * si, 0.5f, c};
+      v[2 * i + 1] = (vita2d_color_vertex){fx + r0 * co, fy + r0 * si, 0.5f, c};
+    }
+    vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, v, (size_t)count);
+    return;
+  }
+  float step = (2.0f * M_PI) / (float)segments;
+  for (int i = 0; i < segments; i++) {
     float angle1 = i * step;
     float angle2 = (i + 1) * step;
-    float x1 = cx + cosf(angle1) * radius;
-    float y1 = cy + sinf(angle1) * radius;
-    float x2 = cx + cosf(angle2) * radius;
-    float y2 = cy + sinf(angle2) * radius;
-    vita2d_draw_line(x1, y1, x2, y2, color);
+    vita2d_draw_line(cx + cosf(angle1) * radius, cy + sinf(angle1) * radius,
+                     cx + cosf(angle2) * radius, cy + sinf(angle2) * radius, color);
   }
 }
 

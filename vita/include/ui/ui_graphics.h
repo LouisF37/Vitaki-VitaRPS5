@@ -62,34 +62,37 @@ void ui_draw_card_with_shadow(int x, int y, int width, int height, int radius, u
 /**
  * Draw a filled circle
  *
- * Rasterizes a filled circle using pixel-by-pixel drawing. Includes bounds
- * checking and color validation to prevent rendering issues.
+ * VitaPlay 0.1.27: one GPU polygon (vita2d_draw_fill_circle), its edge smoothed by the 4x MSAA
+ * the UI starts with, as VitaMoon does. Covers the same pixels as the former pixel-by-pixel disc:
+ * centre (cx + 0.5, cy + 0.5), radius + 0.5.
  *
  * @param cx Center X coordinate
  * @param cy Center Y coordinate
  * @param radius Circle radius in pixels
  * @param color ABGR color value
  *
- * @note Performs bounds checking: cx [-100,1060], cy [-100,644], radius [1,1000]
+ * @note Skips circles far off screen or with a radius outside [1,1000]
  * @note Fixes problematic color values (0xFFFFFFFF -> 0xFFFEFEFE)
  * @note Ensures alpha channel is set if missing
- * @note Clips pixels outside screen bounds (0-960, 0-544)
  */
 void ui_draw_circle(int cx, int cy, int radius, uint32_t color);
 
 /**
+ * ui_draw_circle_f() - A filled circle at an exact centre and radius (one GPU polygon, smoothed by
+ * MSAA). For shapes that must sit exactly in another, such as a switch's knob in its track.
+ */
+void ui_draw_circle_f(float cx, float cy, float radius, uint32_t color);
+
+/**
  * Draw a circle outline
  *
- * Draws a circle outline using 48 line segments for smooth appearance.
- * Uses sine/cosine lookup for segment generation.
+ * VitaPlay 0.1.27: a ring of UI_CIRCLE_RING_W px drawn as one triangle strip (as VitaMoon's
+ * theme_ring), smoothed by MSAA; falls back to line segments if the frame's vertex pool is full.
  *
  * @param cx Center X coordinate
  * @param cy Center Y coordinate
  * @param radius Circle radius in pixels
  * @param color ABGR color value
- *
- * @note Uses 48 segments for smooth visual quality
- * @note No fill - outline only
  */
 void ui_draw_circle_outline(int cx, int cy, int radius, uint32_t color);
 

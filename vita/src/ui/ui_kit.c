@@ -94,6 +94,11 @@ void ui_kit_button(UiRect r, const char *label, bool primary, bool focused, bool
   ui_text_draw_face_centered_v(UI_FACE_T16, r.x + (r.w - tw) / 2, r.y, r.h, text, label);
 }
 
+static int measure_t16(const char *text, void *ctx) {
+  (void)ctx;
+  return ui_text_face_width(UI_FACE_T16, text);
+}
+
 void ui_kit_switch(int right, int y, int h, bool on, bool dim) {
   const int w = UI_ST_SWITCH_W;
   const int x = right - w;
@@ -103,8 +108,9 @@ void ui_kit_switch(int right, int y, int h, bool on, bool dim) {
     track = ui_color_scale_alpha(track, 0.5f);
   ui_shape3_draw(UI_SHAPE3_PILL_24, x, ty, w, track);
   const uint32_t knob = on ? UI_TEXT : RGBA8(0xC9, 0xD0, 0xDF, 0xFF);
-  ui_draw_circle(on ? x + w - 12 : x + 12, ty + 12, 8,
-                 dim ? ui_color_scale_alpha(knob, 0.6f) : knob);
+  /* 0.1.27: the knob is centred exactly on the track's end (4 px all round), and smooth. */
+  ui_draw_circle_f((float)(on ? x + w - 12 : x + 12), (float)ty + 12.0f, 8.0f,
+                   dim ? ui_color_scale_alpha(knob, 0.6f) : knob);
 }
 
 int ui_kit_chevron(int right, int y, int h, uint32_t colour) {
@@ -113,17 +119,24 @@ int ui_kit_chevron(int right, int y, int h, uint32_t colour) {
   return w;
 }
 
-static int measure_t16(const char *text, void *ctx) {
-  (void)ctx;
-  return ui_text_face_width(UI_FACE_T16, text);
-}
-
 void ui_kit_row(UiRect r, const char *label, const char *value, UiKitRowKind kind, bool on,
                 bool focused, bool dim) {
   ui_kit_card(r, focused);
   const int pad = UI_HM_ROW_PAD;
-  ui_text_draw_face_centered_v(UI_FACE_T16, r.x + pad, r.y, r.h, dim ? UI_TEXT_3 : UI_TEXT, label);
   int right = r.x + r.w - pad;
+  /* 0.1.27: a label never runs under the switch, the chevron or a short value: it is shortened
+   * with an ellipsis (Louis's photo of "Motion during loss (artifacts) (Experimental)"). */
+  int label_room = right - (r.x + pad) - UI_S2;
+  if (kind == UI_KIT_ROW_TOGGLE)
+    label_room -= UI_ST_SWITCH_W;
+  else if (kind == UI_KIT_ROW_CHOICE || kind == UI_KIT_ROW_ACTION)
+    label_room -= ui_text_face_width(UI_FACE_T16, CHEVRON) + UI_S1 + UI_KIT_VALUE_MIN_W;
+  if (label && ui_text_face_width(UI_FACE_T16, label) > label_room) {
+    static char label_fit[96];
+    ui_ellipsize_to_fit(label, label_room, measure_t16, NULL, label_fit, sizeof(label_fit));
+    label = label_fit;
+  }
+  ui_text_draw_face_centered_v(UI_FACE_T16, r.x + pad, r.y, r.h, dim ? UI_TEXT_3 : UI_TEXT, label);
   if (kind == UI_KIT_ROW_TOGGLE) {
     ui_kit_switch(right, r.y, r.h, on, dim);
     return;

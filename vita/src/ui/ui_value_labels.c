@@ -86,6 +86,17 @@ const char *ui_label_background(VitaChiakiBackground background) {
   }
 }
 
+const char *ui_label_stats(int view) {
+  switch (view) {
+    case 1:
+      return "Light";
+    case 2:
+      return "Full";
+    default:
+      return "Off";
+  }
+}
+
 const char *ui_label_loss_reports(int loss_reports) {
   switch (loss_reports) {
     case 1:

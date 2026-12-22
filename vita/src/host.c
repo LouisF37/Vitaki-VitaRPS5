@@ -551,7 +551,7 @@ int host_stream(VitaChiakiHost *host) {
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
         "latency_mode=%s|away_bitrate=%s|send_actual_start_bitrate=%d|submit_on_missing_ref=%d|"
-        "show_latency=%d|"
+        "show_latency=%d|stats_light=%d|ui_msaa=%d|"
         "long_queue=%d|spaced_calls=%d|display_mode=%d|two_step=%d|auto_relaunch=%d|"
         "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|"
         "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s\n",
@@ -562,6 +562,7 @@ int host_stream(VitaChiakiHost *host) {
         serialize_away_bitrate(context.config.away_bitrate),
         context.config.send_actual_start_bitrate ? 1 : 0,
         context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0,
+        context.config.stats_light ? 1 : 0, context.ui_msaa ? 1 : 0,
         context.config.long_decode_queue ? 1 : 0, context.config.spaced_decoder_calls ? 1 : 0,
         context.config.display_mode, context.config.two_step_decoder ? 1 : 0,
         context.config.auto_relaunch ? 1 : 0, context.config.frame_records ? 1 : 0,

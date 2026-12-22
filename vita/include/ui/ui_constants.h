@@ -35,7 +35,6 @@
 // Texture Paths
 // ============================================================================
 #define TEXTURE_PATH "app0:/assets/"
-#define IMG_PS4_PATH TEXTURE_PATH "ps4.png"
 
 // ============================================================================
 // Debug Menu
@@ -51,6 +50,8 @@
 #define UI_CIRCLE_OUTLINE_SEGMENTS \
   16  // Segments for circle outlines (reduced from 48 for PS Vita GPU performance)
 #define UI_OFFSCREEN_MARGIN 100  // Margin for offscreen culling
+/* VitaPlay 0.1.27: width of a circle outline drawn as a ring (ui_draw_circle_outline). */
+#define UI_CIRCLE_RING_W 1.5f
 
 // ============================================================================
 // Controller presets

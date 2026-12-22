@@ -579,6 +579,38 @@ static void test_removed_show_only_paired_key_is_dropped(void) {
   free(rewritten);
 }
 
+/* catches: Statistics Light lost on save, or an old config (show_latency only) not reading as Full;
+ * the Off, Light, Full cycle of the stream menu skipping a step (VitaPlay 0.1.27). */
+static void test_statistics_view_survives_save_and_load(void) {
+  reset_config_file();
+  write_config_text(
+      "[general]\n"
+      "version = 1\n"
+      "\n"
+      "[settings]\n"
+      "controller_map_id = 201\n"
+      "show_latency = true\n");
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  assert(vita_stats_view(&cfg) == 2); /* Full, as before 0.1.27 */
+  vita_stats_view_set(&cfg, 1);
+  assert(cfg.show_latency && cfg.stats_light && vita_stats_view(&cfg) == 1);
+  assert(config_serialize(&cfg));
+  char *rewritten = read_config_text();
+  assert(strstr(rewritten, "stats_light = true") != NULL);
+  free(rewritten);
+  VitaChiakiConfig again;
+  init_cfg(&again);
+  assert(vita_stats_view(&again) == 1);
+  int view = 1;
+  view = (view + 1) % VITA_STATS_VIEW_COUNT;
+  vita_stats_view_set(&again, view);
+  assert(vita_stats_view(&again) == 2);
+  view = (view + 1) % VITA_STATS_VIEW_COUNT;
+  vita_stats_view_set(&again, view);
+  assert(vita_stats_view(&again) == 0 && !again.show_latency);
+}
+
 /* catches: the removed Force 30 FPS key breaking load of other settings or being written back. */
 static void test_removed_force_30fps_key_is_ignored_and_dropped(void) {
   reset_config_file();
@@ -1018,6 +1050,7 @@ int main(void) {
   test_background_survives_save_and_load();
   test_old_blur_keys_are_ignored_and_dropped();
   test_room_icons_survive_save_and_load();
+  test_statistics_view_survives_save_and_load();
   test_bad_room_icon_entries_are_ignored();
   test_room_icon_set_rules();
   test_pairing_keys_are_encrypted_and_survive_save_and_load();

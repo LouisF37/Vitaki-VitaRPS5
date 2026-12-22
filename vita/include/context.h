@@ -78,6 +78,10 @@ typedef struct vita_chiaki_context_t {
   /* VitaPlay beta 2: Home's Quit was chosen; draw_ui() returns after this frame and main()
    * writes the config and the log before the app ends. UI thread only. */
   bool quit_requested;
+  /* VitaPlay 0.1.27: the UI started with 4x MSAA (vita2d_init_advanced_with_msaa succeeded).
+   * Circles and rings are polygons whose edges only MSAA smooths; the session log says which (H
+   * record stream_start, ui_msaa). */
+  bool ui_msaa;
   VitaChiakiMessageLog *mlog;
 } VitaChiakiContext;
 

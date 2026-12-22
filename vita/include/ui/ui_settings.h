@@ -34,6 +34,13 @@ typedef enum ui_settings_tab_t {
 } UiSettingsTab;
 
 /** What a frame of input asked of Home. */
+/** 0.1.27: what Home's content shows: Settings with its tabs, or the Controller section, which is
+ * the Controller tab's page under its own title (no tabs; L and R change Home's section). */
+typedef enum ui_settings_page_t {
+  UI_SETTINGS_PAGE_SETTINGS = 0,
+  UI_SETTINGS_PAGE_CONTROLLER,
+} UiSettingsPage;
+
 typedef enum ui_settings_result_t {
   UI_SETTINGS_STAY = 0, /**< nothing for Home to do */
   UI_SETTINGS_BACK,     /**< give the focus back to the side menu */
@@ -54,6 +61,10 @@ void ui_settings_init(void);
 /** ui_settings_open() - Show @tab with its last focused row (Home calls it for "All settings" and
  * "Sign in to PSN"). */
 void ui_settings_open(int tab);
+
+/** ui_settings_set_page() - Show Settings (on the tab it last showed) or the Controller page. Home
+ * calls it for the section it shows; a change closes an open value picker. */
+void ui_settings_set_page(UiSettingsPage page);
 
 /**
  * ui_settings_page_draw() - Draw the page in Home's content, @dy pixels low (Home's fade-in rise).

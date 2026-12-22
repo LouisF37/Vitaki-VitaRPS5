@@ -107,7 +107,7 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_BG_HORIZON ui_rgb_alpha(ui_theme_current()->horizon, UI_ALPHA_PCT(28))
 
 /* ============================================================================
- * Type (SPEC 1.2). Six faces from two loaded weights; sizes are the atlas sizes.
+ * Type (SPEC 1.2). Seven faces from two loaded weights; sizes are the atlas sizes.
  * ============================================================================ */
 
 #define UI_WEIGHT_LIGHT 300
@@ -132,8 +132,12 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_T20_REGULAR_SIZE UI_T20_SIZE
 #define UI_T20_REGULAR_LINE UI_T20_LINE
 #define UI_T20_REGULAR_WEIGHT UI_WEIGHT_REGULAR
+/* VitaPlay 0.1.27: the side menu and the Settings tabs, one size for both (Louis, 22/12/2026). */
+#define UI_T18_SIZE 18
+#define UI_T18_LINE 24
+#define UI_T18_WEIGHT UI_WEIGHT_REGULAR
 
-/** The six type faces; the order is the index into the table in ui_text.c. */
+/** The seven type faces; the order is the index into the table in ui_text.c. */
 typedef enum ui_face_t {
   UI_FACE_T14 = 0,
   UI_FACE_T16,
@@ -141,6 +145,7 @@ typedef enum ui_face_t {
   UI_FACE_T28,
   UI_FACE_T40,
   UI_FACE_T20_REGULAR,
+  UI_FACE_T18,
   UI_FACE_COUNT
 } UiFace;
 
@@ -322,7 +327,7 @@ typedef enum ui_face_t {
  * UI_HM_LIST_PITCH from UI_SHEET_ROW_Y. */
 #define UI_OPTS_SLIDE_MS UI_D2_MS
 /** Opacity of the Home layers (top bar, categories, list, detail) while the column is open. */
-#define UI_OPTS_BEHIND_PCT 25
+#define UI_OPTS_BEHIND_PCT 20
 /** Most rows the column holds (Connect, Connect via, Re-pair, and room for Change icon). */
 #define UI_OPTS_MAX_ROWS 4
 /** Bytes kept of the console name shown as the column's title. */
@@ -516,22 +521,11 @@ typedef enum ui_face_t {
 #define UI_HINT_MAX_ITEMS 8
 
 /* ============================================================================
- * Type logo (ui_type_logo.c): the wordmark cropped from PS5_logo.png (132 x 49) and ps4.png
- * (100 x 100), drawn white at any height. PS5 keeps 36 rows from row 8; PS4 keeps 24 rows from
- * row 38. The crop is scaled so the visible height is the wanted height (48 gives 176 and 200
- * wide).
+ * Type logo (ui_type_logo.c): "PS5" or "PS4" in Poppins 40 (UI_FACE_T40), centred on its ink.
  * ============================================================================ */
 
-/* Beta 3: the crops are the wordmarks' real ink (PS5_logo.png 1..87 x 8..44, ps4.png 0..59 x
- * 38..62), so a logo centred by its width is centred on screen. */
-#define UI_LOGO_PS5_SRC_X 1
-#define UI_LOGO_PS5_SRC_W 87
-#define UI_LOGO_PS5_SRC_Y 8
-#define UI_LOGO_PS5_SRC_H 36
-#define UI_LOGO_PS4_SRC_X 0
-#define UI_LOGO_PS4_SRC_W 60
-#define UI_LOGO_PS4_SRC_Y 38
-#define UI_LOGO_PS4_SRC_H 24
+/* Height of Poppins' capitals and figures at 40 px (cap height 0.70 em), above the baseline. */
+#define UI_LOGO_CAP_H 28
 
 /* ============================================================================
  * C07 PageShell frame (ui_page_frame.c)
@@ -831,7 +825,6 @@ typedef enum ui_face_t {
 #define UI_HM_TILE_INSET 16
 #define UI_HM_TILE_W 152
 #define UI_HM_TILE_H 184
-#define UI_HM_TILE_LOGO_H 30
 #define UI_HM_HERO_TEXT_X 192 /* from the card's left: x 424 */
 #define UI_HM_HERO_NAME_DY 12 /* name, Poppins 28, line 36: y 124 */
 #define UI_HM_HERO_STATUS_DY 52
@@ -859,6 +852,11 @@ typedef enum ui_face_t {
 #define UI_HM_SIDE_W 336
 #define UI_HM_SIDE_H 384
 #define UI_HM_SIDE_PAD 20
+/* 0.1.27: the scroll bar of a list sits in the middle of the 24 px between the list and the card:
+ * 11 px on each side of its 2 px (Louis, 22/12/2026). */
+#define UI_HM_SCROLL_X              \
+  (UI_HM_CONTENT_X + UI_HM_LIST_W + \
+   (UI_HM_SIDE_X - UI_HM_CONTENT_X - UI_HM_LIST_W - UI_SCROLL_W) / 2)
 /* Fills: cards and rows at 3 % white, focused at 8 %, borders at 7 %, the rule at 8 %. */
 #define UI_HM_CARD_FILL UI_WHITE_PCT(3)
 #define UI_HM_CARD_FOCUS_FILL UI_WHITE_PCT(8)
@@ -879,10 +877,13 @@ typedef enum ui_face_t {
 /* Settings, inside Home's content: a row of tabs at y 64, the list and the card below. */
 #define UI_ST_TAB_Y 64
 #define UI_ST_TAB_H 32
-#define UI_ST_TAB_PAD 12
-#define UI_ST_TAB_GAP 4
+/* 0.1.27: the six tabs in Inter 18 (UI_FACE_T18), as the side menu: about 676 of the 704 px. */
+#define UI_ST_TAB_PAD 16
+#define UI_ST_TAB_GAP 8
 #define UI_ST_TAB_FILL UI_WHITE_PCT(10)
 #define UI_ST_SWITCH_W 40
+/* 0.1.27: room a row keeps for its value when its label must be shortened. */
+#define UI_KIT_VALUE_MIN_W 48
 /* The sheet on the right (quick settings, value picker): (568, 64) 368 x 432, near-black */
 #define UI_SHEET_X 568
 #define UI_SHEET_Y 64
@@ -891,8 +892,17 @@ typedef enum ui_face_t {
 #define UI_SHEET_PAD 16
 #define UI_SHEET_ROW_Y 136
 #define UI_SHEET_ROWS_VISIBLE 5
-#define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 128)
+/* 0.1.27: what a sheet covers stays at a fifth of its brightness, so the text it cuts in half
+ * (the large console card under Quick settings or Options) no longer reads (Louis, 22/12/2026). */
+#define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 204)
 #define UI_ST_PICK_FILL RGBA8(0x0B, 0x0D, 0x12, 0xF7)
+/* 0.1.27: the value picker of a Settings row takes the side card's place, opaque, so it never
+ * covers the list nor lets the card show through (Louis's photo of 0.1.26). */
+#define UI_ST_PICK_OPAQUE RGBA8(0x0B, 0x0D, 0x12, 0xFF)
+#define UI_ST_PICK_TITLE_DY 20
+#define UI_ST_PICK_NOTE_DY 48
+#define UI_ST_PICK_ROW_DY 80
+#define UI_ST_PICK_ROWS_VISIBLE 5
 /* Messages (C11 popups): one opaque card, 448 wide, centred */
 #define UI_MSG_FILL RGBA8(0x0E, 0x11, 0x17, 0xFF)
 #define UI_MSG_BORDER UI_WHITE_PCT(12)

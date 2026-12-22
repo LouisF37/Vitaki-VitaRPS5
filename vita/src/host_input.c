@@ -466,10 +466,13 @@ static void quick_menu_apply(QmAction act) {
     case QM_ACT_CLOSE:
       LOGD("MENU/CLOSE");
       break;
-    case QM_ACT_TOGGLE_STATS:
-      context.config.show_latency = !context.config.show_latency;
-      quick_menu_note_setting("show_latency", context.config.show_latency ? 1 : 0);
+    case QM_ACT_TOGGLE_STATS: {
+      /* 0.1.27: Off, Light, Full, then Off again. */
+      const int view = (vita_stats_view(&context.config) + 1) % VITA_STATS_VIEW_COUNT;
+      vita_stats_view_set(&context.config, view);
+      quick_menu_note_setting("stats", view);
       break;
+    }
     case QM_ACT_CYCLE_DISPLAY:
       context.config.display_mode = (context.config.display_mode + 1) % VITA_DISPLAY_MODE_COUNT;
       quick_menu_note_setting("display_mode", context.config.display_mode);

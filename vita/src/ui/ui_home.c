@@ -66,10 +66,10 @@
  * Sections and copy
  * ============================================================================ */
 
-static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {"Consoles", "Sessions", "Settings",
-                                                           "Help", "Quit"};
-static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {"nav_consoles", "nav_sessions",
-                                                          "nav_settings", "nav_help", "nav_quit"};
+static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {"Consoles", "Sessions", "Controller",
+                                                           "Settings", "Help",     "Quit"};
+static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {
+    "nav_consoles", "nav_sessions", "nav_controller", "nav_settings", "nav_help", "nav_quit"};
 
 /* Help: six topics, each a few numbered steps (a head and a line) or, for About, plain lines. */
 typedef struct {
@@ -312,10 +312,11 @@ static uint32_t status_colour(UiConsoleStatus status) {
 }
 
 /* The words of a console's state on Home: PlayStation's "Rest mode", and for a console nothing
- * lists, "Not found" on its card and "Not on this network" on the large one. */
+ * lists, "Not on this network" on the large card and "Not here" on its small one, which has no
+ * room for the long form (0.1.27: "Not found" said the console was lost, Louis 22/12/2026). */
 static const char *status_word(int i, bool hero) {
   if (card_is_away(i))
-    return hero ? "Not on this network" : "Not found";
+    return hero ? "Not on this network" : "Not here";
   if (s_status[i] == UI_CONSOLE_STANDBY)
     return "Rest mode";
   return ui_console_status_label(s_status[i]);
@@ -366,11 +367,23 @@ static void open_add_console(void) {
   LOGD("Home: Add console opened (%d found)", ui_pair_hosts_count());
 }
 
-/** Show Settings at @tab, its rows focused. */
+/** Show Settings at @tab (the Controller section for the Controller tab), its rows focused. */
 static void open_settings_tab(UiSettingsTab tab) {
   ui_settings_open(tab);
-  s_nav.section = HOME_SEC_SETTINGS;
+  s_nav.section = tab == UI_SETTINGS_TAB_CONTROLLER ? HOME_SEC_CONTROLLER : HOME_SEC_SETTINGS;
   s_nav.zone = HOME_ZONE_CONTENT;
+}
+
+/* 0.1.27: Settings and Controller are both the settings page (ui_settings.c), with or without its
+ * tabs. */
+static bool page_section(void) {
+  return s_nav.section == HOME_SEC_SETTINGS || s_nav.section == HOME_SEC_CONTROLLER;
+}
+
+static void sync_settings_page(void) {
+  if (page_section())
+    ui_settings_set_page(s_nav.section == HOME_SEC_CONTROLLER ? UI_SETTINGS_PAGE_CONTROLLER
+                                                              : UI_SETTINGS_PAGE_SETTINGS);
 }
 
 static void go_sign_in(void) {
@@ -419,7 +432,8 @@ static void build_shapes(void) {
   c->entry_col[1] = selected_console() < 0 ? 0 : selected_console();
   load_sessions();
   set_list_shape(&s_shapes[HOME_SEC_SESSIONS], s_session_count);
-  set_list_shape(&s_shapes[HOME_SEC_SETTINGS], 1); /* the page: it runs its own focus */
+  set_list_shape(&s_shapes[HOME_SEC_CONTROLLER], 1); /* the pages run their own focus */
+  set_list_shape(&s_shapes[HOME_SEC_SETTINGS], 1);
   set_list_shape(&s_shapes[HOME_SEC_HELP], HELP_COUNT);
   set_list_shape(&s_shapes[HOME_SEC_QUIT], 1);
   home_nav_clamp(&s_nav, s_shapes);
@@ -681,7 +695,8 @@ static UIScreenType touch_input(const UiInput *in) {
     }
     return UI_SCREEN_TYPE_MAIN;
   }
-  if (s_nav.section == HOME_SEC_SETTINGS) {
+  if (page_section()) {
+    sync_settings_page();
     if (ui_settings_page_tap(in))
       s_nav.zone = HOME_ZONE_CONTENT;
     return UI_SCREEN_TYPE_MAIN;
@@ -743,6 +758,15 @@ static UIScreenType add_input(const UiInput *in) {
 
 static UIScreenType settings_input(const UiInput *in) {
   UIScreenType next = UI_SCREEN_TYPE_MAIN;
+  sync_settings_page();
+  /* The Controller page has no tabs: L and R change Home's section, as everywhere else. */
+  if (s_nav.section == HOME_SEC_CONTROLLER && (in->pressed & (UI_BTN_L | UI_BTN_R))) {
+    if (home_nav_key(&s_nav, (in->pressed & UI_BTN_L) ? HOME_KEY_PREV : HOME_KEY_NEXT, s_shapes) ==
+        HOME_NAV_SECTION)
+      ui_sound_play(UI_SOUND_MOVE);
+    note_section_change();
+    return UI_SCREEN_TYPE_MAIN;
+  }
   /* The side menu stays reachable by touch while the page has the focus. */
   if (ui_touch_tap(in)) {
     for (int i = 0; i < HOME_SEC_COUNT; i++) {
@@ -791,7 +815,7 @@ static UIScreenType update_input(const UiInput *in) {
     return quick_input(in);
   if (s_add_open)
     return add_input(in);
-  if (s_nav.section == HOME_SEC_SETTINGS && s_nav.zone == HOME_ZONE_CONTENT)
+  if (page_section() && s_nav.zone == HOME_ZONE_CONTENT)
     return settings_input(in);
   UIScreenType next = touch_input(in);
   if (next != UI_SCREEN_TYPE_MAIN)
@@ -852,7 +876,8 @@ static void draw_menu_with(bool can_focus) {
           (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_width(s_menu_icons[i]),
           (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_height(s_menu_icons[i]),
           ui_layer_color(colour));
-    ui_text_draw_face_centered_v(UI_FACE_T16, UI_HM_MENU_X + UI_HM_MENU_TEXT_X, y, UI_HM_MENU_ROW_H,
+    /* 0.1.27: Inter 18, the size of the Settings tabs (Louis, 22/12/2026). */
+    ui_text_draw_face_centered_v(UI_FACE_T18, UI_HM_MENU_X + UI_HM_MENU_TEXT_X, y, UI_HM_MENU_ROW_H,
                                  colour, SECTION_LABELS[i]);
   }
   vita2d_draw_rectangle((float)UI_HM_RULE_X, (float)UI_HM_MENU_Y, 1.0f,
@@ -922,11 +947,8 @@ static void draw_tile(UiRect tile, const ConsoleCardInfo *c) {
     return;
   }
   const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
-  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
-  const int h = UI_HM_TILE_LOGO_H;
-  const int w = ui_type_logo_width(kind, h);
-  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, tile.x + (tile.w - w) / 2,
-                    tile.y + (tile.h - h) / 2, h, c->is_away ? UI_TEXT_3 : UI_TEXT);
+  ui_type_logo_draw(ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4, tile,
+                    c->is_away ? UI_TEXT_3 : UI_TEXT);
 }
 
 static void draw_hero(int dy) {
@@ -1221,7 +1243,7 @@ static void draw_sessions(int dy) {
     ui_text_draw_face_centered_v(UI_FACE_T14, rx - w, r.y, r.h, UI_TEXT_3, right);
   }
   if (s_session_count > UI_HM_LIST_VISIBLE)
-    ui_scroll_indicator_draw(UI_HM_CONTENT_X + UI_HM_LIST_W + 6, UI_HM_BODY_Y + dy,
+    ui_scroll_indicator_draw(UI_HM_SCROLL_X, UI_HM_BODY_Y + dy,
                              UI_HM_LIST_VISIBLE * UI_HM_LIST_PITCH - 8, s_session_count,
                              UI_HM_LIST_VISIBLE, s_sessions_first);
   /* The focused stream's card */
@@ -1352,7 +1374,9 @@ static void draw_section(void) {
     case HOME_SEC_SESSIONS:
       draw_sessions(dy);
       break;
+    case HOME_SEC_CONTROLLER:
     case HOME_SEC_SETTINGS:
+      sync_settings_page();
       ui_settings_page_draw(in_content(), dy);
       break;
     case HOME_SEC_HELP:
@@ -1385,8 +1409,10 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
     out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
     return n;
   }
-  if (s_nav.section == HOME_SEC_SETTINGS && in_content())
+  if (page_section() && in_content()) {
+    sync_settings_page();
     return ui_settings_page_hints(out);
+  }
   if (!in_content()) {
     out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};
     if (s_shapes[s_nav.section].rows > 0)

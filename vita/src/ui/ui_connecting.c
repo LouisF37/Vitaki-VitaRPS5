@@ -150,11 +150,7 @@ static void draw_tile(const VitaChiakiHost *host) {
   if (!host)
     return;
   const bool ps5 = chiaki_target_is_ps5(host->target);
-  const UiTypeLogo kind = ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4;
-  const int h = 44;
-  const int w = ui_type_logo_width(kind, h);
-  ui_type_logo_draw(ps5 ? ps5_logo : img_ps4, kind, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, h,
-                    UI_TEXT);
+  ui_type_logo_draw(ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4, r, UI_TEXT);
 }
 
 /* Mock-up 12: a green check in a soft disc (done), the spinner (current), a grey ring (to come),
