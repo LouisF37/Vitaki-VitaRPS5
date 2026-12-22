@@ -1,0 +1,1915 @@
+[0;34m[INFO][0m Loaded environment profile: .env.beta
+[0;34m[INFO][0m Custom Docker image not found, building it...
+[0;34m[INFO][0m Building VitaRPS5 development Docker image...
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 5.90kB done
+#1 DONE 0.0s
+
+#2 [auth] vitasdk/vitasdk:pull token for registry-1.docker.io
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/vitasdk/vitasdk:2026.08-20260815
+#3 DONE 0.7s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 7.10kB done
+#5 DONE 0.0s
+
+#6 [1/9] FROM docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc
+#6 resolve docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc 0.0s done
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 10.49MB / 166.88MB 0.2s
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 42.99MB / 166.88MB 0.3s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 0B / 90.05MB 0.2s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 0B / 196.80MB 0.2s
+#6 sha256:cba40bcb291e241f9c21ef9631e93097800371cd9d36cedaaf448884d2a6503b 106B / 106B 0.2s done
+#6 sha256:13eb1f849762819e8d8fdc3159d90d7279a292ec4d68ff72a3773636b7497f78 3.56kB / 3.56kB 0.1s done
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 71.30MB / 166.88MB 0.5s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 23.07MB / 90.05MB 0.3s
+#6 sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 3.15MB / 76.33MB 0.2s
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 97.52MB / 166.88MB 0.6s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 54.53MB / 90.05MB 0.5s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 29.36MB / 196.80MB 0.5s
+#6 sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 17.83MB / 76.33MB 0.3s
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 128.97MB / 166.88MB 0.8s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 79.69MB / 90.05MB 0.6s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 55.57MB / 196.80MB 0.6s
+#6 sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 42.99MB / 76.33MB 0.5s
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 166.88MB / 166.88MB 0.9s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 90.05MB / 90.05MB 0.8s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 85.98MB / 196.80MB 0.8s
+#6 sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 76.33MB / 76.33MB 0.6s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 124.78MB / 196.80MB 0.9s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 177.21MB / 196.80MB 1.1s
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 196.80MB / 196.80MB 1.2s
+#6 sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 90.05MB / 90.05MB 1.4s done
+#6 sha256:966c395d29cb24a3faf7e04f32878fe5778819d4132daee4f47e2aaf7b9af924 15.73MB / 29.75MB 0.2s
+#6 sha256:966c395d29cb24a3faf7e04f32878fe5778819d4132daee4f47e2aaf7b9af924 29.75MB / 29.75MB 0.3s
+#6 sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 76.33MB / 76.33MB 1.9s done
+#6 sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 166.88MB / 166.88MB 3.3s done
+#6 sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 196.80MB / 196.80MB 3.3s done
+#6 sha256:966c395d29cb24a3faf7e04f32878fe5778819d4132daee4f47e2aaf7b9af924 29.75MB / 29.75MB 1.4s done
+#6 extracting sha256:966c395d29cb24a3faf7e04f32878fe5778819d4132daee4f47e2aaf7b9af924
+#6 extracting sha256:966c395d29cb24a3faf7e04f32878fe5778819d4132daee4f47e2aaf7b9af924 0.5s done
+#6 DONE 3.9s
+
+#6 [1/9] FROM docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc
+#6 extracting sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4
+#6 extracting sha256:c1b70268d5b759212bd7d34a16c6252b4eeeef0ee573b38cc0b61a006bf3a7a4 1.3s done
+#6 DONE 5.2s
+
+#6 [1/9] FROM docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc
+#6 extracting sha256:13eb1f849762819e8d8fdc3159d90d7279a292ec4d68ff72a3773636b7497f78 0.0s done
+#6 extracting sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a
+#6 extracting sha256:6a2f2e3b6f281b31543d791ecdab679e9b67a99f29b668c8568e19348dbd206a 1.9s done
+#6 DONE 7.1s
+
+#6 [1/9] FROM docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc
+#6 extracting sha256:cba40bcb291e241f9c21ef9631e93097800371cd9d36cedaaf448884d2a6503b done
+#6 extracting sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1 done
+#6 extracting sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a
+#6 extracting sha256:f44563ca949872287333bb2f334955917e41c2bcf90911c8cc386ae02f647d6a 1.2s done
+#6 DONE 8.3s
+
+#6 [1/9] FROM docker.io/vitasdk/vitasdk:2026.08-20260815@sha256:7f5eee50ff95b73c8c847dbfef6227aa0035886444b4d0254c21da8369ff1efc
+#6 extracting sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0
+#6 extracting sha256:2cdd067577ceda9dc7572b765d0f1ce4e68702b6cabd867aa54f5bba69c8c2b0 4.0s done
+#6 DONE 12.3s
+
+#7 [2/9] RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends     pngquant     imagemagick     optipng     cppcheck     vim     nano     htop     python3-pip     python3-protobuf     python3-pil     libssl-dev     protobuf-compiler     libprotobuf-dev     protobuf-c-compiler     libprotobuf-c-dev     && rm -rf /var/lib/apt/lists/*
+#7 0.412 Get:1 http://security.ubuntu.com/ubuntu noble-security InRelease [126 kB]
+#7 0.475 Get:2 http://archive.ubuntu.com/ubuntu noble InRelease [256 kB]
+#7 0.716 Get:3 http://security.ubuntu.com/ubuntu noble-security/restricted amd64 Packages [2442 kB]
+#7 0.966 Get:4 http://security.ubuntu.com/ubuntu noble-security/universe amd64 Packages [1639 kB]
+#7 0.984 Get:5 http://security.ubuntu.com/ubuntu noble-security/multiverse amd64 Packages [68.4 kB]
+#7 0.985 Get:6 http://security.ubuntu.com/ubuntu noble-security/main amd64 Packages [1621 kB]
+#7 1.163 Get:7 http://archive.ubuntu.com/ubuntu noble-updates InRelease [126 kB]
+#7 1.334 Get:8 http://archive.ubuntu.com/ubuntu noble-backports InRelease [126 kB]
+#7 1.505 Get:9 http://archive.ubuntu.com/ubuntu noble/main amd64 Packages [1808 kB]
+#7 1.903 Get:10 http://archive.ubuntu.com/ubuntu noble/restricted amd64 Packages [117 kB]
+#7 1.913 Get:11 http://archive.ubuntu.com/ubuntu noble/universe amd64 Packages [19.3 MB]
+#7 2.812 Get:12 http://archive.ubuntu.com/ubuntu noble/multiverse amd64 Packages [331 kB]
+#7 2.813 Get:13 http://archive.ubuntu.com/ubuntu noble-updates/multiverse amd64 Packages [61.2 kB]
+#7 2.814 Get:14 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 Packages [1973 kB]
+#7 2.877 Get:15 http://archive.ubuntu.com/ubuntu noble-updates/restricted amd64 Packages [2650 kB]
+#7 3.000 Get:16 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 Packages [2239 kB]
+#7 3.090 Get:17 http://archive.ubuntu.com/ubuntu noble-backports/universe amd64 Packages [40.8 kB]
+#7 3.099 Get:18 http://archive.ubuntu.com/ubuntu noble-backports/multiverse amd64 Packages [669 B]
+#7 3.099 Get:19 http://archive.ubuntu.com/ubuntu noble-backports/main amd64 Packages [78.2 kB]
+#7 3.623 Fetched 35.0 MB in 3s (10.3 MB/s)
+#7 3.623 Reading package lists...
+#7 4.295 Reading package lists...
+#7 4.959 Building dependency tree...
+#7 5.063 Reading state information...
+#7 5.215 The following additional packages will be installed:
+#7 5.215   fontconfig-config fonts-dejavu-core fonts-dejavu-mono hicolor-icon-theme
+#7 5.215   imagemagick-6-common imagemagick-6.q16 libaom3 libbsd0 libdeflate0 libexpat1
+#7 5.215   libfftw3-double3 libfontconfig1 libfreetype6 libfribidi0 libglib2.0-0t64
+#7 5.215   libgpm2 libgraphite2-3 libharfbuzz0b libheif-plugin-aomdec libheif1
+#7 5.215   libimagequant0 libjbig0 libjpeg-turbo8 libjpeg8 liblcms2-2 liblerc4
+#7 5.215   liblqr-1-0 libltdl7 libmagickcore-6.q16-7t64 libmagickwand-6.q16-7t64
+#7 5.215   libnl-3-200 libnl-genl-3-200 libopenjp2-7 libpng16-16t64 libprotobuf-c1
+#7 5.215   libprotobuf-lite32t64 libprotobuf32t64 libprotoc32t64 libpython3.12-minimal
+#7 5.215   libpython3.12-stdlib libpython3.12t64 libraqm0 libraw23t64 libsharpyuv0
+#7 5.215   libsodium23 libssl3t64 libtiff6 libtinyxml2-10 libwebp7 libwebpdemux2
+#7 5.215   libwebpmux3 libx11-6 libx11-data libxau6 libxcb1 libxdmcp6 libxext6 openssl
+#7 5.215   python3-pkg-resources python3-pygments python3-setuptools python3-wheel
+#7 5.215   python3.12 python3.12-minimal vim-common vim-runtime zlib1g zlib1g-dev
+#7 5.216 Suggested packages:
+#7 5.216   cppcheck-gui clang clang-tidy lm-sensors lsof strace imagemagick-6-doc
+#7 5.216   autotrace cups-bsd | lpr | lprng enscript ffmpeg gimp gnuplot grads graphviz
+#7 5.216   groff-base hp2xx html2ps libwmf-bin mplayer povray radiance sane-utils
+#7 5.216   texlive-base-bin transfig libraw-bin xdg-utils libfftw3-bin libfftw3-dev
+#7 5.216   low-memory-monitor gpm libheif-plugin-libde265 libheif-plugin-x265
+#7 5.216   libheif-plugin-ffmpegdec libheif-plugin-jpegdec libheif-plugin-jpegenc
+#7 5.216   libheif-plugin-j2kdec libheif-plugin-j2kenc libheif-plugin-rav1e
+#7 5.216   libheif-plugin-svtenc liblcms2-utils libmagickcore-6.q16-7-extra libssl-doc
+#7 5.216   hunspell protobuf-mode-el python-pil-doc python-pygments-doc
+#7 5.216   ttf-bitstream-vera python-setuptools-doc python3.12-venv python3.12-doc
+#7 5.216   binfmt-support ctags vim-doc vim-scripts
+#7 5.216 Recommended packages:
+#7 5.216   libmagickcore-6.q16-7-extra ghostscript netpbm libglib2.0-data
+#7 5.216   shared-mime-info xdg-user-dirs libheif-plugin-aomenc fonts-urw-base35
+#7 5.216   python3-olefile python3-dev xxd
+#7 5.357 The following NEW packages will be installed:
+#7 5.357   cppcheck fontconfig-config fonts-dejavu-core fonts-dejavu-mono
+#7 5.357   hicolor-icon-theme htop imagemagick imagemagick-6-common imagemagick-6.q16
+#7 5.357   libaom3 libbsd0 libdeflate0 libfftw3-double3 libfontconfig1 libfreetype6
+#7 5.357   libfribidi0 libglib2.0-0t64 libgpm2 libgraphite2-3 libharfbuzz0b
+#7 5.357   libheif-plugin-aomdec libheif1 libimagequant0 libjbig0 libjpeg-turbo8
+#7 5.357   libjpeg8 liblcms2-2 liblerc4 liblqr-1-0 libltdl7 libmagickcore-6.q16-7t64
+#7 5.357   libmagickwand-6.q16-7t64 libnl-3-200 libnl-genl-3-200 libopenjp2-7
+#7 5.357   libpng16-16t64 libprotobuf-c-dev libprotobuf-c1 libprotobuf-dev
+#7 5.357   libprotobuf-lite32t64 libprotobuf32t64 libprotoc32t64 libpython3.12t64
+#7 5.358   libraqm0 libraw23t64 libsharpyuv0 libsodium23 libssl-dev libtiff6
+#7 5.358   libtinyxml2-10 libwebp7 libwebpdemux2 libwebpmux3 libx11-6 libx11-data
+#7 5.358   libxau6 libxcb1 libxdmcp6 libxext6 nano optipng pngquant protobuf-c-compiler
+#7 5.358   protobuf-compiler python3-pil python3-pip python3-pkg-resources
+#7 5.358   python3-protobuf python3-pygments python3-setuptools python3-wheel vim
+#7 5.358   vim-common vim-runtime zlib1g-dev
+#7 5.359 The following packages will be upgraded:
+#7 5.359   libexpat1 libpython3.12-minimal libpython3.12-stdlib libssl3t64 openssl
+#7 5.359   python3.12 python3.12-minimal zlib1g
+#7 5.713 8 upgraded, 75 newly installed, 0 to remove and 107 not upgraded.
+#7 5.713 Need to get 46.4 MB of archives.
+#7 5.713 After this operation, 156 MB of additional disk space will be used.
+#7 5.713 Get:1 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libssl3t64 amd64 3.0.13-0ubuntu3.18 [1945 kB]
+#7 6.679 Get:2 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 python3.12 amd64 3.12.3-1ubuntu0.19 [651 kB]
+#7 6.813 Get:3 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libpython3.12-stdlib amd64 3.12.3-1ubuntu0.19 [2073 kB]
+#7 6.933 Get:4 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 python3.12-minimal amd64 3.12.3-1ubuntu0.19 [2334 kB]
+#7 7.056 Get:5 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libpython3.12-minimal amd64 3.12.3-1ubuntu0.19 [845 kB]
+#7 7.174 Get:6 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libexpat1 amd64 2.6.1-2ubuntu0.9 [104 kB]
+#7 7.175 Get:7 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 zlib1g amd64 1:1.3.dfsg-3.1ubuntu2.3 [63.2 kB]
+#7 7.204 Get:8 http://archive.ubuntu.com/ubuntu noble/main amd64 libfftw3-double3 amd64 3.3.10-1ubuntu3 [838 kB]
+#7 7.322 Get:9 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libpng16-16t64 amd64 1.6.43-5ubuntu0.7 [189 kB]
+#7 7.323 Get:10 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libfreetype6 amd64 2.13.2+dfsg-1ubuntu0.2 [403 kB]
+#7 7.443 Get:11 http://archive.ubuntu.com/ubuntu noble/main amd64 fonts-dejavu-mono all 2.37-8 [502 kB]
+#7 7.512 Get:12 http://archive.ubuntu.com/ubuntu noble/main amd64 fonts-dejavu-core all 2.37-8 [835 kB]
+#7 7.562 Get:13 http://archive.ubuntu.com/ubuntu noble/main amd64 fontconfig-config amd64 2.15.0-1.1ubuntu2 [37.3 kB]
+#7 7.563 Get:14 http://archive.ubuntu.com/ubuntu noble/main amd64 libfontconfig1 amd64 2.15.0-1.1ubuntu2 [139 kB]
+#7 7.572 Get:15 http://archive.ubuntu.com/ubuntu noble/main amd64 libsharpyuv0 amd64 1.3.2-0.4build3 [15.8 kB]
+#7 7.574 Get:16 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libaom3 amd64 3.8.2-2ubuntu0.2 [1942 kB]
+#7 7.582 Get:17 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libheif-plugin-aomdec amd64 1.17.6-1ubuntu4.11 [12.3 kB]
+#7 7.582 Get:18 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libheif1 amd64 1.17.6-1ubuntu4.11 [281 kB]
+#7 7.592 Get:19 http://archive.ubuntu.com/ubuntu noble/main amd64 libjbig0 amd64 2.1-6.1ubuntu2 [29.7 kB]
+#7 7.592 Get:20 http://archive.ubuntu.com/ubuntu noble/main amd64 libjpeg-turbo8 amd64 2.1.5-2ubuntu2 [150 kB]
+#7 7.696 Get:21 http://archive.ubuntu.com/ubuntu noble/main amd64 libjpeg8 amd64 8c-2ubuntu11 [2148 B]
+#7 7.822 Get:22 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 liblcms2-2 amd64 2.14-2ubuntu0.1 [161 kB]
+#7 7.823 Get:23 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libglib2.0-0t64 amd64 2.80.0-6ubuntu3.10 [1548 kB]
+#7 7.943 Get:24 http://archive.ubuntu.com/ubuntu noble/universe amd64 liblqr-1-0 amd64 0.4.2-2.1build2 [28.5 kB]
+#7 7.945 Get:25 http://archive.ubuntu.com/ubuntu noble/main amd64 libltdl7 amd64 2.4.7-7build1 [40.3 kB]
+#7 7.945 Get:26 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libopenjp2-7 amd64 2.5.0-2ubuntu0.6 [174 kB]
+#7 8.002 Get:27 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libraw23t64 amd64 0.21.2-2.1ubuntu0.24.04.2 [379 kB]
+#7 8.032 Get:28 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libdeflate0 amd64 1.19-1build1.1 [43.9 kB]
+#7 8.032 Get:29 http://archive.ubuntu.com/ubuntu noble/main amd64 liblerc4 amd64 4.0.0+ds-4ubuntu2 [179 kB]
+#7 8.033 Get:30 http://archive.ubuntu.com/ubuntu noble/main amd64 libwebp7 amd64 1.3.2-0.4build3 [230 kB]
+#7 8.142 Get:31 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libtiff6 amd64 4.5.1+git230720-4ubuntu2.7 [201 kB]
+#7 8.144 Get:32 http://archive.ubuntu.com/ubuntu noble/main amd64 libwebpdemux2 amd64 1.3.2-0.4build3 [12.4 kB]
+#7 8.144 Get:33 http://archive.ubuntu.com/ubuntu noble/main amd64 libwebpmux3 amd64 1.3.2-0.4build3 [25.7 kB]
+#7 8.262 Get:34 http://archive.ubuntu.com/ubuntu noble/main amd64 libxau6 amd64 1:1.0.9-1build6 [7160 B]
+#7 8.263 Get:35 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libbsd0 amd64 0.12.1-1build1.1 [41.2 kB]
+#7 8.264 Get:36 http://archive.ubuntu.com/ubuntu noble/main amd64 libxdmcp6 amd64 1:1.1.3-0ubuntu6 [10.3 kB]
+#7 8.271 Get:37 http://archive.ubuntu.com/ubuntu noble/main amd64 libxcb1 amd64 1.15-1ubuntu2 [47.7 kB]
+#7 8.272 Get:38 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libx11-data all 2:1.8.7-1ubuntu0.1 [116 kB]
+#7 8.281 Get:39 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libx11-6 amd64 2:1.8.7-1ubuntu0.1 [653 kB]
+#7 8.345 Get:40 http://archive.ubuntu.com/ubuntu noble/main amd64 libxext6 amd64 2:1.3.4-1build2 [30.4 kB]
+#7 8.450 Get:41 http://archive.ubuntu.com/ubuntu noble/universe amd64 imagemagick-6-common all 8:6.9.12.98+dfsg1-5.2build2 [69.5 kB]
+#7 8.533 Get:42 http://archive.ubuntu.com/ubuntu noble/universe amd64 libmagickcore-6.q16-7t64 amd64 8:6.9.12.98+dfsg1-5.2build2 [1811 kB]
+#7 8.552 Get:43 http://archive.ubuntu.com/ubuntu noble/universe amd64 libmagickwand-6.q16-7t64 amd64 8:6.9.12.98+dfsg1-5.2build2 [318 kB]
+#7 8.561 Get:44 http://archive.ubuntu.com/ubuntu noble/main amd64 libfribidi0 amd64 1.0.13-3build1 [26.1 kB]
+#7 8.562 Get:45 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 openssl amd64 3.0.13-0ubuntu3.18 [1002 kB]
+#7 8.683 Get:46 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 python3-pkg-resources all 68.1.2-2ubuntu1.3 [168 kB]
+#7 8.684 Get:47 http://archive.ubuntu.com/ubuntu noble/main amd64 python3-pygments all 2.17.2+dfsg-1 [819 kB]
+#7 8.802 Get:48 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 vim-common all 2:9.1.0016-1ubuntu7.22 [389 kB]
+#7 8.922 Get:49 http://archive.ubuntu.com/ubuntu noble/main amd64 libgpm2 amd64 1.20.7-11 [14.1 kB]
+#7 8.923 Get:50 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-3-200 amd64 3.7.0-0.3build1.1 [55.7 kB]
+#7 8.923 Get:51 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 nano amd64 7.2-2ubuntu0.2 [282 kB]
+#7 9.033 Get:52 http://archive.ubuntu.com/ubuntu noble/universe amd64 libtinyxml2-10 amd64 10.0.0+dfsg-2 [32.5 kB]
+#7 9.033 Get:53 http://archive.ubuntu.com/ubuntu noble/universe amd64 cppcheck amd64 2.13.0-2ubuntu3 [2136 kB]
+#7 9.153 Get:54 http://archive.ubuntu.com/ubuntu noble/main amd64 hicolor-icon-theme all 0.17-2 [9976 B]
+#7 9.153 Get:55 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libnl-genl-3-200 amd64 3.7.0-0.3build1.1 [12.2 kB]
+#7 9.155 Get:56 http://archive.ubuntu.com/ubuntu noble/main amd64 htop amd64 3.3.0-4build1 [171 kB]
+#7 9.156 Get:57 http://archive.ubuntu.com/ubuntu noble/universe amd64 imagemagick-6.q16 amd64 8:6.9.12.98+dfsg1-5.2build2 [254 kB]
+#7 9.272 Get:58 http://archive.ubuntu.com/ubuntu noble/universe amd64 imagemagick amd64 8:6.9.12.98+dfsg1-5.2build2 [14.2 kB]
+#7 9.275 Get:59 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libgraphite2-3 amd64 1.3.14-2ubuntu0.24.04.1 [73.4 kB]
+#7 9.275 Get:60 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libharfbuzz0b amd64 8.3.0-2ubuntu0.1 [469 kB]
+#7 9.332 Get:61 http://archive.ubuntu.com/ubuntu noble/main amd64 libimagequant0 amd64 2.18.0-1build1 [36.3 kB]
+#7 9.332 Get:62 http://archive.ubuntu.com/ubuntu noble/main amd64 libprotobuf-c1 amd64 1.4.1-1ubuntu4 [20.8 kB]
+#7 9.332 Get:63 http://archive.ubuntu.com/ubuntu noble/main amd64 libprotobuf-c-dev amd64 1.4.1-1ubuntu4 [28.1 kB]
+#7 9.342 Get:64 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libprotobuf-lite32t64 amd64 3.21.12-8.2ubuntu0.4 [239 kB]
+#7 9.388 Get:65 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libprotobuf32t64 amd64 3.21.12-8.2ubuntu0.4 [923 kB]
+#7 9.461 Get:66 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libprotoc32t64 amd64 3.21.12-8.2ubuntu0.4 [683 kB]
+#7 9.471 Get:67 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libpython3.12t64 amd64 3.12.3-1ubuntu0.19 [2339 kB]
+#7 9.542 Get:68 http://archive.ubuntu.com/ubuntu noble/main amd64 libraqm0 amd64 0.10.1-1build1 [15.0 kB]
+#7 9.552 Get:69 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libsodium23 amd64 1.0.18-1ubuntu0.24.04.1 [161 kB]
+#7 9.562 Get:70 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libssl-dev amd64 3.0.13-0ubuntu3.18 [2410 kB]
+#7 9.612 Get:71 http://archive.ubuntu.com/ubuntu noble/main amd64 optipng amd64 0.7.8+ds-1build2 [110 kB]
+#7 9.622 Get:72 http://archive.ubuntu.com/ubuntu noble/universe amd64 pngquant amd64 2.18.0-1build2 [20.0 kB]
+#7 9.622 Get:73 http://archive.ubuntu.com/ubuntu noble/universe amd64 protobuf-c-compiler amd64 1.4.1-1ubuntu4 [61.5 kB]
+#7 9.652 Get:74 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 python3-pil amd64 10.2.0-1ubuntu1.5 [456 kB]
+#7 9.661 Get:75 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 python3-setuptools all 68.1.2-2ubuntu1.3 [397 kB]
+#7 9.663 Get:76 http://archive.ubuntu.com/ubuntu noble/universe amd64 python3-wheel all 0.42.0-2 [53.1 kB]
+#7 9.704 Get:77 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 python3-pip all 24.0+dfsg-1ubuntu1.3 [1320 kB]
+#7 9.722 Get:78 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 python3-protobuf amd64 3.21.12-8.2ubuntu0.4 [200 kB]
+#7 9.731 Get:79 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 vim-runtime all 2:9.1.0016-1ubuntu7.22 [7274 kB]
+#7 9.992 Get:80 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 vim amd64 2:9.1.0016-1ubuntu7.22 [1881 kB]
+#7 10.05 Get:81 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 zlib1g-dev amd64 1:1.3.dfsg-3.1ubuntu2.3 [894 kB]
+#7 10.09 Get:82 http://archive.ubuntu.com/ubuntu noble-updates/main amd64 libprotobuf-dev amd64 3.21.12-8.2ubuntu0.4 [1413 kB]
+#7 10.14 Get:83 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 protobuf-compiler amd64 3.21.12-8.2ubuntu0.4 [29.0 kB]
+#7 10.30 debconf: delaying package configuration, since apt-utils is not installed
+#7 10.34 Fetched 46.4 MB in 5s (9721 kB/s)
+#7 10.39 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 16966 files and directories currently installed.)
+#7 10.40 Preparing to unpack .../libssl3t64_3.0.13-0ubuntu3.18_amd64.deb ...
+#7 10.42 Unpacking libssl3t64:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.12) ...
+#7 10.60 Setting up libssl3t64:amd64 (3.0.13-0ubuntu3.18) ...
+#7 10.62 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 16966 files and directories currently installed.)
+#7 10.63 Preparing to unpack .../0-python3.12_3.12.3-1ubuntu0.19_amd64.deb ...
+#7 10.66 Unpacking python3.12 (3.12.3-1ubuntu0.19) over (3.12.3-1ubuntu0.15) ...
+#7 10.72 Preparing to unpack .../1-libpython3.12-stdlib_3.12.3-1ubuntu0.19_amd64.deb ...
+#7 10.76 Unpacking libpython3.12-stdlib:amd64 (3.12.3-1ubuntu0.19) over (3.12.3-1ubuntu0.15) ...
+#7 12.00 Preparing to unpack .../2-python3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb ...
+#7 12.00 Unpacking python3.12-minimal (3.12.3-1ubuntu0.19) over (3.12.3-1ubuntu0.15) ...
+#7 12.12 Preparing to unpack .../3-libpython3.12-minimal_3.12.3-1ubuntu0.19_amd64.deb ...
+#7 12.15 Unpacking libpython3.12-minimal:amd64 (3.12.3-1ubuntu0.19) over (3.12.3-1ubuntu0.15) ...
+#7 12.41 Preparing to unpack .../4-libexpat1_2.6.1-2ubuntu0.9_amd64.deb ...
+#7 12.42 Unpacking libexpat1:amd64 (2.6.1-2ubuntu0.9) over (2.6.1-2ubuntu0.4) ...
+#7 12.44 Preparing to unpack .../5-zlib1g_1%3a1.3.dfsg-3.1ubuntu2.3_amd64.deb ...
+#7 12.44 Unpacking zlib1g:amd64 (1:1.3.dfsg-3.1ubuntu2.3) over (1:1.3.dfsg-3.1ubuntu2.1) ...
+#7 12.46 Setting up zlib1g:amd64 (1:1.3.dfsg-3.1ubuntu2.3) ...
+#7 12.47 Selecting previously unselected package libfftw3-double3:amd64.
+#7 12.47 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 16966 files and directories currently installed.)
+#7 12.48 Preparing to unpack .../00-libfftw3-double3_3.3.10-1ubuntu3_amd64.deb ...
+#7 12.48 Unpacking libfftw3-double3:amd64 (3.3.10-1ubuntu3) ...
+#7 12.50 Selecting previously unselected package libpng16-16t64:amd64.
+#7 12.50 Preparing to unpack .../01-libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb ...
+#7 12.50 Unpacking libpng16-16t64:amd64 (1.6.43-5ubuntu0.7) ...
+#7 12.51 Selecting previously unselected package libfreetype6:amd64.
+#7 12.51 Preparing to unpack .../02-libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb ...
+#7 12.51 Unpacking libfreetype6:amd64 (2.13.2+dfsg-1ubuntu0.2) ...
+#7 12.53 Selecting previously unselected package fonts-dejavu-mono.
+#7 12.53 Preparing to unpack .../03-fonts-dejavu-mono_2.37-8_all.deb ...
+#7 12.53 Unpacking fonts-dejavu-mono (2.37-8) ...
+#7 12.54 Selecting previously unselected package fonts-dejavu-core.
+#7 12.54 Preparing to unpack .../04-fonts-dejavu-core_2.37-8_all.deb ...
+#7 12.55 Unpacking fonts-dejavu-core (2.37-8) ...
+#7 12.57 Selecting previously unselected package fontconfig-config.
+#7 12.57 Preparing to unpack .../05-fontconfig-config_2.15.0-1.1ubuntu2_amd64.deb ...
+#7 12.66 Unpacking fontconfig-config (2.15.0-1.1ubuntu2) ...
+#7 12.67 Selecting previously unselected package libfontconfig1:amd64.
+#7 12.67 Preparing to unpack .../06-libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb ...
+#7 12.67 Unpacking libfontconfig1:amd64 (2.15.0-1.1ubuntu2) ...
+#7 12.68 Selecting previously unselected package libsharpyuv0:amd64.
+#7 12.69 Preparing to unpack .../07-libsharpyuv0_1.3.2-0.4build3_amd64.deb ...
+#7 12.69 Unpacking libsharpyuv0:amd64 (1.3.2-0.4build3) ...
+#7 12.70 Selecting previously unselected package libaom3:amd64.
+#7 12.70 Preparing to unpack .../08-libaom3_3.8.2-2ubuntu0.2_amd64.deb ...
+#7 12.70 Unpacking libaom3:amd64 (3.8.2-2ubuntu0.2) ...
+#7 12.73 Selecting previously unselected package libheif-plugin-aomdec:amd64.
+#7 12.73 Preparing to unpack .../09-libheif-plugin-aomdec_1.17.6-1ubuntu4.11_amd64.deb ...
+#7 12.73 Unpacking libheif-plugin-aomdec:amd64 (1.17.6-1ubuntu4.11) ...
+#7 12.74 Selecting previously unselected package libheif1:amd64.
+#7 12.74 Preparing to unpack .../10-libheif1_1.17.6-1ubuntu4.11_amd64.deb ...
+#7 12.74 Unpacking libheif1:amd64 (1.17.6-1ubuntu4.11) ...
+#7 12.76 Selecting previously unselected package libjbig0:amd64.
+#7 12.76 Preparing to unpack .../11-libjbig0_2.1-6.1ubuntu2_amd64.deb ...
+#7 12.76 Unpacking libjbig0:amd64 (2.1-6.1ubuntu2) ...
+#7 12.77 Selecting previously unselected package libjpeg-turbo8:amd64.
+#7 12.77 Preparing to unpack .../12-libjpeg-turbo8_2.1.5-2ubuntu2_amd64.deb ...
+#7 12.77 Unpacking libjpeg-turbo8:amd64 (2.1.5-2ubuntu2) ...
+#7 12.78 Selecting previously unselected package libjpeg8:amd64.
+#7 12.78 Preparing to unpack .../13-libjpeg8_8c-2ubuntu11_amd64.deb ...
+#7 12.78 Unpacking libjpeg8:amd64 (8c-2ubuntu11) ...
+#7 12.79 Selecting previously unselected package liblcms2-2:amd64.
+#7 12.80 Preparing to unpack .../14-liblcms2-2_2.14-2ubuntu0.1_amd64.deb ...
+#7 12.80 Unpacking liblcms2-2:amd64 (2.14-2ubuntu0.1) ...
+#7 12.81 Selecting previously unselected package libglib2.0-0t64:amd64.
+#7 12.81 Preparing to unpack .../15-libglib2.0-0t64_2.80.0-6ubuntu3.10_amd64.deb ...
+#7 12.82 Unpacking libglib2.0-0t64:amd64 (2.80.0-6ubuntu3.10) ...
+#7 12.84 Selecting previously unselected package liblqr-1-0:amd64.
+#7 12.84 Preparing to unpack .../16-liblqr-1-0_0.4.2-2.1build2_amd64.deb ...
+#7 12.85 Unpacking liblqr-1-0:amd64 (0.4.2-2.1build2) ...
+#7 12.86 Selecting previously unselected package libltdl7:amd64.
+#7 12.86 Preparing to unpack .../17-libltdl7_2.4.7-7build1_amd64.deb ...
+#7 12.86 Unpacking libltdl7:amd64 (2.4.7-7build1) ...
+#7 12.87 Selecting previously unselected package libopenjp2-7:amd64.
+#7 12.87 Preparing to unpack .../18-libopenjp2-7_2.5.0-2ubuntu0.6_amd64.deb ...
+#7 12.87 Unpacking libopenjp2-7:amd64 (2.5.0-2ubuntu0.6) ...
+#7 12.88 Selecting previously unselected package libraw23t64:amd64.
+#7 12.88 Preparing to unpack .../19-libraw23t64_0.21.2-2.1ubuntu0.24.04.2_amd64.deb ...
+#7 12.88 Unpacking libraw23t64:amd64 (0.21.2-2.1ubuntu0.24.04.2) ...
+#7 12.90 Selecting previously unselected package libdeflate0:amd64.
+#7 12.90 Preparing to unpack .../20-libdeflate0_1.19-1build1.1_amd64.deb ...
+#7 12.90 Unpacking libdeflate0:amd64 (1.19-1build1.1) ...
+#7 12.91 Selecting previously unselected package liblerc4:amd64.
+#7 12.92 Preparing to unpack .../21-liblerc4_4.0.0+ds-4ubuntu2_amd64.deb ...
+#7 12.92 Unpacking liblerc4:amd64 (4.0.0+ds-4ubuntu2) ...
+#7 12.93 Selecting previously unselected package libwebp7:amd64.
+#7 12.93 Preparing to unpack .../22-libwebp7_1.3.2-0.4build3_amd64.deb ...
+#7 12.93 Unpacking libwebp7:amd64 (1.3.2-0.4build3) ...
+#7 12.94 Selecting previously unselected package libtiff6:amd64.
+#7 12.95 Preparing to unpack .../23-libtiff6_4.5.1+git230720-4ubuntu2.7_amd64.deb ...
+#7 12.95 Unpacking libtiff6:amd64 (4.5.1+git230720-4ubuntu2.7) ...
+#7 12.96 Selecting previously unselected package libwebpdemux2:amd64.
+#7 12.96 Preparing to unpack .../24-libwebpdemux2_1.3.2-0.4build3_amd64.deb ...
+#7 12.96 Unpacking libwebpdemux2:amd64 (1.3.2-0.4build3) ...
+#7 12.97 Selecting previously unselected package libwebpmux3:amd64.
+#7 12.97 Preparing to unpack .../25-libwebpmux3_1.3.2-0.4build3_amd64.deb ...
+#7 12.97 Unpacking libwebpmux3:amd64 (1.3.2-0.4build3) ...
+#7 12.99 Selecting previously unselected package libxau6:amd64.
+#7 12.99 Preparing to unpack .../26-libxau6_1%3a1.0.9-1build6_amd64.deb ...
+#7 12.99 Unpacking libxau6:amd64 (1:1.0.9-1build6) ...
+#7 13.00 Selecting previously unselected package libbsd0:amd64.
+#7 13.00 Preparing to unpack .../27-libbsd0_0.12.1-1build1.1_amd64.deb ...
+#7 13.00 Unpacking libbsd0:amd64 (0.12.1-1build1.1) ...
+#7 13.01 Selecting previously unselected package libxdmcp6:amd64.
+#7 13.01 Preparing to unpack .../28-libxdmcp6_1%3a1.1.3-0ubuntu6_amd64.deb ...
+#7 13.01 Unpacking libxdmcp6:amd64 (1:1.1.3-0ubuntu6) ...
+#7 13.02 Selecting previously unselected package libxcb1:amd64.
+#7 13.02 Preparing to unpack .../29-libxcb1_1.15-1ubuntu2_amd64.deb ...
+#7 13.02 Unpacking libxcb1:amd64 (1.15-1ubuntu2) ...
+#7 13.03 Selecting previously unselected package libx11-data.
+#7 13.03 Preparing to unpack .../30-libx11-data_2%3a1.8.7-1ubuntu0.1_all.deb ...
+#7 13.03 Unpacking libx11-data (2:1.8.7-1ubuntu0.1) ...
+#7 13.06 Selecting previously unselected package libx11-6:amd64.
+#7 13.06 Preparing to unpack .../31-libx11-6_2%3a1.8.7-1ubuntu0.1_amd64.deb ...
+#7 13.06 Unpacking libx11-6:amd64 (2:1.8.7-1ubuntu0.1) ...
+#7 13.07 Selecting previously unselected package libxext6:amd64.
+#7 13.07 Preparing to unpack .../32-libxext6_2%3a1.3.4-1build2_amd64.deb ...
+#7 13.08 Unpacking libxext6:amd64 (2:1.3.4-1build2) ...
+#7 13.09 Selecting previously unselected package imagemagick-6-common.
+#7 13.09 Preparing to unpack .../33-imagemagick-6-common_8%3a6.9.12.98+dfsg1-5.2build2_all.deb ...
+#7 13.09 Unpacking imagemagick-6-common (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 13.10 Selecting previously unselected package libmagickcore-6.q16-7t64:amd64.
+#7 13.10 Preparing to unpack .../34-libmagickcore-6.q16-7t64_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb ...
+#7 13.10 Unpacking libmagickcore-6.q16-7t64:amd64 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 13.15 Selecting previously unselected package libmagickwand-6.q16-7t64:amd64.
+#7 13.15 Preparing to unpack .../35-libmagickwand-6.q16-7t64_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb ...
+#7 13.15 Unpacking libmagickwand-6.q16-7t64:amd64 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 13.16 Selecting previously unselected package libfribidi0:amd64.
+#7 13.16 Preparing to unpack .../36-libfribidi0_1.0.13-3build1_amd64.deb ...
+#7 13.16 Unpacking libfribidi0:amd64 (1.0.13-3build1) ...
+#7 13.17 Preparing to unpack .../37-openssl_3.0.13-0ubuntu3.18_amd64.deb ...
+#7 13.17 Unpacking openssl (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.12) ...
+#7 13.20 Selecting previously unselected package python3-pkg-resources.
+#7 13.20 Preparing to unpack .../38-python3-pkg-resources_68.1.2-2ubuntu1.3_all.deb ...
+#7 13.20 Unpacking python3-pkg-resources (68.1.2-2ubuntu1.3) ...
+#7 13.21 Selecting previously unselected package python3-pygments.
+#7 13.21 Preparing to unpack .../39-python3-pygments_2.17.2+dfsg-1_all.deb ...
+#7 13.22 Unpacking python3-pygments (2.17.2+dfsg-1) ...
+#7 13.25 Selecting previously unselected package vim-common.
+#7 13.25 Preparing to unpack .../40-vim-common_2%3a9.1.0016-1ubuntu7.22_all.deb ...
+#7 13.26 Unpacking vim-common (2:9.1.0016-1ubuntu7.22) ...
+#7 13.27 Selecting previously unselected package libgpm2:amd64.
+#7 13.27 Preparing to unpack .../41-libgpm2_1.20.7-11_amd64.deb ...
+#7 13.28 Unpacking libgpm2:amd64 (1.20.7-11) ...
+#7 13.29 Selecting previously unselected package libnl-3-200:amd64.
+#7 13.29 Preparing to unpack .../42-libnl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+#7 13.29 Unpacking libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+#7 13.30 Selecting previously unselected package nano.
+#7 13.30 Preparing to unpack .../43-nano_7.2-2ubuntu0.2_amd64.deb ...
+#7 13.30 Unpacking nano (7.2-2ubuntu0.2) ...
+#7 13.31 Selecting previously unselected package libtinyxml2-10:amd64.
+#7 13.32 Preparing to unpack .../44-libtinyxml2-10_10.0.0+dfsg-2_amd64.deb ...
+#7 13.32 Unpacking libtinyxml2-10:amd64 (10.0.0+dfsg-2) ...
+#7 13.33 Selecting previously unselected package cppcheck.
+#7 13.33 Preparing to unpack .../45-cppcheck_2.13.0-2ubuntu3_amd64.deb ...
+#7 13.33 Unpacking cppcheck (2.13.0-2ubuntu3) ...
+#7 13.37 Selecting previously unselected package hicolor-icon-theme.
+#7 13.37 Preparing to unpack .../46-hicolor-icon-theme_0.17-2_all.deb ...
+#7 13.37 Unpacking hicolor-icon-theme (0.17-2) ...
+#7 13.40 Selecting previously unselected package libnl-genl-3-200:amd64.
+#7 13.40 Preparing to unpack .../47-libnl-genl-3-200_3.7.0-0.3build1.1_amd64.deb ...
+#7 13.40 Unpacking libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+#7 13.41 Selecting previously unselected package htop.
+#7 13.41 Preparing to unpack .../48-htop_3.3.0-4build1_amd64.deb ...
+#7 13.41 Unpacking htop (3.3.0-4build1) ...
+#7 13.42 Selecting previously unselected package imagemagick-6.q16.
+#7 13.42 Preparing to unpack .../49-imagemagick-6.q16_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb ...
+#7 13.42 Unpacking imagemagick-6.q16 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 13.44 Selecting previously unselected package imagemagick.
+#7 13.44 Preparing to unpack .../50-imagemagick_8%3a6.9.12.98+dfsg1-5.2build2_amd64.deb ...
+#7 13.44 Unpacking imagemagick (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 13.45 Selecting previously unselected package libgraphite2-3:amd64.
+#7 13.45 Preparing to unpack .../51-libgraphite2-3_1.3.14-2ubuntu0.24.04.1_amd64.deb ...
+#7 13.45 Unpacking libgraphite2-3:amd64 (1.3.14-2ubuntu0.24.04.1) ...
+#7 13.46 Selecting previously unselected package libharfbuzz0b:amd64.
+#7 13.46 Preparing to unpack .../52-libharfbuzz0b_8.3.0-2ubuntu0.1_amd64.deb ...
+#7 13.46 Unpacking libharfbuzz0b:amd64 (8.3.0-2ubuntu0.1) ...
+#7 13.48 Selecting previously unselected package libimagequant0:amd64.
+#7 13.48 Preparing to unpack .../53-libimagequant0_2.18.0-1build1_amd64.deb ...
+#7 13.48 Unpacking libimagequant0:amd64 (2.18.0-1build1) ...
+#7 13.49 Selecting previously unselected package libprotobuf-c1:amd64.
+#7 13.49 Preparing to unpack .../54-libprotobuf-c1_1.4.1-1ubuntu4_amd64.deb ...
+#7 13.49 Unpacking libprotobuf-c1:amd64 (1.4.1-1ubuntu4) ...
+#7 13.50 Selecting previously unselected package libprotobuf-c-dev:amd64.
+#7 13.50 Preparing to unpack .../55-libprotobuf-c-dev_1.4.1-1ubuntu4_amd64.deb ...
+#7 13.50 Unpacking libprotobuf-c-dev:amd64 (1.4.1-1ubuntu4) ...
+#7 13.51 Selecting previously unselected package libprotobuf-lite32t64:amd64.
+#7 13.51 Preparing to unpack .../56-libprotobuf-lite32t64_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 13.51 Unpacking libprotobuf-lite32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 13.53 Selecting previously unselected package libprotobuf32t64:amd64.
+#7 13.53 Preparing to unpack .../57-libprotobuf32t64_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 13.53 Unpacking libprotobuf32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 13.55 Selecting previously unselected package libprotoc32t64:amd64.
+#7 13.55 Preparing to unpack .../58-libprotoc32t64_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 13.55 Unpacking libprotoc32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 13.57 Selecting previously unselected package libpython3.12t64:amd64.
+#7 13.57 Preparing to unpack .../59-libpython3.12t64_3.12.3-1ubuntu0.19_amd64.deb ...
+#7 13.57 Unpacking libpython3.12t64:amd64 (3.12.3-1ubuntu0.19) ...
+#7 13.61 Selecting previously unselected package libraqm0:amd64.
+#7 13.61 Preparing to unpack .../60-libraqm0_0.10.1-1build1_amd64.deb ...
+#7 13.61 Unpacking libraqm0:amd64 (0.10.1-1build1) ...
+#7 13.62 Selecting previously unselected package libsodium23:amd64.
+#7 13.62 Preparing to unpack .../61-libsodium23_1.0.18-1ubuntu0.24.04.1_amd64.deb ...
+#7 13.62 Unpacking libsodium23:amd64 (1.0.18-1ubuntu0.24.04.1) ...
+#7 13.63 Selecting previously unselected package libssl-dev:amd64.
+#7 13.63 Preparing to unpack .../62-libssl-dev_3.0.13-0ubuntu3.18_amd64.deb ...
+#7 13.63 Unpacking libssl-dev:amd64 (3.0.13-0ubuntu3.18) ...
+#7 13.68 Selecting previously unselected package optipng.
+#7 13.68 Preparing to unpack .../63-optipng_0.7.8+ds-1build2_amd64.deb ...
+#7 13.68 Unpacking optipng (0.7.8+ds-1build2) ...
+#7 13.69 Selecting previously unselected package pngquant.
+#7 13.69 Preparing to unpack .../64-pngquant_2.18.0-1build2_amd64.deb ...
+#7 13.70 Unpacking pngquant (2.18.0-1build2) ...
+#7 13.70 Selecting previously unselected package protobuf-c-compiler.
+#7 13.70 Preparing to unpack .../65-protobuf-c-compiler_1.4.1-1ubuntu4_amd64.deb ...
+#7 13.71 Unpacking protobuf-c-compiler (1.4.1-1ubuntu4) ...
+#7 13.72 Selecting previously unselected package python3-pil:amd64.
+#7 13.72 Preparing to unpack .../66-python3-pil_10.2.0-1ubuntu1.5_amd64.deb ...
+#7 13.72 Unpacking python3-pil:amd64 (10.2.0-1ubuntu1.5) ...
+#7 13.74 Selecting previously unselected package python3-setuptools.
+#7 13.74 Preparing to unpack .../67-python3-setuptools_68.1.2-2ubuntu1.3_all.deb ...
+#7 13.74 Unpacking python3-setuptools (68.1.2-2ubuntu1.3) ...
+#7 13.76 Selecting previously unselected package python3-wheel.
+#7 13.76 Preparing to unpack .../68-python3-wheel_0.42.0-2_all.deb ...
+#7 13.77 Unpacking python3-wheel (0.42.0-2) ...
+#7 13.78 Selecting previously unselected package python3-pip.
+#7 13.78 Preparing to unpack .../69-python3-pip_24.0+dfsg-1ubuntu1.3_all.deb ...
+#7 13.78 Unpacking python3-pip (24.0+dfsg-1ubuntu1.3) ...
+#7 13.83 Selecting previously unselected package python3-protobuf.
+#7 13.83 Preparing to unpack .../70-python3-protobuf_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 13.83 Unpacking python3-protobuf (3.21.12-8.2ubuntu0.4) ...
+#7 13.85 Selecting previously unselected package vim-runtime.
+#7 13.85 Preparing to unpack .../71-vim-runtime_2%3a9.1.0016-1ubuntu7.22_all.deb ...
+#7 13.86 Adding 'diversion of /usr/share/vim/vim91/doc/help.txt to /usr/share/vim/vim91/doc/help.txt.vim-tiny by vim-runtime'
+#7 13.86 Adding 'diversion of /usr/share/vim/vim91/doc/tags to /usr/share/vim/vim91/doc/tags.vim-tiny by vim-runtime'
+#7 13.86 Unpacking vim-runtime (2:9.1.0016-1ubuntu7.22) ...
+#7 14.08 Selecting previously unselected package vim.
+#7 14.09 Preparing to unpack .../72-vim_2%3a9.1.0016-1ubuntu7.22_amd64.deb ...
+#7 14.09 Unpacking vim (2:9.1.0016-1ubuntu7.22) ...
+#7 14.11 Selecting previously unselected package zlib1g-dev:amd64.
+#7 14.11 Preparing to unpack .../73-zlib1g-dev_1%3a1.3.dfsg-3.1ubuntu2.3_amd64.deb ...
+#7 14.11 Unpacking zlib1g-dev:amd64 (1:1.3.dfsg-3.1ubuntu2.3) ...
+#7 14.12 Selecting previously unselected package libprotobuf-dev:amd64.
+#7 14.13 Preparing to unpack .../74-libprotobuf-dev_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 14.13 Unpacking libprotobuf-dev:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 14.17 Selecting previously unselected package protobuf-compiler.
+#7 14.17 Preparing to unpack .../75-protobuf-compiler_3.21.12-8.2ubuntu0.4_amd64.deb ...
+#7 14.17 Unpacking protobuf-compiler (3.21.12-8.2ubuntu0.4) ...
+#7 14.22 Setting up python3-pkg-resources (68.1.2-2ubuntu1.3) ...
+#7 14.50 Setting up libprotobuf-lite32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 14.50 Setting up libexpat1:amd64 (2.6.1-2ubuntu0.9) ...
+#7 14.51 Setting up libgraphite2-3:amd64 (1.3.14-2ubuntu0.24.04.1) ...
+#7 14.51 Setting up liblcms2-2:amd64 (2.14-2ubuntu0.1) ...
+#7 14.51 Setting up libsharpyuv0:amd64 (1.3.2-0.4build3) ...
+#7 14.51 Setting up libaom3:amd64 (3.8.2-2ubuntu0.2) ...
+#7 14.51 Setting up libprotobuf32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 14.52 Setting up libxau6:amd64 (1:1.0.9-1build6) ...
+#7 14.52 Setting up imagemagick-6-common (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 14.53 Setting up libsodium23:amd64 (1.0.18-1ubuntu0.24.04.1) ...
+#7 14.53 Setting up libgpm2:amd64 (1.20.7-11) ...
+#7 14.53 Setting up liblerc4:amd64 (4.0.0+ds-4ubuntu2) ...
+#7 14.54 Setting up python3-setuptools (68.1.2-2ubuntu1.3) ...
+#7 14.86 Setting up hicolor-icon-theme (0.17-2) ...
+#7 14.86 Setting up libpython3.12-minimal:amd64 (3.12.3-1ubuntu0.19) ...
+#7 14.86 Setting up libdeflate0:amd64 (1.19-1build1.1) ...
+#7 14.87 Setting up libtinyxml2-10:amd64 (10.0.0+dfsg-2) ...
+#7 14.87 Setting up libprotobuf-c1:amd64 (1.4.1-1ubuntu4) ...
+#7 14.87 Setting up python3-wheel (0.42.0-2) ...
+#7 14.97 Setting up libjbig0:amd64 (2.1-6.1ubuntu2) ...
+#7 14.97 Setting up libprotobuf-c-dev:amd64 (1.4.1-1ubuntu4) ...
+#7 14.97 Setting up python3-pygments (2.17.2+dfsg-1) ...
+#7 15.46 Setting up libglib2.0-0t64:amd64 (2.80.0-6ubuntu3.10) ...
+#7 15.46 No schema files found: doing nothing.
+#7 15.46 Setting up vim-common (2:9.1.0016-1ubuntu7.22) ...
+#7 15.47 Setting up libx11-data (2:1.8.7-1ubuntu0.1) ...
+#7 15.47 Setting up libfribidi0:amd64 (1.0.13-3build1) ...
+#7 15.47 Setting up libimagequant0:amd64 (2.18.0-1build1) ...
+#7 15.47 Setting up fonts-dejavu-mono (2.37-8) ...
+#7 15.48 Setting up libssl-dev:amd64 (3.0.13-0ubuntu3.18) ...
+#7 15.48 Setting up libpng16-16t64:amd64 (1.6.43-5ubuntu0.7) ...
+#7 15.48 Setting up fonts-dejavu-core (2.37-8) ...
+#7 15.50 Setting up python3-pip (24.0+dfsg-1ubuntu1.3) ...
+#7 16.32 Setting up libjpeg-turbo8:amd64 (2.1.5-2ubuntu2) ...
+#7 16.32 Setting up libltdl7:amd64 (2.4.7-7build1) ...
+#7 16.33 Setting up libfftw3-double3:amd64 (3.3.10-1ubuntu3) ...
+#7 16.33 Setting up cppcheck (2.13.0-2ubuntu3) ...
+#7 16.33 Setting up libwebp7:amd64 (1.3.2-0.4build3) ...
+#7 16.33 Setting up zlib1g-dev:amd64 (1:1.3.dfsg-3.1ubuntu2.3) ...
+#7 16.33 Setting up nano (7.2-2ubuntu0.2) ...
+#7 16.34 update-alternatives: using /bin/nano to provide /usr/bin/editor (editor) in auto mode
+#7 16.34 update-alternatives: warning: skip creation of /usr/share/man/man1/editor.1.gz because associated file /usr/share/man/man1/nano.1.gz (of link group editor) doesn't exist
+#7 16.34 update-alternatives: using /bin/nano to provide /usr/bin/pico (pico) in auto mode
+#7 16.34 update-alternatives: warning: skip creation of /usr/share/man/man1/pico.1.gz because associated file /usr/share/man/man1/nano.1.gz (of link group pico) doesn't exist
+#7 16.34 Setting up liblqr-1-0:amd64 (0.4.2-2.1build2) ...
+#7 16.34 Setting up libnl-3-200:amd64 (3.7.0-0.3build1.1) ...
+#7 16.34 Setting up libopenjp2-7:amd64 (2.5.0-2ubuntu0.6) ...
+#7 16.35 Setting up libprotoc32t64:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 16.35 Setting up vim-runtime (2:9.1.0016-1ubuntu7.22) ...
+#7 16.36 Setting up python3-protobuf (3.21.12-8.2ubuntu0.4) ...
+#7 16.49 Setting up openssl (3.0.13-0ubuntu3.18) ...
+#7 16.50 Setting up libwebpmux3:amd64 (1.3.2-0.4build3) ...
+#7 16.50 Setting up libbsd0:amd64 (0.12.1-1build1.1) ...
+#7 16.50 Setting up libjpeg8:amd64 (8c-2ubuntu11) ...
+#7 16.50 Setting up python3.12-minimal (3.12.3-1ubuntu0.19) ...
+#7 16.99 Setting up libxdmcp6:amd64 (1:1.1.3-0ubuntu6) ...
+#7 16.99 Setting up libxcb1:amd64 (1.15-1ubuntu2) ...
+#7 16.99 Setting up libpython3.12-stdlib:amd64 (3.12.3-1ubuntu0.19) ...
+#7 16.99 Setting up protobuf-compiler (3.21.12-8.2ubuntu0.4) ...
+#7 17.00 Setting up fontconfig-config (2.15.0-1.1ubuntu2) ...
+#7 17.09 Setting up libwebpdemux2:amd64 (1.3.2-0.4build3) ...
+#7 17.09 Setting up python3.12 (3.12.3-1ubuntu0.19) ...
+#7 17.73 Setting up libprotobuf-dev:amd64 (3.21.12-8.2ubuntu0.4) ...
+#7 17.73 Setting up protobuf-c-compiler (1.4.1-1ubuntu4) ...
+#7 17.73 Setting up libpython3.12t64:amd64 (3.12.3-1ubuntu0.19) ...
+#7 17.74 Setting up pngquant (2.18.0-1build2) ...
+#7 17.74 Setting up libfreetype6:amd64 (2.13.2+dfsg-1ubuntu0.2) ...
+#7 17.74 Setting up optipng (0.7.8+ds-1build2) ...
+#7 17.74 Setting up libraw23t64:amd64 (0.21.2-2.1ubuntu0.24.04.2) ...
+#7 17.74 Setting up libtiff6:amd64 (4.5.1+git230720-4ubuntu2.7) ...
+#7 17.75 Setting up libnl-genl-3-200:amd64 (3.7.0-0.3build1.1) ...
+#7 17.75 Setting up libx11-6:amd64 (2:1.8.7-1ubuntu0.1) ...
+#7 17.75 Setting up libharfbuzz0b:amd64 (8.3.0-2ubuntu0.1) ...
+#7 17.75 Setting up libfontconfig1:amd64 (2.15.0-1.1ubuntu2) ...
+#7 17.75 Setting up vim (2:9.1.0016-1ubuntu7.22) ...
+#7 17.80 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/ex (ex) in auto mode
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/man1/ex.1.gz because associated file /usr/share/man/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/da/man1/ex.1.gz because associated file /usr/share/man/da/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/de/man1/ex.1.gz because associated file /usr/share/man/de/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/fr/man1/ex.1.gz because associated file /usr/share/man/fr/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/it/man1/ex.1.gz because associated file /usr/share/man/it/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ja/man1/ex.1.gz because associated file /usr/share/man/ja/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/pl/man1/ex.1.gz because associated file /usr/share/man/pl/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ru/man1/ex.1.gz because associated file /usr/share/man/ru/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/tr/man1/ex.1.gz because associated file /usr/share/man/tr/man1/vim.1.gz (of link group ex) doesn't exist
+#7 17.80 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/rview (rview) in auto mode
+#7 17.80 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/rvim (rvim) in auto mode
+#7 17.80 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/vi (vi) in auto mode
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/man1/vi.1.gz because associated file /usr/share/man/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/da/man1/vi.1.gz because associated file /usr/share/man/da/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/de/man1/vi.1.gz because associated file /usr/share/man/de/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/fr/man1/vi.1.gz because associated file /usr/share/man/fr/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/it/man1/vi.1.gz because associated file /usr/share/man/it/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ja/man1/vi.1.gz because associated file /usr/share/man/ja/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/pl/man1/vi.1.gz because associated file /usr/share/man/pl/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ru/man1/vi.1.gz because associated file /usr/share/man/ru/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/tr/man1/vi.1.gz because associated file /usr/share/man/tr/man1/vim.1.gz (of link group vi) doesn't exist
+#7 17.80 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/view (view) in auto mode
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/man1/view.1.gz because associated file /usr/share/man/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/da/man1/view.1.gz because associated file /usr/share/man/da/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/de/man1/view.1.gz because associated file /usr/share/man/de/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/fr/man1/view.1.gz because associated file /usr/share/man/fr/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/it/man1/view.1.gz because associated file /usr/share/man/it/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ja/man1/view.1.gz because associated file /usr/share/man/ja/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/pl/man1/view.1.gz because associated file /usr/share/man/pl/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/ru/man1/view.1.gz because associated file /usr/share/man/ru/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.80 update-alternatives: warning: skip creation of /usr/share/man/tr/man1/view.1.gz because associated file /usr/share/man/tr/man1/vim.1.gz (of link group view) doesn't exist
+#7 17.81 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/vim (vim) in auto mode
+#7 17.81 update-alternatives: using /usr/bin/vim.basic to provide /usr/bin/vimdiff (vimdiff) in auto mode
+#7 17.81 Setting up htop (3.3.0-4build1) ...
+#7 17.81 Setting up libxext6:amd64 (2:1.3.4-1build2) ...
+#7 17.81 Setting up libraqm0:amd64 (0.10.1-1build1) ...
+#7 17.81 Setting up python3-pil:amd64 (10.2.0-1ubuntu1.5) ...
+#7 18.03 Setting up libheif-plugin-aomdec:amd64 (1.17.6-1ubuntu4.11) ...
+#7 18.03 Setting up libheif1:amd64 (1.17.6-1ubuntu4.11) ...
+#7 18.03 Setting up libmagickcore-6.q16-7t64:amd64 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 18.03 Setting up libmagickwand-6.q16-7t64:amd64 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 18.04 Setting up imagemagick-6.q16 (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 18.04 update-alternatives: using /usr/bin/compare-im6.q16 to provide /usr/bin/compare (compare) in auto mode
+#7 18.04 update-alternatives: warning: skip creation of /usr/share/man/man1/compare.1.gz because associated file /usr/share/man/man1/compare-im6.q16.1.gz (of link group compare) doesn't exist
+#7 18.04 update-alternatives: using /usr/bin/compare-im6.q16 to provide /usr/bin/compare-im6 (compare-im6) in auto mode
+#7 18.04 update-alternatives: warning: skip creation of /usr/share/man/man1/compare-im6.1.gz because associated file /usr/share/man/man1/compare-im6.q16.1.gz (of link group compare-im6) doesn't exist
+#7 18.04 update-alternatives: using /usr/bin/animate-im6.q16 to provide /usr/bin/animate (animate) in auto mode
+#7 18.04 update-alternatives: warning: skip creation of /usr/share/man/man1/animate.1.gz because associated file /usr/share/man/man1/animate-im6.q16.1.gz (of link group animate) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/animate-im6.q16 to provide /usr/bin/animate-im6 (animate-im6) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/animate-im6.1.gz because associated file /usr/share/man/man1/animate-im6.q16.1.gz (of link group animate-im6) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/convert-im6.q16 to provide /usr/bin/convert (convert) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/convert.1.gz because associated file /usr/share/man/man1/convert-im6.q16.1.gz (of link group convert) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/convert-im6.q16 to provide /usr/bin/convert-im6 (convert-im6) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/convert-im6.1.gz because associated file /usr/share/man/man1/convert-im6.q16.1.gz (of link group convert-im6) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/composite-im6.q16 to provide /usr/bin/composite (composite) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/composite.1.gz because associated file /usr/share/man/man1/composite-im6.q16.1.gz (of link group composite) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/composite-im6.q16 to provide /usr/bin/composite-im6 (composite-im6) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/composite-im6.1.gz because associated file /usr/share/man/man1/composite-im6.q16.1.gz (of link group composite-im6) doesn't exist
+#7 18.05 update-alternatives: using /usr/bin/conjure-im6.q16 to provide /usr/bin/conjure (conjure) in auto mode
+#7 18.05 update-alternatives: warning: skip creation of /usr/share/man/man1/conjure.1.gz because associated file /usr/share/man/man1/conjure-im6.q16.1.gz (of link group conjure) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/conjure-im6.q16 to provide /usr/bin/conjure-im6 (conjure-im6) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/conjure-im6.1.gz because associated file /usr/share/man/man1/conjure-im6.q16.1.gz (of link group conjure-im6) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/import-im6.q16 to provide /usr/bin/import (import) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/import.1.gz because associated file /usr/share/man/man1/import-im6.q16.1.gz (of link group import) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/import-im6.q16 to provide /usr/bin/import-im6 (import-im6) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/import-im6.1.gz because associated file /usr/share/man/man1/import-im6.q16.1.gz (of link group import-im6) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/identify-im6.q16 to provide /usr/bin/identify (identify) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/identify.1.gz because associated file /usr/share/man/man1/identify-im6.q16.1.gz (of link group identify) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/identify-im6.q16 to provide /usr/bin/identify-im6 (identify-im6) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/identify-im6.1.gz because associated file /usr/share/man/man1/identify-im6.q16.1.gz (of link group identify-im6) doesn't exist
+#7 18.06 update-alternatives: using /usr/bin/stream-im6.q16 to provide /usr/bin/stream (stream) in auto mode
+#7 18.06 update-alternatives: warning: skip creation of /usr/share/man/man1/stream.1.gz because associated file /usr/share/man/man1/stream-im6.q16.1.gz (of link group stream) doesn't exist
+#7 18.07 update-alternatives: using /usr/bin/stream-im6.q16 to provide /usr/bin/stream-im6 (stream-im6) in auto mode
+#7 18.07 update-alternatives: warning: skip creation of /usr/share/man/man1/stream-im6.1.gz because associated file /usr/share/man/man1/stream-im6.q16.1.gz (of link group stream-im6) doesn't exist
+#7 18.07 update-alternatives: using /usr/bin/display-im6.q16 to provide /usr/bin/display (display) in auto mode
+#7 18.07 update-alternatives: warning: skip creation of /usr/share/man/man1/display.1.gz because associated file /usr/share/man/man1/display-im6.q16.1.gz (of link group display) doesn't exist
+#7 18.07 update-alternatives: using /usr/bin/display-im6.q16 to provide /usr/bin/display-im6 (display-im6) in auto mode
+#7 18.07 update-alternatives: warning: skip creation of /usr/share/man/man1/display-im6.1.gz because associated file /usr/share/man/man1/display-im6.q16.1.gz (of link group display-im6) doesn't exist
+#7 18.07 update-alternatives: using /usr/bin/montage-im6.q16 to provide /usr/bin/montage (montage) in auto mode
+#7 18.07 update-alternatives: warning: skip creation of /usr/share/man/man1/montage.1.gz because associated file /usr/share/man/man1/montage-im6.q16.1.gz (of link group montage) doesn't exist
+#7 18.07 update-alternatives: using /usr/bin/montage-im6.q16 to provide /usr/bin/montage-im6 (montage-im6) in auto mode
+#7 18.07 update-alternatives: warning: skip creation of /usr/share/man/man1/montage-im6.1.gz because associated file /usr/share/man/man1/montage-im6.q16.1.gz (of link group montage-im6) doesn't exist
+#7 18.08 update-alternatives: using /usr/bin/mogrify-im6.q16 to provide /usr/bin/mogrify (mogrify) in auto mode
+#7 18.08 update-alternatives: warning: skip creation of /usr/share/man/man1/mogrify.1.gz because associated file /usr/share/man/man1/mogrify-im6.q16.1.gz (of link group mogrify) doesn't exist
+#7 18.08 update-alternatives: using /usr/bin/mogrify-im6.q16 to provide /usr/bin/mogrify-im6 (mogrify-im6) in auto mode
+#7 18.08 update-alternatives: warning: skip creation of /usr/share/man/man1/mogrify-im6.1.gz because associated file /usr/share/man/man1/mogrify-im6.q16.1.gz (of link group mogrify-im6) doesn't exist
+#7 18.08 Setting up imagemagick (8:6.9.12.98+dfsg1-5.2build2) ...
+#7 18.08 Processing triggers for libc-bin (2.39-0ubuntu8.8) ...
+#7 DONE 20.4s
+
+#8 [3/9] RUN pip3 install --no-cache-dir --break-system-packages     "pyelftools==0.29"     "clang-format==19.1.5"
+#8 0.438 Collecting pyelftools==0.29
+#8 0.506   Downloading pyelftools-0.29-py2.py3-none-any.whl.metadata (408 bytes)
+#8 0.604 Collecting clang-format==19.1.5
+#8 0.614   Downloading clang_format-19.1.5-py2.py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.7 kB)
+#8 0.628 Downloading pyelftools-0.29-py2.py3-none-any.whl (174 kB)
+#8 0.650    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 174.3/174.3 kB 7.9 MB/s eta 0:00:00
+#8 0.661 Downloading clang_format-19.1.5-py2.py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (1.7 MB)
+#8 0.688    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.7/1.7 MB 68.0 MB/s eta 0:00:00
+#8 0.711 Installing collected packages: pyelftools, clang-format
+#8 0.824 Successfully installed clang-format-19.1.5 pyelftools-0.29
+#8 0.824 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+#8 DONE 0.9s
+
+#9 [4/9] RUN cd /tmp &&     wget https://github.com/nanopb/nanopb/archive/refs/tags/0.4.8.tar.gz &&     echo "3f78bf63722a810edb6da5ab5f0e76c7db13a961c2aad4ab49296e3095d0d830  0.4.8.tar.gz" | sha256sum -c --status &&     tar -xzf 0.4.8.tar.gz &&     cd nanopb-0.4.8 &&     mkdir build && cd build &&     cmake ..         -DCMAKE_INSTALL_PREFIX=/usr/local/vitasdk/arm-vita-eabi         -DCMAKE_TOOLCHAIN_FILE=/usr/local/vitasdk/share/vita.toolchain.cmake         -Dnanopb_BUILD_GENERATOR=OFF         -DCMAKE_BUILD_TYPE=Release &&     make &&     make install &&     rm -rf /tmp/nanopb-0.4.8*
+#9 0.112 --2026-12-22 21:58:59--  https://github.com/nanopb/nanopb/archive/refs/tags/0.4.8.tar.gz
+#9 0.131 Resolving github.com (github.com)... 172.170.96.146
+#9 0.133 Connecting to github.com (github.com)|172.170.96.146|:443... connected.
+#9 0.139 HTTP request sent, awaiting response... 302 Found
+#9 0.222 Location: https://codeload.github.com/nanopb/nanopb/tar.gz/refs/tags/0.4.8 [following]
+#9 0.222 --2026-12-22 21:58:59--  https://codeload.github.com/nanopb/nanopb/tar.gz/refs/tags/0.4.8
+#9 0.222 Resolving codeload.github.com (codeload.github.com)... 140.82.112.9
+#9 0.238 Connecting to codeload.github.com (codeload.github.com)|140.82.112.9|:443... connected.
+#9 0.300 HTTP request sent, awaiting response... 200 OK
+#9 0.441 Length: unspecified [application/x-gzip]
+#9 0.441 Saving to: '0.4.8.tar.gz'
+#9 0.441 
+#9 0.441      0K .......... .......... .......... .......... ..........  850K
+#9 0.500     50K .......... .......... .......... .......... .......... 1.64M
+#9 0.530    100K .......... .......... .......... .......... .......... 1.65M
+#9 0.559    150K .......... .......... .......... .......... .......... 1.64M
+#9 0.589    200K .......... .......... .......... .......... ..........  113M
+#9 0.590    250K .......... .......... .......... .......... ..........  360M
+#9 0.590    300K .......... .......... .......... .......... ..........  432M
+#9 0.590    350K .......... .......... .......... .......... .......... 1.66M
+#9 0.619    400K .......... .......... .......... .......... ..........  102M
+#9 0.620    450K .......... .......... .......... .......... ..........  158M
+#9 0.620    500K .......... .......... .......... .......... ..........  155M
+#9 0.620    550K .......... .......... .......... .......... ..........  152M
+#9 0.621    600K .......... .......... .......... .......... ..........  189M
+#9 0.621    650K .......... .......... .......... .......... ..........  144M
+#9 0.621    700K .......... .......... .......... .......... .......... 1.84M
+#9 0.648    750K .......... .......... .......... .......... .......... 90.1M
+#9 0.649    800K .......... .......... .......... .......... ..........  169M
+#9 0.649    850K .......... .......... .......... .......... ..........  334M
+#9 0.649    900K .......... .......... .......... .......... ..........  403M
+#9 0.649    950K .......... .......... .......... .......... ..........  418M
+#9 0.649   1000K .......... .......... .......... .......... ..........  456M
+#9 0.649   1050K .......... .......... .......... .......... ..........  429M
+#9 0.650   1100K .......... .......... .......... ......                 494M=0.2s
+#9 0.650 
+#9 0.650 2026-12-22 21:59:00 (5.33 MB/s) - '0.4.8.tar.gz' saved [1163452]
+#9 0.650 
+#9 0.743 -- The C compiler identification is GNU 15.2.0
+#9 0.756 -- Detecting C compiler ABI info
+#9 0.831 -- Detecting C compiler ABI info - done
+#9 0.841 -- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+#9 0.842 -- Detecting C compile features
+#9 0.842 -- Detecting C compile features - done
+#9 0.916 -- Found Python: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+#9 0.916 -- Python install dir: /usr/local/lib/python3.12/dist-packages
+#9 0.917 -- Configuring done (0.2s)
+#9 0.919 -- Generating done (0.0s)
+#9 0.919 -- Build files have been written to: /tmp/nanopb-0.4.8/build
+#9 0.945 [ 25%] Building C object CMakeFiles/protobuf-nanopb-static.dir/pb_common.c.obj
+#9 1.470 [ 50%] Building C object CMakeFiles/protobuf-nanopb-static.dir/pb_encode.c.obj
+#9 2.356 [ 75%] Building C object CMakeFiles/protobuf-nanopb-static.dir/pb_decode.c.obj
+#9 3.258 [100%] Linking C static library libprotobuf-nanopb.a
+#9 3.278 [100%] Built target protobuf-nanopb-static
+#9 3.309 [100%] Built target protobuf-nanopb-static
+#9 3.319 Install the project...
+#9 3.324 -- Install configuration: "Release"
+#9 3.324 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/libprotobuf-nanopb.a
+#9 3.325 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/nanopb/nanopb-targets.cmake
+#9 3.325 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/nanopb/nanopb-targets-release.cmake
+#9 3.325 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/nanopb/nanopb-config.cmake
+#9 3.325 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/nanopb/nanopb-config-version.cmake
+#9 3.325 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/nanopb/pb.h
+#9 3.326 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/nanopb/pb_common.h
+#9 3.326 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/nanopb/pb_encode.h
+#9 3.326 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/nanopb/pb_decode.h
+#9 DONE 3.4s
+
+#10 [5/9] RUN cd /tmp &&     wget https://github.com/json-c/json-c/archive/refs/tags/json-c-0.17-20230812.tar.gz &&     echo "024d302a3aadcbf9f78735320a6d5aedf8b77876c8ac8bbb95081ca55054c7eb  json-c-0.17-20230812.tar.gz" | sha256sum -c --status &&     tar -xzf json-c-0.17-20230812.tar.gz &&     cd json-c-json-c-0.17-20230812 &&     mkdir build && cd build &&     cmake ..         -DCMAKE_INSTALL_PREFIX=/usr/local/vitasdk/arm-vita-eabi         -DCMAKE_TOOLCHAIN_FILE=/usr/local/vitasdk/share/vita.toolchain.cmake         -DCMAKE_POSITION_INDEPENDENT_CODE=OFF         -DCMAKE_C_FLAGS=-fno-pic         -DDISABLE_STATIC_FPIC=ON         -DBUILD_SHARED_LIBS=OFF         -DBUILD_TESTING=OFF         -DBUILD_APPS=OFF         -DHAVE_SNPRINTF=ON         -DHAVE_VSNPRINTF=ON         -DHAVE_VASPRINTF=ON         -DHAVE___THREAD=OFF         -DHAVE_DECL_ISINF=ON         -DHAVE_DECL_ISNAN=ON         -DHAVE_DECL_INFINITY=ON         -DHAVE_DECL_NAN=ON         -DDISABLE_WERROR=ON         -DCMAKE_BUILD_TYPE=Release &&     make &&     make install &&     rm -rf /tmp/json-c-json-c-0.17-20230812*
+#10 0.116 --2026-12-22 21:59:03--  https://github.com/json-c/json-c/archive/refs/tags/json-c-0.17-20230812.tar.gz
+#10 0.133 Resolving github.com (github.com)... 140.82.114.3
+#10 0.146 Connecting to github.com (github.com)|140.82.114.3|:443... connected.
+#10 0.195 HTTP request sent, awaiting response... 302 Found
+#10 0.333 Location: https://codeload.github.com/json-c/json-c/tar.gz/refs/tags/json-c-0.17-20230812 [following]
+#10 0.333 --2026-12-22 21:59:03--  https://codeload.github.com/json-c/json-c/tar.gz/refs/tags/json-c-0.17-20230812
+#10 0.333 Resolving codeload.github.com (codeload.github.com)... 140.82.113.9
+#10 0.335 Connecting to codeload.github.com (codeload.github.com)|140.82.113.9|:443... connected.
+#10 0.383 HTTP request sent, awaiting response... 200 OK
+#10 0.459 Length: 364529 (356K) [application/x-gzip]
+#10 0.459 Saving to: 'json-c-0.17-20230812.tar.gz'
+#10 0.459 
+#10 0.459      0K .......... .......... .......... .......... .......... 14% 1.11M 0s
+#10 0.504     50K .......... .......... .......... .......... .......... 28% 2.19M 0s
+#10 0.526    100K .......... .......... .......... .......... .......... 42% 5.33M 0s
+#10 0.535    150K .......... .......... .......... .......... .......... 56% 3.75M 0s
+#10 0.548    200K .......... .......... .......... .......... .......... 70% 5.33M 0s
+#10 0.557    250K .......... .......... .......... .......... .......... 84% 3.72M 0s
+#10 0.570    300K .......... .......... .......... .......... .......... 98%  398M 0s
+#10 0.570    350K .....                                                 100%  124M=0.1s
+#10 0.570 
+#10 0.571 2026-12-22 21:59:03 (3.13 MB/s) - 'json-c-0.17-20230812.tar.gz' saved [364529/364529]
+#10 0.571 
+#10 0.650 -- The C compiler identification is GNU 15.2.0
+#10 0.663 -- Detecting C compiler ABI info
+#10 0.738 -- Detecting C compiler ABI info - done
+#10 0.749 -- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+#10 0.749 -- Detecting C compile features
+#10 0.749 -- Detecting C compile features - done
+#10 0.757 -- Looking for fcntl.h
+#10 0.831 -- Looking for fcntl.h - found
+#10 0.832 -- Looking for inttypes.h
+#10 0.901 -- Looking for inttypes.h - found
+#10 0.901 -- Looking for stdarg.h
+#10 0.967 -- Looking for stdarg.h - found
+#10 0.967 -- Looking for strings.h
+#10 1.036 -- Looking for strings.h - found
+#10 1.038 -- Looking for string.h
+#10 1.108 -- Looking for string.h - found
+#10 1.108 -- Looking for syslog.h
+#10 1.142 -- Looking for syslog.h - not found
+#10 1.142 -- Looking for 4 include files stdlib.h, ..., float.h
+#10 1.217 -- Looking for 4 include files stdlib.h, ..., float.h - found
+#10 1.219 -- Looking for unistd.h
+#10 1.290 -- Looking for unistd.h - found
+#10 1.290 -- Looking for sys/types.h
+#10 1.361 -- Looking for sys/types.h - found
+#10 1.361 -- Looking for sys/resource.h
+#10 1.438 -- Looking for sys/resource.h - found
+#10 1.438 -- Looking for dlfcn.h
+#10 1.507 -- Looking for dlfcn.h - found
+#10 1.507 -- Looking for endian.h
+#10 1.541 -- Looking for endian.h - not found
+#10 1.542 -- Looking for limits.h
+#10 1.608 -- Looking for limits.h - found
+#10 1.608 -- Looking for locale.h
+#10 1.678 -- Looking for locale.h - found
+#10 1.678 -- Looking for memory.h
+#10 1.752 -- Looking for memory.h - found
+#10 1.752 -- Looking for stdint.h
+#10 1.821 -- Looking for stdint.h - found
+#10 1.821 -- Looking for stdlib.h
+#10 1.895 -- Looking for stdlib.h - found
+#10 1.895 -- Looking for sys/cdefs.h
+#10 1.963 -- Looking for sys/cdefs.h - found
+#10 1.963 -- Looking for sys/param.h
+#10 2.033 -- Looking for sys/param.h - found
+#10 2.033 -- Looking for sys/random.h
+#10 2.066 -- Looking for sys/random.h - not found
+#10 2.066 -- Looking for sys/stat.h
+#10 2.142 -- Looking for sys/stat.h - found
+#10 2.142 -- Looking for xlocale.h
+#10 2.175 -- Looking for xlocale.h - not found
+#10 2.176 -- Looking for _isnan
+#10 2.210 -- Looking for _isnan - not found
+#10 2.210 -- Looking for _finite
+#10 2.244 -- Looking for _finite - not found
+#10 2.245 -- Looking for _doprnt
+#10 2.288 -- Looking for _doprnt - not found
+#10 2.289 -- Looking for vprintf
+#10 2.372 -- Looking for vprintf - found
+#10 2.372 -- Looking for arc4random
+#10 2.447 -- Looking for arc4random - found
+#10 2.447 -- Looking for open
+#10 2.524 -- Looking for open - found
+#10 2.525 -- Looking for realloc
+#10 2.599 -- Looking for realloc - found
+#10 2.599 -- Looking for setlocale
+#10 2.670 -- Looking for setlocale - found
+#10 2.670 -- Looking for uselocale
+#10 2.741 -- Looking for uselocale - found
+#10 2.742 CMake Warning (dev) at CMakeLists.txt:202 (exec_program):
+#10 2.742   Policy CMP0153 is not set: The exec_program command should not be called.
+#10 2.742   Run "cmake --help-policy CMP0153" for policy details.  Use the cmake_policy
+#10 2.742   command to set the policy and suppress this warning.
+#10 2.742 
+#10 2.742   Use execute_process() instead.
+#10 2.742 This warning is for project developers.  Use -Wno-dev to suppress it.
+#10 2.742 
+#10 2.744 -- Looking for strcasecmp
+#10 2.814 -- Looking for strcasecmp - found
+#10 2.814 -- Looking for strncasecmp
+#10 2.885 -- Looking for strncasecmp - found
+#10 2.886 -- Looking for strdup
+#10 2.958 -- Looking for strdup - found
+#10 2.958 -- Looking for strerror
+#10 3.030 -- Looking for strerror - found
+#10 3.030 -- Looking for getrusage
+#10 3.108 -- Looking for getrusage - found
+#10 3.108 -- Looking for strtoll
+#10 3.186 -- Looking for strtoll - found
+#10 3.187 -- Looking for strtoull
+#10 3.262 -- Looking for strtoull - found
+#10 3.262 -- Looking for stddef.h
+#10 3.329 -- Looking for stddef.h - found
+#10 3.329 -- Check size of int
+#10 3.404 -- Check size of int - done
+#10 3.405 -- Check size of int64_t
+#10 3.482 -- Check size of int64_t - done
+#10 3.483 -- Check size of long
+#10 3.559 -- Check size of long - done
+#10 3.559 -- Check size of long long
+#10 3.636 -- Check size of long long - done
+#10 3.637 -- Check size of size_t
+#10 3.715 -- Check size of size_t - done
+#10 3.715 -- Check size of ssize_t
+#10 3.795 -- Check size of ssize_t - done
+#10 3.795 -- Performing Test HAS_GNU_WARNING_LONG
+#10 3.829 -- Performing Test HAS_GNU_WARNING_LONG - Failed
+#10 3.829 -- Performing Test HAVE_ATOMIC_BUILTINS
+#10 3.895 -- Performing Test HAVE_ATOMIC_BUILTINS - Success
+#10 3.896 -- Wrote /tmp/json-c-json-c-0.17-20230812/build/config.h
+#10 3.896 -- Wrote /tmp/json-c-json-c-0.17-20230812/build/json_config.h
+#10 3.896 -- Performing Test REENTRANT_WORKS
+#10 3.967 -- Performing Test REENTRANT_WORKS - Success
+#10 3.967 -- Performing Test BSYMBOLIC_WORKS
+#10 4.032 -- Performing Test BSYMBOLIC_WORKS - Success
+#10 4.033 -- Performing Test VERSION_SCRIPT_WORKS
+#10 4.100 -- Performing Test VERSION_SCRIPT_WORKS - Success
+#10 4.104 -- Could NOT find Doxygen (missing: DOXYGEN_EXECUTABLE) 
+#10 4.104 Warning: doxygen not found, the 'doc' target will not be included
+#10 4.105 -- Configuring done (3.5s)
+#10 4.110 -- Generating done (0.0s)
+#10 4.111 -- Build files have been written to: /tmp/json-c-json-c-0.17-20230812/build
+#10 4.136 [  6%] Building C object CMakeFiles/json-c.dir/arraylist.c.obj
+#10 4.342 [ 13%] Building C object CMakeFiles/json-c.dir/debug.c.obj
+#10 4.408 [ 20%] Building C object CMakeFiles/json-c.dir/json_c_version.c.obj
+#10 4.440 [ 26%] Building C object CMakeFiles/json-c.dir/json_object.c.obj
+#10 5.572 [ 33%] Building C object CMakeFiles/json-c.dir/json_object_iterator.c.obj
+#10 5.641 [ 40%] Building C object CMakeFiles/json-c.dir/json_tokener.c.obj
+#10 7.169 [ 46%] Building C object CMakeFiles/json-c.dir/json_util.c.obj
+#10 7.349 [ 53%] Building C object CMakeFiles/json-c.dir/json_visit.c.obj
+#10 7.468 [ 60%] Building C object CMakeFiles/json-c.dir/linkhash.c.obj
+#10 7.780 [ 66%] Building C object CMakeFiles/json-c.dir/printbuf.c.obj
+#10 7.912 [ 73%] Building C object CMakeFiles/json-c.dir/random_seed.c.obj
+#10 7.960 [ 80%] Building C object CMakeFiles/json-c.dir/strerror_override.c.obj
+#10 8.054 [ 86%] Building C object CMakeFiles/json-c.dir/json_pointer.c.obj
+#10 8.285 [ 93%] Building C object CMakeFiles/json-c.dir/json_patch.c.obj
+#10 8.494 [100%] Linking C static library libjson-c.a
+#10 8.516 [100%] Built target json-c
+#10 8.550 [100%] Built target json-c
+#10 8.560 Install the project...
+#10 8.565 -- Install configuration: "Release"
+#10 8.565 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/libjson-c.a
+#10 8.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/json-c/json-c-targets.cmake
+#10 8.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/json-c/json-c-targets-release.cmake
+#10 8.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/json-c/json-c-config.cmake
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_config.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/arraylist.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/debug.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_c_version.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_inttypes.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_object.h
+#10 8.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_object_iterator.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_tokener.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_types.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_util.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_visit.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/linkhash.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/printbuf.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_pointer.h
+#10 8.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/json-c/json_patch.h
+#10 DONE 8.6s
+
+#11 [6/9] COPY third-party/vita-stubs/ /tmp/vita-stubs/
+#11 DONE 0.0s
+
+#12 [7/9] RUN cd /tmp &&     wget https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_3.tar.gz &&     echo "8cf2c833b3e76fc4893ff29c2a376e3394962449e5970e373c0a91421724d222  miniupnpc_2_3_3.tar.gz" | sha256sum -c --status &&     tar -xzf miniupnpc_2_3_3.tar.gz &&     cd miniupnp-miniupnpc_2_3_3/miniupnpc &&     sed -i '/set(CMAKE_POSITION_INDEPENDENT_CODE ON)/d' CMakeLists.txt &&     mkdir build && cd build &&     cmake ..         -DCMAKE_INSTALL_PREFIX=/usr/local/vitasdk/arm-vita-eabi         -DCMAKE_TOOLCHAIN_FILE=/usr/local/vitasdk/share/vita.toolchain.cmake         -DUPNPC_BUILD_STATIC=ON         -DUPNPC_BUILD_SHARED=OFF         -DUPNPC_BUILD_TESTS=OFF         -DUPNPC_BUILD_SAMPLE=OFF         -DNO_GETADDRINFO=ON         -DCMAKE_POSITION_INDEPENDENT_CODE=OFF         -DCMAKE_C_FLAGS="-fno-pic -I/tmp/vita-stubs -Wno-error -DNEED_STRUCT_IP_MREQN"         -DCMAKE_BUILD_TYPE=Release &&     make &&     make install &&     rm -rf /tmp/miniupnpc_2_3_3.tar.gz /tmp/miniupnp-miniupnpc_2_3_3*
+#12 0.112 --2026-12-22 21:59:11--  https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_3.tar.gz
+#12 0.129 Resolving github.com (github.com)... 140.82.114.4
+#12 0.133 Connecting to github.com (github.com)|140.82.114.4|:443... connected.
+#12 0.182 HTTP request sent, awaiting response... 302 Found
+#12 0.312 Location: https://codeload.github.com/miniupnp/miniupnp/tar.gz/refs/tags/miniupnpc_2_3_3 [following]
+#12 0.313 --2026-12-22 21:59:11--  https://codeload.github.com/miniupnp/miniupnp/tar.gz/refs/tags/miniupnpc_2_3_3
+#12 0.313 Resolving codeload.github.com (codeload.github.com)... 4.249.131.168
+#12 0.315 Connecting to codeload.github.com (codeload.github.com)|4.249.131.168|:443... connected.
+#12 0.325 HTTP request sent, awaiting response... 200 OK
+#12 0.431 Length: unspecified [application/x-gzip]
+#12 0.432 Saving to: 'miniupnpc_2_3_3.tar.gz'
+#12 0.432 
+#12 0.432      0K .......... .......... .......... .......... ..........  159M
+#12 0.432     50K .......... .......... .......... .......... ..........  105M
+#12 0.432    100K .......... .......... .......... .......... .......... 75.0M
+#12 0.433    150K .......... .......... .......... .......... .......... 69.5M
+#12 0.434    200K .......... .......... .......... .......... .......... 89.1M
+#12 0.434    250K .......... .......... .......... .......... .......... 1.69M
+#12 0.463    300K .......... .......... .......... .......... .......... 80.8M
+#12 0.464    350K .......... .......... .......... .......... .......... 85.1M
+#12 0.464    400K .......... .......... .......... .......... ..........  126M
+#12 0.465    450K .......... .......... .......... .......... ..........  134M
+#12 0.465    500K .......... .......... ..........                        206M=0.03s
+#12 0.465 
+#12 0.465 2026-12-22 21:59:11 (15.4 MB/s) - 'miniupnpc_2_3_3.tar.gz' saved [543528]
+#12 0.465 
+#12 0.549 -- The C compiler identification is GNU 15.2.0
+#12 0.561 -- Detecting C compiler ABI info
+#12 0.636 -- Detecting C compiler ABI info - done
+#12 0.647 -- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+#12 0.647 -- Detecting C compile features
+#12 0.647 -- Detecting C compile features - done
+#12 0.650 -- Configuring done (0.2s)
+#12 0.653 -- Generating done (0.0s)
+#12 0.653 -- Build files have been written to: /tmp/miniupnp-miniupnpc_2_3_3/miniupnpc/build
+#12 0.678 [  6%] Building C object CMakeFiles/libminiupnpc-static.dir/src/igd_desc_parse.c.obj
+#12 0.769 [ 13%] Building C object CMakeFiles/libminiupnpc-static.dir/src/miniupnpc.c.obj
+#12 1.539 [ 20%] Building C object CMakeFiles/libminiupnpc-static.dir/src/minixml.c.obj
+#12 1.801 [ 26%] Building C object CMakeFiles/libminiupnpc-static.dir/src/minisoap.c.obj
+#12 1.868 [ 33%] Building C object CMakeFiles/libminiupnpc-static.dir/src/minissdpc.c.obj
+#12 2.401 [ 40%] Building C object CMakeFiles/libminiupnpc-static.dir/src/miniwget.c.obj
+#12 2.441 In file included from /tmp/miniupnp-miniupnpc_2_3_3/miniupnpc/src/miniwget.c:12:
+#12 2.441 /tmp/miniupnp-miniupnpc_2_3_3/miniupnpc/src/miniwget.c: In function 'getHTTPResponse':
+#12 2.441 /tmp/miniupnp-miniupnpc_2_3_3/miniupnpc/src/miniwget.c:253:66: warning: array subscript has type 'char' [-Wchar-subscripts]
+#12 2.441   253 |                                         while(i<n && isxdigit(buf[i])
+#12 2.441       |                                                               ~~~^~~
+#12 3.268 [ 46%] Building C object CMakeFiles/libminiupnpc-static.dir/src/upnpcommands.c.obj
+#12 3.905 [ 53%] Building C object CMakeFiles/libminiupnpc-static.dir/src/upnpdev.c.obj
+#12 3.948 [ 60%] Building C object CMakeFiles/libminiupnpc-static.dir/src/upnpreplyparse.c.obj
+#12 4.055 [ 66%] Building C object CMakeFiles/libminiupnpc-static.dir/src/upnperrors.c.obj
+#12 4.118 [ 73%] Building C object CMakeFiles/libminiupnpc-static.dir/src/connecthostport.c.obj
+#12 4.218 [ 80%] Building C object CMakeFiles/libminiupnpc-static.dir/src/portlistingparse.c.obj
+#12 4.357 [ 86%] Building C object CMakeFiles/libminiupnpc-static.dir/src/receivedata.c.obj
+#12 4.425 [ 93%] Building C object CMakeFiles/libminiupnpc-static.dir/src/addr_is_reserved.c.obj
+#12 4.496 [100%] Linking C static library libminiupnpc.a
+#12 4.516 [100%] Built target libminiupnpc-static
+#12 4.550 [100%] Built target libminiupnpc-static
+#12 4.561 Install the project...
+#12 4.566 -- Install configuration: "Release"
+#12 4.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/miniupnpc/miniupnpc-private.cmake
+#12 4.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/libminiupnpc.a
+#12 4.566 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/miniupnpc/libminiupnpc-static.cmake
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/miniupnpc/libminiupnpc-static-release.cmake
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/miniupnpc.h
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/miniwget.h
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/upnpcommands.h
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/igd_desc_parse.h
+#12 4.567 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/upnpreplyparse.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/upnperrors.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/upnpdev.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/miniupnpctypes.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/portlistingparse.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/include/miniupnpc/miniupnpc_declspec.h
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/cmake/miniupnpc/miniupnpc-config.cmake
+#12 4.568 -- Installing: /usr/local/vitasdk/arm-vita-eabi/lib/pkgconfig/miniupnpc.pc
+#12 4.569 -- Installing: /usr/local/vitasdk/arm-vita-eabi/share/man/man3/miniupnpc.3
+#12 4.569 -- Installing: /usr/local/vitasdk/arm-vita-eabi/bin/external-ip.sh
+#12 DONE 4.6s
+
+#13 [8/9] WORKDIR /build/git
+#13 DONE 0.0s
+
+#14 [9/9] RUN mkdir -p /build/git && chown -R vitasdk:vitasdk /build
+#14 DONE 0.1s
+
+#15 exporting to image
+#15 exporting layers
+#15 exporting layers 6.7s done
+#15 exporting manifest sha256:137be1bac94520a7dde2c6664e66c984dc5d289eb487a033f33b27862d149db8 done
+#15 exporting config sha256:fa44ac18c0a888099d9808be54a3aa87d8751d340f52148b259120ab97b30861 done
+#15 exporting attestation manifest sha256:363f75f0b7c45296423df3cb48df6453454f1e1754a261d4b21f1f39a8597395 done
+#15 exporting manifest list sha256:3a60b9ea83d3798f69baf3d3a7b55d182d62fac64103097ff4dfb2a957d91362 done
+#15 naming to docker.io/library/vitaki-fork-dev:latest done
+#15 unpacking to docker.io/library/vitaki-fork-dev:latest
+#15 unpacking to docker.io/library/vitaki-fork-dev:latest 1.2s done
+#15 DONE 8.0s
+[0;32m[SUCCESS][0m Custom Docker image built successfully
+[0;34m[INFO][0m Build directory: ./build
+[0;34m[INFO][0m Building VitaRPS5 (release mode)...
+[0;34m[INFO][0m Generating version header...
+[0;34m[INFO][0m Version header generated: v0.1.28
+Setting up build environment...
+Running CMake with Vita enabled...
+-- The C compiler identification is GNU 15.2.0
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/local/vitasdk/bin/arm-vita-eabi-g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1") 
+-- Checking for one of the modules 'speexdsp'
+-- Checking for module 'speexdsp'
+--   Package 'speexdsp', required by 'virtual:world', not found
+-- Speex DSP not found echo cancelling and noise suppression disabled
+CMake Warning (dev) at CMakeLists.txt:139 (find_package):
+  Policy CMP0148 is not set: The FindPythonInterp and FindPythonLibs modules
+  are removed.  Run "cmake --help-policy CMP0148" for policy details.  Use
+  the cmake_policy command to set the policy and suppress this warning.
+
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Found PythonInterp: /usr/bin/python3 (found suitable version "3.12.3", minimum required is "3") 
+-- Found Python: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Python install dir: /usr/local/lib/python3.12/dist-packages
+-- Using CMake version 3.28.3
+-- curl version=[8.5.0-DEV]
+-- Performing Test OPT_Wdouble_promotion
+-- Performing Test OPT_Wdouble_promotion - Success
+-- Performing Test OPT_Wenum_conversion
+-- Performing Test OPT_Wenum_conversion - Success
+-- Performing Test OPT_Wpragmas
+-- Performing Test OPT_Wpragmas - Success
+-- Performing Test OPT_Wunused_const_variable
+-- Performing Test OPT_Wunused_const_variable - Success
+-- Picky compiler options: -W -Wall -pedantic -Wbad-function-cast -Wconversion -Winline -Wmissing-declarations -Wmissing-prototypes -Wnested-externs -Wno-long-long -Wno-multichar -Wpointer-arith -Wshadow -Wsign-compare -Wundef -Wunused -Wwrite-strings -Waddress -Wattributes -Wcast-align -Wdeclaration-after-statement -Wdiv-by-zero -Wempty-body -Wendif-labels -Wfloat-equal -Wformat-security -Wignored-qualifiers -Wmissing-field-initializers -Wmissing-noreturn -Wno-format-nonliteral -Wno-sign-conversion -Wno-system-headers -Wredundant-decls -Wold-style-definition -Wstrict-prototypes -Wtype-limits -Wunreachable-code -Wunused-parameter -Wvla -Wclobbered -Wmissing-parameter-type -Wold-style-declaration -Wstrict-aliasing=3 -Wformat=2 -Warray-bounds=2 -ftree-vrp -Wduplicated-cond -Wnull-dereference -fdelete-null-pointer-checks -Wshift-negative-value -Wshift-overflow=2 -Walloc-zero -Wduplicated-branches -Wformat-overflow=2 -Wformat-truncation=2 -Wrestrict -Warith-conversion -Wdouble-promotion -Wenum-conversion -Wpragmas -Wunused-const-variable
+-- Performing Test HAVE_SOCKADDR_IN6_SIN6_ADDR
+-- Performing Test HAVE_SOCKADDR_IN6_SIN6_ADDR - Success
+-- Performing Test HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID
+-- Performing Test HAVE_SOCKADDR_IN6_SIN6_SCOPE_ID - Success
+-- Found Perl: /usr/bin/perl (found version "5.38.2") 
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed
+-- Looking for pthread_create in pthreads
+-- Looking for pthread_create in pthreads - not found
+-- Looking for pthread_create in pthread
+-- Looking for pthread_create in pthread - found
+-- Found Threads: TRUE  
+-- Looking for connect in socket
+-- Looking for connect in socket - not found
+-- Looking for gethostname
+-- Looking for gethostname - found
+-- Found OpenSSL: /usr/local/vitasdk/arm-vita-eabi/lib/libcrypto.a (found version "1.1.1t")  
+-- Looking for OPENSSL_IS_BORINGSSL
+-- Looking for OPENSSL_IS_BORINGSSL - not found
+-- Looking for OPENSSL_IS_AWSLC
+-- Looking for OPENSSL_IS_AWSLC - not found
+-- Found ZLIB: /usr/local/vitasdk/arm-vita-eabi/lib/libz.a (found version "1.3.2")  
+-- Looking for SSL_set0_wbio
+-- Looking for SSL_set0_wbio - not found
+-- Looking for SSL_CTX_set_srp_username
+-- Looking for SSL_CTX_set_srp_username - not found
+-- Looking for idn2_lookup_ul in idn2
+-- Looking for idn2_lookup_ul in idn2 - not found
+-- Could NOT find LibPSL (missing: LIBPSL_LIBRARY LIBPSL_INCLUDE_DIR) 
+-- Could NOT find LibSSH2 (missing: LIBSSH2_LIBRARY LIBSSH2_INCLUDE_DIR) 
+-- Performing Test USE_UNIX_SOCKETS
+-- Performing Test USE_UNIX_SOCKETS - Failed
+-- Looking for include file sys/filio.h
+-- Looking for include file sys/filio.h - not found
+-- Looking for include file sys/wait.h
+-- Looking for include file sys/wait.h - found
+-- Looking for include files sys/wait.h, sys/ioctl.h
+-- Looking for include files sys/wait.h, sys/ioctl.h - not found
+-- Looking for include files sys/wait.h, sys/param.h
+-- Looking for include files sys/wait.h, sys/param.h - found
+-- Looking for 3 include files sys/wait.h, ..., sys/poll.h
+-- Looking for 3 include files sys/wait.h, ..., sys/poll.h - found
+-- Looking for 4 include files sys/wait.h, ..., sys/resource.h
+-- Looking for 4 include files sys/wait.h, ..., sys/resource.h - found
+-- Looking for 5 include files sys/wait.h, ..., sys/select.h
+-- Looking for 5 include files sys/wait.h, ..., sys/select.h - found
+-- Looking for 6 include files sys/wait.h, ..., sys/socket.h
+-- Looking for 6 include files sys/wait.h, ..., sys/socket.h - found
+-- Looking for 7 include files sys/wait.h, ..., sys/sockio.h
+-- Looking for 7 include files sys/wait.h, ..., sys/sockio.h - not found
+-- Looking for 7 include files sys/wait.h, ..., sys/stat.h
+-- Looking for 7 include files sys/wait.h, ..., sys/stat.h - found
+-- Looking for 8 include files sys/wait.h, ..., sys/time.h
+-- Looking for 8 include files sys/wait.h, ..., sys/time.h - found
+-- Looking for 9 include files sys/wait.h, ..., sys/types.h
+-- Looking for 9 include files sys/wait.h, ..., sys/types.h - found
+-- Looking for 10 include files sys/wait.h, ..., sys/un.h
+-- Looking for 10 include files sys/wait.h, ..., sys/un.h - not found
+-- Looking for 10 include files sys/wait.h, ..., sys/utime.h
+-- Looking for 10 include files sys/wait.h, ..., sys/utime.h - found
+-- Looking for 11 include files sys/wait.h, ..., sys/xattr.h
+-- Looking for 11 include files sys/wait.h, ..., sys/xattr.h - not found
+-- Looking for 11 include files sys/wait.h, ..., arpa/inet.h
+-- Looking for 11 include files sys/wait.h, ..., arpa/inet.h - found
+-- Looking for 12 include files sys/wait.h, ..., fcntl.h
+-- Looking for 12 include files sys/wait.h, ..., fcntl.h - found
+-- Looking for 13 include files sys/wait.h, ..., ifaddrs.h
+-- Looking for 13 include files sys/wait.h, ..., ifaddrs.h - not found
+-- Looking for 13 include files sys/wait.h, ..., io.h
+-- Looking for 13 include files sys/wait.h, ..., io.h - not found
+-- Looking for 13 include files sys/wait.h, ..., libgen.h
+-- Looking for 13 include files sys/wait.h, ..., libgen.h - found
+-- Looking for 14 include files sys/wait.h, ..., locale.h
+-- Looking for 14 include files sys/wait.h, ..., locale.h - found
+-- Looking for 15 include files sys/wait.h, ..., net/if.h
+-- Looking for 15 include files sys/wait.h, ..., net/if.h - not found
+-- Looking for 15 include files sys/wait.h, ..., netdb.h
+-- Looking for 15 include files sys/wait.h, ..., netdb.h - found
+-- Looking for 16 include files sys/wait.h, ..., netinet/in.h
+-- Looking for 16 include files sys/wait.h, ..., netinet/in.h - found
+-- Looking for 17 include files sys/wait.h, ..., netinet/tcp.h
+-- Looking for 17 include files sys/wait.h, ..., netinet/tcp.h - found
+-- Looking for 18 include files sys/wait.h, ..., netinet/udp.h
+-- Looking for 18 include files sys/wait.h, ..., netinet/udp.h - not found
+-- Looking for linux/tcp.h
+-- Looking for linux/tcp.h - not found
+-- Looking for 18 include files sys/wait.h, ..., poll.h
+-- Looking for 18 include files sys/wait.h, ..., poll.h - found
+-- Looking for 19 include files sys/wait.h, ..., pwd.h
+-- Looking for 19 include files sys/wait.h, ..., pwd.h - found
+-- Looking for 20 include files sys/wait.h, ..., stdatomic.h
+-- Looking for 20 include files sys/wait.h, ..., stdatomic.h - found
+-- Looking for 21 include files sys/wait.h, ..., stdbool.h
+-- Looking for 21 include files sys/wait.h, ..., stdbool.h - found
+-- Looking for 22 include files sys/wait.h, ..., strings.h
+-- Looking for 22 include files sys/wait.h, ..., strings.h - found
+-- Looking for 23 include files sys/wait.h, ..., stropts.h
+-- Looking for 23 include files sys/wait.h, ..., stropts.h - not found
+-- Looking for 23 include files sys/wait.h, ..., termio.h
+-- Looking for 23 include files sys/wait.h, ..., termio.h - not found
+-- Looking for 23 include files sys/wait.h, ..., termios.h
+-- Looking for 23 include files sys/wait.h, ..., termios.h - not found
+-- Looking for 23 include files sys/wait.h, ..., unistd.h
+-- Looking for 23 include files sys/wait.h, ..., unistd.h - found
+-- Looking for 24 include files sys/wait.h, ..., utime.h
+-- Looking for 24 include files sys/wait.h, ..., utime.h - found
+-- Looking for stdint.h
+-- Looking for stdint.h - found
+-- Looking for stddef.h
+-- Looking for stddef.h - found
+-- Check size of size_t
+-- Check size of size_t - done
+-- Check size of ssize_t
+-- Check size of ssize_t - done
+-- Check size of long long
+-- Check size of long long - done
+-- Check size of long
+-- Check size of long - done
+-- Check size of int
+-- Check size of int - done
+-- Check size of __int64
+-- Check size of __int64 - failed
+-- Check size of time_t
+-- Check size of time_t - done
+-- Check size of suseconds_t
+-- Check size of suseconds_t - done
+-- Looking for fnmatch
+-- Looking for fnmatch - not found
+-- Looking for basename
+-- Looking for basename - found
+-- Looking for socket
+-- Looking for socket - found
+-- Looking for sched_yield
+-- Looking for sched_yield - not found
+-- Looking for socketpair
+-- Looking for socketpair - found
+-- Looking for recv
+-- Looking for recv - found
+-- Looking for send
+-- Looking for send - found
+-- Looking for sendmsg
+-- Looking for sendmsg - found
+-- Looking for select
+-- Looking for select - found
+-- Looking for strdup
+-- Looking for strdup - found
+-- Looking for strtok_r
+-- Looking for strtok_r - found
+-- Looking for strcasecmp
+-- Looking for strcasecmp - found
+-- Looking for stricmp
+-- Looking for stricmp - not found
+-- Looking for strcmpi
+-- Looking for strcmpi - not found
+-- Looking for memrchr
+-- Looking for memrchr - not found
+-- Looking for alarm
+-- Looking for alarm - not found
+-- Looking for arc4random
+-- Looking for arc4random - found
+-- Looking for fcntl
+-- Looking for fcntl - found
+-- Looking for getppid
+-- Looking for getppid - not found
+-- Looking for utimes
+-- Looking for utimes - found
+-- Looking for gettimeofday
+-- Looking for gettimeofday - found
+-- Looking for closesocket
+-- Looking for closesocket - not found
+-- Looking for sigsetjmp
+-- Looking for sigsetjmp - not found
+-- Looking for getpass_r
+-- Looking for getpass_r - not found
+-- Looking for getpwuid
+-- Looking for getpwuid - not found
+-- Looking for getpwuid_r
+-- Looking for getpwuid_r - not found
+-- Looking for geteuid
+-- Looking for geteuid - found
+-- Looking for utime
+-- Looking for utime - found
+-- Looking for gmtime_r
+-- Looking for gmtime_r - found
+-- Looking for gethostbyname_r
+-- Looking for gethostbyname_r - not found
+-- Looking for signal
+-- Looking for signal - found
+-- Looking for strtoll
+-- Looking for strtoll - found
+-- Looking for strerror_r
+-- Looking for strerror_r - found
+-- Looking for sigaction
+-- Looking for sigaction - not found
+-- Looking for siginterrupt
+-- Looking for siginterrupt - not found
+-- Looking for getaddrinfo
+-- Looking for getaddrinfo - found
+-- Looking for getifaddrs
+-- Looking for getifaddrs - not found
+-- Looking for freeaddrinfo
+-- Looking for freeaddrinfo - found
+-- Looking for pipe
+-- Looking for pipe - found
+-- Looking for ftruncate
+-- Looking for ftruncate - found
+-- Looking for fseeko
+-- Looking for fseeko - found
+-- Looking for _fseeki64
+-- Looking for _fseeki64 - not found
+-- Looking for getpeername
+-- Looking for getpeername - found
+-- Looking for getsockname
+-- Looking for getsockname - found
+-- Looking for if_nametoindex
+-- Looking for if_nametoindex - not found
+-- Looking for getrlimit
+-- Looking for getrlimit - found
+-- Looking for setlocale
+-- Looking for setlocale - found
+-- Looking for setmode
+-- Looking for setmode - not found
+-- Looking for setrlimit
+-- Looking for setrlimit - found
+-- Looking for snprintf
+-- Looking for snprintf - found
+-- Looking for mach_absolute_time
+-- Looking for mach_absolute_time - not found
+-- Looking for inet_ntop
+-- Looking for inet_ntop - found
+-- Looking for inet_pton
+-- Looking for inet_pton - found
+-- Looking for fsetxattr
+-- Looking for fsetxattr - not found
+-- Check size of sa_family_t
+-- Check size of sa_family_t - done
+-- Performing Curl Test HAVE_FCNTL_O_NONBLOCK
+-- Performing Curl Test HAVE_FCNTL_O_NONBLOCK - Success
+-- Performing Curl Test HAVE_IOCTLSOCKET
+-- Performing Curl Test HAVE_IOCTLSOCKET - Failed
+-- Performing Curl Test HAVE_IOCTLSOCKET_CAMEL
+-- Performing Curl Test HAVE_IOCTLSOCKET_CAMEL - Failed
+-- Performing Curl Test HAVE_IOCTLSOCKET_CAMEL_FIONBIO
+-- Performing Curl Test HAVE_IOCTLSOCKET_CAMEL_FIONBIO - Failed
+-- Performing Curl Test HAVE_IOCTLSOCKET_FIONBIO
+-- Performing Curl Test HAVE_IOCTLSOCKET_FIONBIO - Failed
+-- Performing Curl Test HAVE_IOCTL_FIONBIO
+-- Performing Curl Test HAVE_IOCTL_FIONBIO - Failed
+-- Performing Curl Test HAVE_IOCTL_SIOCGIFADDR
+-- Performing Curl Test HAVE_IOCTL_SIOCGIFADDR - Failed
+-- Performing Curl Test HAVE_SETSOCKOPT_SO_NONBLOCK
+-- Performing Curl Test HAVE_SETSOCKOPT_SO_NONBLOCK - Success
+-- Performing Curl Test HAVE_O_NONBLOCK
+-- Performing Curl Test HAVE_O_NONBLOCK - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_3
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_3 - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_5
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_5 - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_6
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_6 - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_3_REENTRANT
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_3_REENTRANT - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_5_REENTRANT
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_5_REENTRANT - Failed
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_6_REENTRANT
+-- Performing Curl Test HAVE_GETHOSTBYNAME_R_6_REENTRANT - Failed
+-- Performing Curl Test HAVE_IN_ADDR_T
+-- Performing Curl Test HAVE_IN_ADDR_T - Success
+-- Performing Curl Test HAVE_BOOL_T
+-- Performing Curl Test HAVE_BOOL_T - Success
+-- Performing Curl Test STDC_HEADERS
+-- Performing Curl Test STDC_HEADERS - Success
+-- Performing Curl Test HAVE_FILE_OFFSET_BITS
+-- Performing Curl Test HAVE_FILE_OFFSET_BITS - Failed
+-- Performing Curl Test HAVE_ATOMIC
+-- Performing Curl Test HAVE_ATOMIC - Success
+-- Check size of off_t
+-- Check size of off_t - done
+-- Check size of curl_off_t
+-- Check size of curl_off_t - done
+-- Check size of curl_socket_t
+-- Check size of curl_socket_t - done
+-- Performing Curl Test HAVE_GLIBC_STRERROR_R
+-- Performing Curl Test HAVE_GLIBC_STRERROR_R - Failed
+-- Performing Curl Test HAVE_POSIX_STRERROR_R
+-- Performing Curl Test HAVE_POSIX_STRERROR_R - Success
+-- Performing Curl Test HAVE_CLOCK_GETTIME_MONOTONIC
+-- Performing Curl Test HAVE_CLOCK_GETTIME_MONOTONIC - Success
+-- Performing Curl Test HAVE_BUILTIN_AVAILABLE
+-- Performing Curl Test HAVE_BUILTIN_AVAILABLE - Failed
+-- Performing Test HAVE_MSG_NOSIGNAL
+-- Performing Test HAVE_MSG_NOSIGNAL - Failed
+-- Performing Test HAVE_STRUCT_TIMEVAL
+-- Performing Test HAVE_STRUCT_TIMEVAL - Success
+-- Check size of struct sockaddr_storage
+-- Check size of struct sockaddr_storage - done
+-- Performing Test HAVE_H_ERRNO
+-- Performing Test HAVE_H_ERRNO - Failed
+-- Performing Test HAVE_H_ERRNO_ASSIGNABLE
+-- Performing Test HAVE_H_ERRNO_ASSIGNABLE - Failed
+-- Performing Test HAVE_H_ERRNO_SBS_ISSUE_7
+-- Performing Test HAVE_H_ERRNO_SBS_ISSUE_7 - Success
+-- Performing Test HAVE_CLOCK_GETTIME_MONOTONIC_RAW
+-- Performing Test HAVE_CLOCK_GETTIME_MONOTONIC_RAW - Failed
+CMake Warning (dev) at third-party/curl/tests/libtest/CMakeLists.txt:70 (add_library):
+  ADD_LIBRARY called with MODULE option but the target platform does not
+  support dynamic linking.  Building a STATIC library instead.  This may lead
+  to problems.
+This warning is for project developers.  Use -Wno-dev to suppress it.
+
+-- Steam shortcut disabled
+-- Checking for module 'libavutil'
+--   Package 'libavutil', required by 'virtual:world', not found
+-- Checking for module 'libswresample'
+--   Package 'libswresample', required by 'virtual:world', not found
+-- Checking for module 'libswscale'
+--   Package 'libswscale', required by 'virtual:world', not found
+-- Checking for module 'libavcodec'
+--   Package 'libavcodec', required by 'virtual:world', not found
+-- Checking for module 'libavformat'
+--   Package 'libavformat', required by 'virtual:world', not found
+-- Found FFMPEG: /usr/local/vitasdk/arm-vita-eabi/lib/libavcodec.a;/usr/local/vitasdk/arm-vita-eabi/lib/libavutil.a;/usr/local/vitasdk/arm-vita-eabi/lib/libavformat.a (found version "8.1.2") found components: avcodec avutil avformat 
+-- FFMPEG Decoder enabled
+-- Could NOT find ILClient (missing: ILClient_libbcm_host_LIBRARY ILClient_libvcilcs_LIBRARY ILClient_libvchiq_arm_LIBRARY ILClient_libvcos_LIBRARY ILClient_INCLUDE_DIR ILClient_SOURCE_DIR) 
+-- Pi Decoder disabled
+-- Found Opus: /usr/local/vitasdk/arm-vita-eabi/include  
+-- Steamdeck native gyro and hatpics disabled
+-- Setsu disabled
+-- Configuring done (11.6s)
+-- Generating done (0.3s)
+-- Build files have been written to: /build/git/build
+Building project...
+[  0%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf.c.obj
+[  0%] Building C object third-party/nanopb/CMakeFiles/protobuf-nanopb-static.dir/pb_common.c.obj
+[  0%] Generating takion.pb
+[  0%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/altsvc.c.obj
+[  0%] Generating takion.pb.c, takion.pb.h
+Writing to takion.pb.h and takion.pb.c
+[  0%] Built target chiaki-pb
+[  0%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/amigaos.c.obj
+[  0%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_wgen.c.obj
+[  0%] Building C object third-party/nanopb/CMakeFiles/protobuf-nanopb-static.dir/pb_encode.c.obj
+[  0%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/asyn-ares.c.obj
+[  3%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/asyn-thread.c.obj
+[  3%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/base64.c.obj
+[  7%] Building C object third-party/nanopb/CMakeFiles/protobuf-nanopb-static.dir/pb_decode.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/bufq.c.obj
+[  7%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w4.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/bufref.c.obj
+[  7%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w8.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/c-hyper.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cf-h1-proxy.c.obj
+[  7%] Linking C static library libprotobuf-nanopb.a
+[  7%] Built target protobuf-nanopb-static
+[  7%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w16.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cf-h2-proxy.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cf-haproxy.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cf-https-connect.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cf-socket.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cfilters.c.obj
+[  7%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/conncache.c.obj
+[  7%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w32.c.obj
+[ 10%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w64.c.obj
+[ 10%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/connect.c.obj
+[ 10%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/content_encoding.c.obj
+[ 10%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_w128.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/cookie.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_addrinfo.c.obj
+[ 14%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_rand.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_des.c.obj
+[ 14%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_general.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_endian.c.obj
+[ 14%] Building C object third-party/CMakeFiles/gf_complete.dir/gf-complete/src/gf_cpu.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_fnmatch.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_get_line.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_gethostname.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_gssapi.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_memrchr.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_multibyte.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_ntlm_core.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_ntlm_wb.c.obj
+[ 14%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_path.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_range.c.obj
+[ 17%] Linking C static library libgf_complete.a
+[ 17%] Built target gf_complete
+[ 17%] Building C object third-party/CMakeFiles/jerasure.dir/jerasure/src/galois.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_rtmp.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_sasl.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_sspi.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_threads.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/curl_trc.c.obj
+[ 17%] Building C object third-party/CMakeFiles/jerasure.dir/jerasure/src/jerasure.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/dict.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/doh.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/dynbuf.c.obj
+/build/git/third-party/curl/lib/doh.c: In function 'doh_strerror':
+/build/git/third-party/curl/lib/doh.c:68:12: warning: comparison is always true due to limited range of data type [-Wtype-limits]
+   68 |   if((code >= DOH_OK) && (code <= DOH_DNS_NAME_TOO_LONG))
+      |            ^~
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/dynhds.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/easy.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/easygetopt.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/easyoptions.c.obj
+[ 17%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/escape.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/file.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/fileinfo.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/fopen.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/formdata.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/ftp.c.obj
+[ 21%] Building C object third-party/CMakeFiles/jerasure.dir/jerasure/src/reed_sol.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/ftplistparser.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/getenv.c.obj
+[ 21%] Building C object third-party/CMakeFiles/jerasure.dir/jerasure/src/cauchy.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/getinfo.c.obj
+[ 21%] Building C object third-party/CMakeFiles/jerasure.dir/jerasure/src/liberation.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/gopher.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hash.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/headers.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hmac.c.obj
+[ 21%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hostasyn.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hostip.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hostip4.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hostip6.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hostsyn.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/hsts.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http1.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http2.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_aws_sigv4.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_chunks.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_digest.c.obj
+[ 25%] Linking C static library libjerasure.a
+[ 25%] Built target jerasure
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_negotiate.c.obj
+[ 25%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_ntlm.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/http_proxy.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/idn.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/if2ip.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/imap.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/inet_ntop.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/inet_pton.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/krb5.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/ldap.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/llist.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/macos.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/md4.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/md5.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/memdebug.c.obj
+[ 28%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/mime.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/mprintf.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/mqtt.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/multi.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/netrc.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/nonblock.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/noproxy.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/openldap.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/parsedate.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/pingpong.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/pop3.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/progress.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/psl.c.obj
+[ 32%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/rand.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/rename.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/rtsp.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/select.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/sendf.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/setopt.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/sha256.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/share.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/slist.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/smb.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/smtp.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/socketpair.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/socks.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/socks_gssapi.c.obj
+[ 35%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/socks_sspi.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/speedcheck.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/splay.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strcase.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strdup.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strerror.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strtok.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/strtoofft.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/system_win32.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/telnet.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/tftp.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/timediff.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/timeval.c.obj
+[ 39%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/transfer.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/url.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/urlapi.c.obj
+/build/git/third-party/curl/lib/url.c: In function 'zonefrom_url':
+/build/git/third-party/curl/lib/url.c:1710:55: warning: unused parameter 'data' [-Wunused-parameter]
+ 1710 | static void zonefrom_url(CURLU *uh, struct Curl_easy *data,
+      |                                     ~~~~~~~~~~~~~~~~~~^~~~
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/version.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/version_win32.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/warnless.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/ws.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/cleartext.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/cram.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/digest.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/digest_sspi.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/gsasl.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/krb5_gssapi.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/krb5_sspi.c.obj
+[ 42%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/ntlm.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/ntlm_sspi.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/oauth2.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/spnego_gssapi.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/spnego_sspi.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vauth/vauth.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/bearssl.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/gtls.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/hostcheck.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/keylog.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/mbedtls.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/mbedtls_threadlock.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/openssl.c.obj
+[ 46%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/rustls.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/schannel.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/schannel_verify.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/sectransp.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/vtls.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/wolfssl.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vtls/x509asn1.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vquic/curl_msh3.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vquic/curl_ngtcp2.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vquic/curl_quiche.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vquic/vquic.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vssh/libssh.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vssh/libssh2.c.obj
+[ 50%] Building C object third-party/curl/lib/CMakeFiles/libcurl_static.dir/vssh/wolfssh.c.obj
+[ 50%] Linking C static library libcurl.a
+[ 50%] Built target libcurl_static
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/common.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/sock.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/session.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/thread.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/base64.c.obj
+/build/git/lib/src/session.c: In function 'chiaki_session_stop':
+/build/git/lib/src/session.c:333:25: warning: unused variable 'err' [-Wunused-variable]
+  333 |         ChiakiErrorCode err = chiaki_mutex_lock(&session->state_mutex);
+      |                         ^~~
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/http.c.obj
+/build/git/lib/src/session.c: In function 'chiaki_session_set_login_pin':
+/build/git/lib/src/session.c:390:25: warning: unused variable 'err' [-Wunused-variable]
+  390 |         ChiakiErrorCode err = chiaki_mutex_lock(&session->state_mutex);
+      |                         ^~~
+/build/git/lib/src/session.c: In function 'chiaki_session_set_stream_connection_switch_received':
+/build/git/lib/src/session.c:404:25: warning: unused variable 'err' [-Wunused-variable]
+  404 |         ChiakiErrorCode err = chiaki_mutex_lock(&session->state_mutex);
+      |                         ^~~
+/build/git/lib/src/session.c: In function 'session_thread_request_session':
+/build/git/lib/src/session.c:1259:25: warning: unused variable 'mutex_err' [-Wunused-variable]
+ 1259 |         ChiakiErrorCode mutex_err = chiaki_mutex_lock(&session->state_mutex);
+      |                         ^~~~~~~~~
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/log.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/redact.c.obj
+[ 50%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/ctrl.c.obj
+/build/git/lib/src/ctrl.c: In function 'chiaki_ctrl_stop':
+/build/git/lib/src/ctrl.c:184:25: warning: unused variable 'err' [-Wunused-variable]
+  184 |         ChiakiErrorCode err = chiaki_mutex_lock(&ctrl->notif_mutex);
+      |                         ^~~
+/build/git/lib/src/ctrl.c: In function 'chiaki_ctrl_send_message':
+/build/git/lib/src/ctrl.c:232:25: warning: unused variable 'err' [-Wunused-variable]
+  232 |         ChiakiErrorCode err = chiaki_mutex_lock(&ctrl->notif_mutex);
+      |                         ^~~
+/build/git/lib/src/ctrl.c: In function 'chiaki_ctrl_set_login_pin':
+/build/git/lib/src/ctrl.c:254:25: warning: unused variable 'err' [-Wunused-variable]
+  254 |         ChiakiErrorCode err = chiaki_mutex_lock(&ctrl->notif_mutex);
+      |                         ^~~
+/build/git/lib/src/ctrl.c: In function 'ctrl_failed':
+/build/git/lib/src/ctrl.c:310:25: warning: unused variable 'mutex_err' [-Wunused-variable]
+  310 |         ChiakiErrorCode mutex_err = chiaki_mutex_lock(&ctrl->session->state_mutex);
+      |                         ^~~~~~~~~
+/build/git/lib/src/ctrl.c: In function 'ctrl_message_received_login_pin_req':
+/build/git/lib/src/ctrl.c:929:25: warning: unused variable 'err' [-Wunused-variable]
+  929 |         ChiakiErrorCode err = chiaki_mutex_lock(&ctrl->session->state_mutex);
+      |                         ^~~
+/build/git/lib/src/ctrl.c: In function 'ctrl_message_received_login':
+/build/git/lib/src/ctrl.c:1014:49: warning: unused variable 'err' [-Wunused-variable]
+ 1014 |                                 ChiakiErrorCode err = chiaki_mutex_lock(&ctrl->session->state_mutex);
+      |                                                 ^~~
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/rpcrypt.c.obj
+/build/git/lib/src/rpcrypt.c: In function 'chiaki_rpcrypt_bright_ambassador':
+/build/git/lib/src/rpcrypt.c:1553:41: warning: unused variable 'err' [-Wunused-variable]
+ 1553 |                         ChiakiErrorCode err = bright_ambassador(target, bright, ambassador, nonce, morning);
+      |                                         ^~~
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/takion.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/senkusha.c.obj
+/build/git/lib/src/senkusha.c: In function 'senkusha_takion_av':
+/build/git/lib/src/senkusha.c:722:25: warning: unused variable 'err' [-Wunused-variable]
+  722 |         ChiakiErrorCode err = chiaki_mutex_lock(&senkusha->state_mutex);
+      |                         ^~~
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/streamconnection.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/ecdh.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/launchspec.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/random.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/gkcrypt.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/audio.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/audioreceiver.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/audiosender.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/videoreceiver.c.obj
+[ 53%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/videoreceiver_gap.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/frameprocessor.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/packetstats.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/discovery.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/congestioncontrol.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/lossfilter.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/stoppipe.c.obj
+/build/git/lib/src/stoppipe.c: In function 'chiaki_stop_pipe_init':
+/build/git/lib/src/stoppipe.c:43:74: warning: pointer targets in passing argument 3 of 'getsockname' differ in signedness [-Wpointer-sign]
+   43 |         getsockname(stop_pipe->fd, (struct sockaddr *) &stop_pipe->addr, &addr_size);
+      |                                                                          ^~~~~~~~~~
+      |                                                                          |
+      |                                                                          int *
+In file included from /usr/local/vitasdk/arm-vita-eabi/include/netinet/in.h:33,
+                 from /usr/local/vitasdk/arm-vita-eabi/include/arpa/inet.h:28,
+                 from /build/git/lib/include/chiaki/stoppipe.h:15,
+                 from /build/git/lib/src/stoppipe.c:3:
+/usr/local/vitasdk/arm-vita-eabi/include/sys/socket.h:268:56: note: expected 'socklen_t * restrict' {aka 'unsigned int * restrict'} but argument is of type 'int *'
+  268 | int     getsockname(int, struct sockaddr * __restrict, socklen_t * __restrict);
+      |                                                        ^
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/reorderqueue.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/discoveryservice.c.obj
+/build/git/lib/src/discoveryservice.c: In function 'discovery_service_host_received':
+/build/git/lib/src/discoveryservice.c:268:25: warning: unused variable 'err' [-Wunused-variable]
+  268 |         ChiakiErrorCode err = chiaki_mutex_lock(&service->state_mutex);
+      |                         ^~~
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/feedback.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/feedbacksender.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/controller.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/takionsendbuffer.c.obj
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/time.c.obj
+/build/git/lib/src/takionsendbuffer.c: In function 'chiaki_takion_send_buffer_fini':
+/build/git/lib/src/takionsendbuffer.c:75:25: warning: variable 'err' set but not used [-Wunused-but-set-variable]
+   75 |         ChiakiErrorCode err = chiaki_cond_signal(&send_buffer->cond);
+      |                         ^~~
+[ 57%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/fec.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/regist.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/opusdecoder.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/opusencoder.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/orientation.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/bitstream.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/remote/holepunch.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/remote/rudp.c.obj
+/build/git/lib/src/remote/holepunch.c: In function 'websocket_thread_func':
+/build/git/lib/src/remote/holepunch.c:2687:29: warning: unused variable 'mutex_err' [-Wunused-variable]
+ 2687 |             ChiakiErrorCode mutex_err = chiaki_mutex_lock(&session->notif_mutex);
+      |                             ^~~~~~~~~
+/build/git/lib/src/remote/holepunch.c: In function 'get_client_addr_local':
+/build/git/lib/src/remote/holepunch.c:4219:10: warning: unused variable 'status' [-Wunused-variable]
+ 4219 |     bool status = false;
+      |          ^~~~~~
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/remote/rudpsendbuffer.c.obj
+/build/git/lib/src/remote/rudpsendbuffer.c: In function 'chiaki_rudp_send_buffer_fini':
+/build/git/lib/src/remote/rudpsendbuffer.c:76:25: warning: variable 'err' set but not used [-Wunused-but-set-variable]
+   76 |         ChiakiErrorCode err = chiaki_cond_signal(&send_buffer->cond);
+      |                         ^~~
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/src/ffmpegdecoder.c.obj
+[ 60%] Building C object lib/CMakeFiles/chiaki-lib.dir/protobuf/takion.pb.c.obj
+/build/git/lib/src/remote/holepunch.c: In function 'session_message_parse':
+/build/git/lib/src/remote/holepunch.c:5987:13: warning: 'strncpy' specified bound 46 equals destination size [-Wstringop-truncation]
+ 5987 |             strncpy(candidate.addr, addr_str, sizeof(candidate.addr));
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/build/git/lib/src/remote/holepunch.c:5996:13: warning: 'strncpy' specified bound 46 equals destination size [-Wstringop-truncation]
+ 5996 |             strncpy(candidate.addr_mapped, mapped_addr_str, sizeof(candidate.addr_mapped));
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[ 60%] Linking C static library libchiaki.a
+[ 60%] Built target chiaki-lib
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/config.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/config_writer.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/config_migration.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/config_values.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/config_hosts.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/room_icons.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_room_icons.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_asset_preload.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/context.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/discovery.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/discovery_host.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/discovery_probe.c.obj
+[ 60%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ip_address.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/main.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/util.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_input.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/front_touch_zone.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/touchpad_gesture.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/motion_frame.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_disconnect.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_feedback.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_callbacks.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_lifecycle.c.obj
+[ 64%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/mic.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/mic_frame.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/mic_touch.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/mic_decide.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/input_combos.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_loss_profile.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_metrics.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_quit.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_registration.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_registration_result.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/psn_account_id.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_recovery.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/host_storage.c.obj
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/psn_auth.c.obj
+/build/git/vita/src/psn_auth.c: In function 'log_sockaddr_text':
+/build/git/vita/src/psn_auth.c:329:9: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  329 |     src = &((const struct sockaddr_in *)addr)->sin_addr;
+      |         ^
+/build/git/vita/src/psn_auth.c:331:9: warning: assignment discards 'const' qualifier from pointer target type [-Wdiscarded-qualifiers]
+  331 |     src = &((const struct sockaddr_in6 *)addr)->sin6_addr;
+      |         ^
+[ 67%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/json_string.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/psn_auth_rules.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/latency_policy.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/vita_dns.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/psn_remote.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/psn_background_refresh.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/token_crypto.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/controller.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/controller_metadata.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/video.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/press_meter.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/net_rtt.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/press_measure.c.obj
+[ 71%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/session_history.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/recv_probe.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/sps_probe.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/sps_rewrite.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/video_overlay.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/audio.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/audio_queue.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/message_log.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/logging.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/slog.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/legacy_import.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/decode_ring.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_graphics.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_animation.c.obj
+[ 75%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_input.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_state.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_components.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_console_cards.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_screens.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_qr.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_diagram.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_text.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_component.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_console_status.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_result_copy.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_connect_failure.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_console_rows.c.obj
+[ 78%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_home.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_kit.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_text_wrap.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_value_labels.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_background.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_bg_scenes.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/home_nav.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_sound.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_sound_synth.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_theme.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_shapes.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pill.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_mic.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_stream_stats.c.obj
+[ 82%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_top_bar.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_wifi_level.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_hint_row.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_chrome_layout.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_bake.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_type_logo.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_page_frame.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_spinner.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_splash.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_splash_anim.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_splash_timeline.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_text_button.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_connecting_flow.c.obj
+[ 85%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_connecting.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_gesture.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_zone_select.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_zone_grid.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_scroll_indicator.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_settings_actions.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_settings.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_profile_account.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_profile_login.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_qr_panel.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_utf16.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_filter_keyboard.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_toast.c.obj
+[ 89%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_reconnecting.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_downsample.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_freeze.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_popup.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_list_popup.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_result_popup.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pair_hosts.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pair_ip.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pin.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pin_field.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_pin_digits.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_options_column.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_home_options.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_chevron.c.obj
+[ 92%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_arrow.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_page.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_mapping.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_zones.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_rules.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/src/ui/ui_controller_model.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/third_party/tomlc99/toml.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/third_party/h264-bitstream/h264_nal.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/third_party/h264-bitstream/h264_sei.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/third_party/h264-bitstream/h264_stream.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/third_party/qrcodegen/qrcodegen.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/__/third-party/vita-stubs/posix_stubs.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/__/third-party/libvita2d/vita2d_font.c.obj
+[ 96%] Building C object vita/CMakeFiles/VitaRPS5.elf.dir/__/third-party/libvita2d/texture_atlas.c.obj
+[100%] Linking C executable VitaRPS5.elf
+[100%] Built target VitaRPS5.elf
+[100%] Converting to Sony ELF VitaRPS5.elf.velf
+[100%] Built target VitaRPS5.elf-velf
+[100%] Creating SELF VitaRPS5.self
+[100%] Built target VitaRPS5.self-self
+[100%] Generating param.sfo for VitaRPS5.vpk
+[100%] Building vpk VitaRPS5.vpk
+[100%] Built target VitaRPS5.vpk-vpk
+Looking for VPK files...
+-rw-r--r-- 1 1001 1001 3411605 Dec 22 22:00 ./vita/VitaRPS5.vpk
+VPK copied to vitarps5.vpk
+Build completed successfully!
+[0;32m[SUCCESS][0m VPK created: ./build/vitarps5.vpk
+[0;32m[SUCCESS][0m Versioned VPK: VitaRPS5v0.1.28.vpk
+[0;34m[INFO][0m VPK size: 3.3M
