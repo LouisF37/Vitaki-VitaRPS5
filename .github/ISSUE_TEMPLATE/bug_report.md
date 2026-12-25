@@ -1,35 +1,22 @@
 ---
-name: Bug report
-about: Create a report to help us improve
-title: "[BUG]"
-labels: ''
-assignees: ''
-
+name: A problem
+about: Something does not work as expected in VitaPlay
+labels: bug
 ---
 
-***WARNING:* screenshots and logs are helpful, but PLEASE REMOVE YOUR IP ADDRESS AND CONSOLE NAME/ID FROM THE TEXT OR IMAGE BEFORE UPLOADING!** If you accidentally add such information, delete the issue and create a new one (editing the issue to remove the information is not enough, since GitHub makes all revisions publicly available)
+<!-- Never attach chiaki.toml: it holds your pairing keys and your PSN sign-in.
+     Read a log through before attaching it: public Internet addresses are masked, the name of your
+     console and the addresses of your home network are not. -->
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**Version** (*Help > About*):
 
-**Debug Log**
-Testing builds save a log to `ux0:data/vita-chiaki/<number>_vitarps5-testing.log` (release builds save `<number>_vitarps5.log`). Please attach it, after removing IP addresses and console names. See https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Logging for details.
+**Console** (PS5 or PS4), **at home or over the Internet**:
 
-**To Reproduce**
-Steps to reproduce the behavior.
+**What happened, and what you expected:**
 
-For example:
-1. Select '...'
-2. Press '...'
-3. See error
+**How to make it happen again:**
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**Settings you changed:**
 
-**Console information:**
- - PS4 or PS5?
- - Do you have multiple consoles on the network?
- - Are you trying to connect remotely (not on the local network)?
-
-**Additional context**
-Add any other context about the problem here.
+**Files:** the log of that launch, `ux0:data/VitaPlay/logs/vitaplay-<date>_<time>-v<version>.txt`; for a crash,
+`ux0:data/psp2core-*.psp2dmp`. How to get them: docs/TESTING.md, "Getting the logs".

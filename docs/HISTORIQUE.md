@@ -1,0 +1,352 @@
+# Le parcours de VitaPlay
+
+Toutes les versions publiées depuis le début : pourquoi chacune a été faite, ce qu'elle apporte et ce que ses
+tests ont montré. *In English: [HISTORY.md](HISTORY.md).*
+
+VitaPlay part de VitaRPS5 4.2.2, de Mauricio, le 13 décembre 2026. La méthode n'a pas changé depuis : lire les
+journaux, trouver une cause, changer une seule chose derrière un interrupteur, jouer sans, avec, puis sans, et ne
+garder que ce que les chiffres confirment.
+
+- **Pour utiliser l'appli** : [le guide](GUIDE-FR.md).
+- **Dans le détail** : [CHANGELOG.md](../CHANGELOG.md) a les notes complètes de chaque version (en anglais).
+- **Pour télécharger** : la page [Releases](https://github.com/LouisF37/VitaPlay/releases) a une page par version.
+- **Comment marche chaque changement** : [design/streaming.md](design/streaming.md) et
+  [design/psn.md](design/psn.md) (en anglais).
+
+## En un coup d'œil
+
+<!-- table -->
+| Version | Date | En un mot | |
+|---|---|---|---|
+| [**0.1.28**](#0128--paquets-en-retard-délai-plus-juste-connexion-plus-rapide) | 22 décembre 2026 | Paquets en retard, délai plus juste, connexion plus rapide | celle à essayer |
+| [**0.1.27**](#0127--ce-que-le-vrai-écran-a-montré) | 22 décembre 2026 | Ce que le vrai écran a montré | bêta |
+| [**0.1.26**](#0126--bêta-3--tous-les-menus-de-nouveau) | 22 décembre 2026 | Bêta 3 : tous les menus, de nouveau | bêta |
+| [0.1.25](#0125--bêta-3--un-débit-qui-tient) | 22 décembre 2026 | Bêta 3 : un débit qui tient | étape |
+| [**0.1.24**](#0124--la-refonte-complète) | 20 décembre 2026 | La refonte, complète | bêta |
+| [0.1.21](#0121--la-même-allure-pour-tous-les-messages-et-menus) | 20 décembre 2026 | La même allure pour tous les messages et menus | étape |
+| [0.1.20](#0120--les-écrans-de-connexion) | 20 décembre 2026 | Les écrans de connexion | étape |
+| [0.1.19](#0119--une-animation-de-démarrage) | 20 décembre 2026 | Une animation de démarrage | étape |
+| [0.1.18](#0118--les-réglages-en-onglets) | 20 décembre 2026 | Les réglages en onglets | étape |
+| [0.1.17](#0117--le-nouvel-accueil) | 20 décembre 2026 | Le nouvel accueil | étape |
+| [0.1.16](#0116--de-nouveaux-fonds) | 20 décembre 2026 | De nouveaux fonds | étape |
+| [0.1.15](#0115--de-meilleurs-débits-et-deux-nouvelles-mesures) | 20 décembre 2026 | De meilleurs débits, et deux nouvelles mesures | étape |
+| [**0.1.14**](#0114--la-bêta-2-complète) | 19 décembre 2026 | La bêta 2, complète | bêta |
+| [0.1.13](#0113--bêta-2--le-bon-mot-sur-quit) | 19 décembre 2026 | Bêta 2 : le bon mot sur Quit | étape |
+| [0.1.12](#0112--bêta-2--une-allure-à-elle) | 19 décembre 2026 | Bêta 2 : une allure à elle | étape |
+| [0.1.10](#0110--bêta-2--le-vrai-délai) | 19 décembre 2026 | Bêta 2 : le vrai délai | étape |
+| [0.1.9](#019--bêta-2--répondre-à-la-ps5) | 19 décembre 2026 | Bêta 2 : répondre à la PS5 | étape |
+| [**0.1.8**](#018--la-bêta-1-complète) | 14 décembre 2026 | La bêta 1, complète | bêta |
+| [0.1.7](#017--bêta-1--le-décodeur-en-deux-temps) | 14 décembre 2026 | Bêta 1 : le décodeur en deux temps | étape |
+| [0.1.6](#016--bêta-1--trois-façons-dafficher-les-images) | 14 décembre 2026 | Bêta 1 : trois façons d'afficher les images | étape |
+| [0.1.5](#015--bêta-1--un-menu-par-dessus-le-jeu) | 14 décembre 2026 | Bêta 1 : un menu par-dessus le jeu | étape |
+| [0.1.4](#014--bêta-1--une-file-plus-longue-pour-le-décodeur) | 14 décembre 2026 | Bêta 1 : une file plus longue pour le décodeur | étape |
+| [0.1.3](#013--les-deux-plantages-corrigés) | 14 décembre 2026 | Les deux plantages, corrigés | étape |
+| [0.1.2](#012--les-documents-du-projet) | 13 décembre 2026 | Les documents du projet | ne pas installer |
+| [0.1.1](#011--une-appli-à-part) | 13 décembre 2026 | Une appli à part | ne pas installer |
+<!-- /table -->
+
+*Étape* : publiée en chemin vers une bêta, qui la contient. *Bêta* : un tout, joué et mesuré. Trois
+numéros manquent, 0.1.11, 0.1.22 et 0.1.23 : des compilations ratées ou non publiées.
+
+## Ce qui a été gagné
+
+Des chiffres lus dans les journaux d'une Vita, d'une PS5 et d'un Wi-Fi de maison : un ordre de grandeur, pas un
+test de laboratoire.
+
+| | Comme dans VitaRPS5 4.2 | VitaPlay | Depuis |
+|---|---|---|---|
+| Images affichées par seconde, sur 60 | 44 à 49 | 59 à 60 | bêta 1, *Smooth* |
+| Délai sur la Vita, du premier paquet au dessin (720p, médiane) | 94 ms | 58 ms | bêta 1, décodeur en deux temps |
+| Du bouton au réseau (médiane) | 4,4 ms | 0,28 ms | bêta 2, *Faster Input* |
+| Aller-retour mesuré par la PS5 | environ 100 ms | 4 ms | bêta 2, *Heartbeat Reply* |
+| Débit demandé par la PS5 après 15 à 20 minutes | 3,8 Mbit/s | 7,8 Mbit/s | bêta 3, *Heartbeat Reply* activé |
+
+La première ligne compare les deux applis. Pour les autres, la colonne de gauche est VitaPlay avec le changement
+désactivé, c'est-à-dire ce que fait VitaRPS5.
+
+Depuis la 0.1.28, le délai affiché compte aussi l'attente de l'écran lui-même : il ne se compare pas aux chiffres
+ci-dessus.
+
+## Essayé, puis abandonné
+
+| Idée | Essayée dans | Pourquoi elle est abandonnée |
+|---|---|---|
+| Espacer les appels au décodeur | bêta 1 | aucun effet une fois le décodeur en deux temps activé ; reste dans *Advanced*, désactivé |
+| Demander plus tôt une image complète | bêta 2 | la PS5 répond au bout d'une seconde environ, quoi qu'on envoie |
+| Cacher toutes les pertes à la PS5 | bêta 2 | le débit tient, mais la PS5 ne voit plus un réseau vraiment saturé ; reste sous *Loss Reports > None*, pour mesurer |
+| Ne relancer qu'avec un excellent signal Wi-Fi | bêta 1 | un signal de 80 % ne tient presque jamais dans une maison ; 50 % depuis la bêta 3 |
+| Le flou derrière les menus | VitaRPS5 | inutile une fois les fonds redessinés |
+| Les fonds Halo, Swell et Crest | 0.1.16 | *Light* suffisait |
+
+## Ce qui reste ouvert
+
+- **Le débit sur une longue partie** : il tient une vingtaine de minutes, puis baisse. *Loss Reports > Sustained
+  only* est le prochain test.
+- **Les images abîmées**, 3 à 10 par minute : *Late Packet Wait* devrait en enlever la plupart.
+- **Se connecter de l'extérieur** prend environ une minute.
+- **Les petits carrés dans les scènes sombres et la fumée** : depuis la 0.1.28, le journal dit à quel point chaque
+  image est compressée, pour savoir si la cause est la PS5 ou la Vita.
+
+## Version par version
+
+<!-- versions -->
+### Bêta 3 et la suite : un débit qui tient, et le vrai écran
+
+#### 0.1.28 : Paquets en retard, délai plus juste, connexion plus rapide
+
+22 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.28) · [notes complètes](../CHANGELOG.md#0128-2026-12-22) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.27...vitaplay-v0.1.28)
+
+**La réflexion :** Trois causes trouvées en lisant les journaux, le code de VitaRPS5 et celui de chiaki-ng : des images abandonnées trop tôt, des images qui attendent environ 31 ms devant l'écran, et une connexion par Internet qui passe son temps à attendre.
+
+**Ce qu'elle apporte :** Six options à tester, toutes désactivées : Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Toujours actifs : un second essai au réveil de la PS5, une connexion qui survit aux paquets abîmés, un message clair quand un réseau bloque le passage. Real delay compte maintenant jusqu'à l'écran : il affiche donc plus qu'avant pour la même image.
+
+**Ce qu'elle a montré :** En cours de test. Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Une relecture du code a trouvé un défaut dans Smooth Late Draw : le laisser désactivé. Les autres options sont en cours de mesure.
+
+#### 0.1.27 : Ce que le vrai écran a montré
+
+22 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.27) · [notes complètes](../CHANGELOG.md#0127-2026-12-22) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.26...vitaplay-v0.1.27)
+
+**La réflexion :** Des photos de la 0.1.26 sur une Vita, écran par écran, ont dressé la liste des corrections.
+
+**Ce qu'elle apporte :** Des ronds nets, des textes qui ne se chevauchent plus, une seule carte par console absente, Controller de retour dans le menu. Statistics Light : images affichées, délai et débit seulement.
+
+**Ce qu'elle a montré :** Se connecte en partage de connexion avec la PS5 en veille ; une connexion par Internet a été mesurée à 49 secondes. Les journaux expliquent la plupart des images abîmées : un paquet de l'image suivante arrive en premier, et l'image en cours est abandonnée alors que ses derniers paquets arrivent en quelques millisecondes.
+
+#### 0.1.26 : Bêta 3 : tous les menus, de nouveau
+
+22 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.26) · [notes complètes](../CHANGELOG.md#0126-2026-12-22) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.25...vitaplay-v0.1.26)
+
+**La réflexion :** Un parcours plus court dans l'appli, tout aligné sur une même grille, et plus rien des écrans de VitaRPS5.
+
+**Ce qu'elle apporte :** Treize écrans dessinés d'abord, puis construits avec un seul jeu de pièces. L'ajout d'une console en trois étapes, Quick settings sur Triangle, la connexion PSN dans les réglages, un seul style de message.
+
+**Ce qu'elle a montré :** Le débit tient maintenant : 7,8 Mbit/s pendant près de 20 minutes, là où la 0.1.24 était descendue à 3,8 ; il baisse encore ensuite (3,5 à 29 minutes, contre 2,3). Vus sur une vraie Vita, les menus avaient des défauts que les dessins ne montraient pas : chiffres mal alignés, ronds crénelés, textes qui débordent. Trop de statistiques par-dessus le jeu.
+
+#### 0.1.25 : Bêta 3 : un débit qui tient
+
+22 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.25) · [notes complètes](../CHANGELOG.md#0125-2026-12-22) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.24...vitaplay-v0.1.25)
+
+**La réflexion :** Tests finis, choix faits : ce qui marche est activé pour tous, ce qui ne sert à rien s'en va.
+
+**Ce qu'elle apporte :** Heartbeat Reply, Smooth Catch-up et Faster Input activés par défaut. Loss Reports : signaler à la PS5 toutes les pertes, seulement celles qui durent, ou aucune. Relaunch now dans le menu en jeu, et un message quand la qualité a baissé. La Vita ne s'endort plus pendant une cinématique.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.26, où la bêta 3 a été testée en entier.
+
+### La refonte : nouvelles mesures, nouveaux menus
+
+#### 0.1.24 : La refonte, complète
+
+20 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.24) · [notes complètes](../CHANGELOG.md#0124-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.21...vitaplay-v0.1.24)
+
+**La réflexion :** Une version pour trancher les tests de la bêta 2, avec les nouvelles mesures et les nouveaux menus.
+
+**Ce qu'elle apporte :** Des sons courts et discrets dans les menus, désactivés par défaut et jamais pendant un jeu. Tout ce qui précède depuis la 0.1.15, réuni.
+
+**Ce qu'elle a montré :** Les mesures des 21 et 22 décembre ont choisi les réglages par défaut de la bêta 3. Auto Relaunch ne pouvait jamais se déclencher : il demandait un signal Wi-Fi qu'une maison ordinaire n'a pas. Cacher toutes les pertes à la PS5 garde le débit, mais la rend aveugle à une vraie saturation. Des écrans de VitaRPS5 traînaient encore dans les menus.
+
+#### 0.1.21 : La même allure pour tous les messages et menus
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.21) · [notes complètes](../CHANGELOG.md#0121-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.20...vitaplay-v0.1.21)
+
+**La réflexion :** De nouveaux écrans et d'anciens messages côte à côte : l'appli avait l'air inachevée.
+
+**Ce qu'elle apporte :** Le même cadre blanc, les mêmes boutons et les mêmes cartes sombres partout, menu en jeu compris.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24. Les 0.1.22 et 0.1.23, compilées le même soir, n'ont pas été publiées.
+
+#### 0.1.20 : Les écrans de connexion
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.20) · [notes complètes](../CHANGELOG.md#0120-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.19...vitaplay-v0.1.20)
+
+**La réflexion :** Pendant la connexion, le joueur doit voir ce qui se passe et pouvoir annuler.
+
+**Ce qu'elle apporte :** Connecting montre la console, chaque étape et ce que sera le stream ; Rond annule. Reconnecting tient en une carte.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24, où la refonte a été testée en entier.
+
+#### 0.1.19 : Une animation de démarrage
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.19) · [notes complètes](../CHANGELOG.md#0119-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.18...vitaplay-v0.1.19)
+
+**La réflexion :** Le démarrage était encore celui de VitaRPS5, et l'attente devait servir : l'animation couvre le chargement.
+
+**Ce qu'elle apporte :** Le logo se dessine, puis rejoint sa place en haut de l'accueil.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24, où la refonte a été testée en entier.
+
+#### 0.1.18 : Les réglages en onglets
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.18) · [notes complètes](../CHANGELOG.md#0118-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.17...vitaplay-v0.1.18)
+
+**La réflexion :** Trop de réglages dans une seule liste, et certains changeaient de valeur au passage des flèches.
+
+**Ce qu'elle apporte :** Six onglets, une explication à côté de chaque réglage, une liste pour chaque choix avec la valeur conseillée signalée.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24, où la refonte a été testée en entier.
+
+#### 0.1.17 : Le nouvel accueil
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.17) · [notes complètes](../CHANGELOG.md#0117-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.16...vitaplay-v0.1.17)
+
+**La réflexion :** Jouer doit demander un seul appui, et les flèches ne doivent jamais changer une valeur par surprise.
+
+**Ce qu'elle apporte :** Un menu toujours présent, la console en grande carte avec Connect déjà sélectionné, la liste des parties, une page d'aide. Les flèches ne font que se déplacer, Croix agit, Rond revient, L et R changent de section, et tout marche aussi au doigt.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24, où la refonte a été testée en entier.
+
+#### 0.1.16 : De nouveaux fonds
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.16) · [notes complètes](../CHANGELOG.md#0116-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.15...vitaplay-v0.1.16)
+
+**La réflexion :** Ce qu'il restait de VitaRPS5 à l'écran se voyait surtout derrière les menus.
+
+**Ce qu'elle apporte :** Light, Halo, Swell et Crest, à la couleur du thème, à côté des vagues de VitaRPS5. Un interrupteur fige l'image.
+
+**Ce qu'elle a montré :** Seuls Light et les vagues de VitaRPS5 ont été gardés, dans la 0.1.25.
+
+#### 0.1.15 : De meilleurs débits, et deux nouvelles mesures
+
+20 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.15) · [notes complètes](../CHANGELOG.md#0115-2026-12-20) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.14...vitaplay-v0.1.15)
+
+**La réflexion :** Loin de chez soi, trois réglages sur six donnaient le même débit. Et le délai que ressent le joueur, du bouton à l'image, n'était mesuré nulle part.
+
+**Ce qu'elle apporte :** Max+ (8 Mbit/s), et Away Bitrate, un choix à part pour Internet. L'aller-retour du réseau dans les statistiques. Measure delay, dans le menu en jeu : le temps entre un appui et son image, séparé entre la PS5 avec le réseau, et la Vita.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.24, où ce travail a été testée en entier.
+
+### Bêta 2 : parler à la PS5
+
+#### 0.1.14 : La bêta 2, complète
+
+19 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.14) · [notes complètes](../CHANGELOG.md#0114-2026-12-19) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.13...vitaplay-v0.1.14)
+
+**La réflexion :** Une seule version pour tout tester : chaque nouveauté a son interrupteur, désactivé, pour ne changer qu'une chose à la fois.
+
+**Ce qu'elle apporte :** La même appli que la 0.1.13, mise au propre pour les tests.
+
+**Ce qu'elle a montré :** Tranché dans les deux jours suivants, avec la 0.1.24. Smooth Catch-up : 4 % du temps en retard d'un rafraîchissement au lieu de 30. Faster Input : 0,28 ms du bouton au réseau au lieu de 4,4. Heartbeat Reply : la PS5 lit 4 ms au lieu d'environ 100. Demander plus tôt une image complète ne sert à rien : la PS5 répond au bout d'une seconde environ, quoi qu'on envoie.
+
+#### 0.1.13 : Bêta 2 : le bon mot sur Quit
+
+19 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.13) · [notes complètes](../CHANGELOG.md#0113-2026-12-19) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.12...vitaplay-v0.1.13)
+
+**La réflexion :** Un bouton doit dire ce qu'il fait.
+
+**Ce qu'elle apporte :** L'aide en bas de l'écran dit « Quit » au lieu de « Open » sur Quit VitaPlay.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.14, où la bêta 2 a été testée en entier.
+
+#### 0.1.12 : Bêta 2 : une allure à elle
+
+19 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.12) · [notes complètes](../CHANGELOG.md#0112-2026-12-19) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.10...vitaplay-v0.1.12)
+
+**La réflexion :** Deux applis qui se ressemblent se confondent. VitaPlay prend l'allure de VitaMoon, son appli sœur pour les jeux PC.
+
+**Ce qu'elle apporte :** Le logo, la bulle et l'image de démarrage de VitaPlay, les polices Inter et Poppins, de nouvelles icônes, un menu à gauche, la dernière partie sur l'accueil. Le flou du fond disparaît.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.14. La 0.1.11, premier essai de cette partie, ne compilait pas et n'a jamais été publiée.
+
+#### 0.1.10 : Bêta 2 : le vrai délai
+
+19 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.10) · [notes complètes](../CHANGELOG.md#0110-2026-12-19) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.9...vitaplay-v0.1.10)
+
+**La réflexion :** Le délai affiché par la bêta 1 suivait la dernière image reçue, pas celle à l'écran. Une mesure fausse mène à de mauvais choix.
+
+**Ce qu'elle apporte :** Real delay suit l'image vraiment affichée. Smooth Catch-up saute une image quand l'affichage reste un moment en retard d'un rafraîchissement.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.14, où la bêta 2 a été testée en entier.
+
+#### 0.1.9 : Bêta 2 : répondre à la PS5
+
+19 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.9) · [notes complètes](../CHANGELOG.md#019-2026-12-19) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.8...vitaplay-v0.1.9)
+
+**La réflexion :** La PS5 demande régulièrement « tu es là ? » et personne ne répondait : elle mesurait un délai d'environ 100 ms sur un réseau qui en prend 4, et retenait son débit.
+
+**Ce qu'elle apporte :** Heartbeat Reply répond tout de suite. Faster Input peut envoyer les boutons deux fois plus souvent. Deux autres tests : demander plus tôt une image complète, et cacher les pertes à la PS5. Les meilleurs réglages de la bêta 1 deviennent ceux par défaut.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.14, où la bêta 2 a été testée en entier.
+
+### Bêta 1 : le chemin jusqu'à l'écran
+
+#### 0.1.8 : La bêta 1, complète
+
+14 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.8) · [notes complètes](../CHANGELOG.md#018-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.7...vitaplay-v0.1.8)
+
+**La réflexion :** La PS5 baisse son débit par grands pas et le remonte par petits : l'image se dégrade au fil d'une partie. Repartir de zéro rend toute la qualité.
+
+**Ce qu'elle apporte :** Auto Relaunch (test) : se reconnecte tout seul quand le débit s'est effondré et que le Wi-Fi va bien. Trois bugs hérités de VitaRPS5 corrigés (#212, #226, #259).
+
+**Ce qu'elle a montré :** Quatre jours de jeu. Décodeur en deux temps : 21 ms dans le décodeur au lieu de 70, et 58 ms sur la Vita au lieu de 94. Smooth : 95 à 98 % des images affichées pendant exactement un rafraîchissement, contre 73 % en Current. Espacer les appels n'apporte rien une fois le décodeur en deux temps activé. Le délai affiché était faux : 9 à 23 ms pour un délai réel de 27 à 94. Et la PS5 croyait le réseau lent : c'est la piste de la bêta 2.
+
+#### 0.1.7 : Bêta 1 : le décodeur en deux temps
+
+14 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.7) · [notes complètes](../CHANGELOG.md#017-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.6...vitaplay-v0.1.7)
+
+**La réflexion :** Le décodeur de la Vita garde plusieurs images avant de rendre la première. VitaMoon avait trouvé comment sortir chacune dès qu'elle est prête.
+
+**Ce qu'elle apporte :** La même méthode dans VitaPlay, en 720p et moins, désactivée par défaut. Si la Vita la refuse, le décodeur habituel prend le relais dans le même démarrage.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.8, où la bêta 1 a été testée en entier.
+
+#### 0.1.6 : Bêta 1 : trois façons d'afficher les images
+
+14 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.6) · [notes complètes](../CHANGELOG.md#016-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.5...vitaplay-v0.1.6)
+
+**La réflexion :** La fluidité et le délai tirent en sens contraire : le choix revient au joueur.
+
+**Ce qu'elle apporte :** Display Mode : Smooth (chaque image, une par rafraîchissement de l'écran), Lowest Latency (la plus récente tout de suite), Current (comme VitaRPS5).
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.8, où la bêta 1 a été testée en entier.
+
+#### 0.1.5 : Bêta 1 : un menu par-dessus le jeu
+
+14 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.5) · [notes complètes](../CHANGELOG.md#015-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.4...vitaplay-v0.1.5)
+
+**La réflexion :** Comparer deux réglages, c'est passer de l'un à l'autre dans la même scène, sans quitter le jeu.
+
+**Ce qu'elle apporte :** Le menu en jeu : L + R + Start, ou trois doigts sur l'écran. Des statistiques en trois lignes : images affichées, délai sur la Vita, débit.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.8, où la bêta 1 a été testée en entier.
+
+#### 0.1.4 : Bêta 1 : une file plus longue pour le décodeur
+
+14 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.4) · [notes complètes](../CHANGELOG.md#014-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.3...vitaplay-v0.1.4)
+
+**La réflexion :** Après un gel du Wi-Fi, les images de la console arrivent toutes d'un coup. Avec de la place pour trois, la plupart étaient jetées et l'image restait abîmée.
+
+**Ce qu'elle apporte :** Jusqu'à une seconde d'images attend le décodeur, au lieu de trois. Si la file déborde quand même, une image complète est demandée tout de suite. Une option de test espace les appels au décodeur.
+
+**Ce qu'elle a montré :** Une étape vers la 0.1.8, où la bêta 1 a été testée en entier.
+
+### Les fondations : une appli à part
+
+#### 0.1.3 : Les deux plantages, corrigés
+
+14 décembre 2026 · **étape** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.3) · [notes complètes](../CHANGELOG.md#013-2026-12-14) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.2...vitaplay-v0.1.3)
+
+**La réflexion :** La bibliothèque C de la Vita ignore certains formats de nombres qui marchent partout ailleurs : les tests sur PC ne pouvaient pas le voir.
+
+**Ce qu'elle apporte :** Les deux plantages corrigés, ainsi que onze autres lignes qui pouvaient en faire autant. Un contrôle automatique refuse maintenant ces formats. Chaque version est publiée avec ses symboles, pour lire un rapport de plantage.
+
+**Ce qu'elle a montré :** La première version jouable. Son journal a donné les chiffres auxquels la bêta 1 a été comparée.
+
+#### 0.1.2 : Les documents du projet
+
+13 décembre 2026 · **ne pas installer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.2) · [notes complètes](../CHANGELOG.md#012-2026-12-13) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.1...vitaplay-v0.1.2)
+
+**La réflexion :** Plusieurs semaines de travail commencent ici : les règles, le format du journal et la façon de compiler doivent être écrits dès le premier jour.
+
+**Ce qu'elle apporte :** La même appli que la 0.1.1, avec les documents de conception mis à jour.
+
+**Ce qu'elle a montré :** Deux plantages au premier essai : l'un dû à une ligne du nouveau journal, l'autre hérité de VitaRPS5 quand la console refuse de montrer son écran. Ne pas installer celle-ci.
+
+#### 0.1.1 : Une appli à part
+
+13 décembre 2026 · **ne pas installer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.1) · [notes complètes](../CHANGELOG.md#011-2026-12-13) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/e0a2fe8...vitaplay-v0.1.1)
+
+**La réflexion :** Améliorer VitaRPS5 sans risque, c'est le garder intact sur la même Vita : pour comparer les deux, et pour revenir en arrière à tout moment. Et rien ne s'améliore sans mesure.
+
+**Ce qu'elle apporte :** VitaPlay s'installe à côté du VitaRPS5 officiel et copie ses réglages une fois : consoles, appairage et connexion PSN suivent. Un journal complet à chaque lancement, adresses Internet publiques masquées. Chaque changement est compilé et testé automatiquement.
+
+**Ce qu'elle a montré :** Le nouveau journal fait planter l'appli environ une seconde après la connexion à la console. Corrigé dans la 0.1.3 : ne pas installer celle-ci.
+<!-- /versions -->

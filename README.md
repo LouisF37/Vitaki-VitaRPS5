@@ -1,128 +1,169 @@
 <div align="center">
-  <img src="vita/res/icon0.png" alt="VitaRPS5" width="150"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/vitaplay-logo-dark.svg">
+    <img src="docs/assets/vitaplay-logo-light.svg" alt="VitaPlay" width="300">
+  </picture>
 
-  # VitaRPS5
+  <h3>PS5 and PS4 Remote Play for the PS Vita, built for a smooth picture over Wi-Fi</h3>
 
-  **PS5 and PS4 Remote Play on PS Vita**
-
-  [![License](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSES/AGPL-3.0-only-OpenSSL.txt)
-  [![Build Status](https://img.shields.io/github/actions/workflow/status/mauricio-gg/vitaki-vitarps5/create_release.yml?branch=main)](https://github.com/mauricio-gg/vitaki-vitarps5/actions)
-  [![Latest Release](https://img.shields.io/github/v/release/mauricio-gg/vitaki-vitarps5)](https://github.com/mauricio-gg/vitaki-vitarps5/releases/latest)
-  [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/solidem)
+  [![Version](https://img.shields.io/github/v/release/LouisF37/VitaPlay?include_prereleases&label=version)](../../releases)
+  [![Platform](https://img.shields.io/badge/platform-PS%20Vita%20%7C%20PS%20TV-1B4A8F)](#requirements)
+  [![License: AGPL v3](https://img.shields.io/badge/license-AGPLv3-blue.svg)](LICENSES/AGPL-3.0-only-OpenSSL.txt)
 </div>
 
 ---
 
-> **VitaPlay.** This fork of VitaRPS5 is being turned into VitaPlay, a separate app that installs next to the official VitaRPS5 (title ID `VPLY00001`, files in `ux0:data/VitaPlay/`). On its first launch it copies the official app's settings file once, so consoles, pairing and PSN sign-in carry over; the official app is never changed. Version 0.1 is a work in progress, built for every change by `.github/workflows/vitaplay-build.yml` (pre-releases `vitaplay-v0.1.N`). The rest of this README still describes VitaRPS5.
+VitaPlay streams the games of a PS5 or a PS4 to a PS Vita or a PS TV: at home over the Wi-Fi and, for a PS5, over
+the Internet.
 
-VitaRPS5 is a Remote Play client for the PS Vita and PS TV. It streams games from your PS5 or PS4 to the Vita, on your home network or, for a PS5, over the internet.
+It started in December 2026 from [VitaRPS5](https://github.com/mauricio-gg/vitaki-vitarps5) 4.2.2, by Mauricio
+([origins](#origins)), to see how far the picture could be made smoother and quicker by measuring first. It
+installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 
-> Disclosure: VitaRPS5 was built largely with the help of AI. It was built on top of already established work, which was improved upon. It would not have been possible for me to build this without it. The design of the app was largely done by myself though, and was implemented by AI agents that could carry out the vision I had. I believe that AI can be used responsibly if proper workflows and software engineering principles are followed, and encourage people to use it as well, responsibly.
+> **Work in progress.** Version 0.1 is in beta: it is played and measured, and some of its options are tests.
+> For a finished app, take [VitaRPS5](https://github.com/mauricio-gg/vitaki-vitarps5/releases/latest).
+
+## Which version?
+
+| | |
+|---|---|
+| **To play** | [0.1.28](../../releases/tag/vitaplay-v0.1.28), the newest beta. Leave *Smooth Late Draw* off |
+| **To follow the project** | [the journey](docs/HISTORY.md): why each version was made, what it brought, what its tests showed · [en français](docs/HISTORIQUE.md) |
+| **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
+| **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
 
 ## Screenshots
 
 <div align="center">
-  <img src="docs/screenshots/home_consoles.png" alt="Home menu with the Consoles category" width="100%"/>
-  <br/>
-  <img src="docs/screenshots/home_controller.png" alt="Home menu with the Controller category" width="45%"/>
-  <img src="docs/screenshots/controller_front.png" alt="Controller mapping: front touch zones" width="45%"/>
-  <img src="docs/screenshots/controller_rear.png" alt="Controller mapping: rear touch zones" width="45%"/>
-  <img src="docs/screenshots/profile_psn.png" alt="Profile: PlayStation Network sign-in" width="45%"/>
-  <img src="docs/screenshots/settings_video.png" alt="Settings: video" width="45%"/>
+  <img src="docs/screenshots/consoles.png" alt="Home: the console one press away, then all the consoles" width="48%"/>
+  <img src="docs/screenshots/stream-menu.png" alt="The stream menu over the game, with the light statistics" width="48%"/>
+  <img src="docs/screenshots/quick-settings.png" alt="Quick settings: quality, bitrate, display and statistics before connecting" width="48%"/>
+  <img src="docs/screenshots/sessions.png" alt="Sessions: the delay, the bitrate and the freezes of each stream" width="48%"/>
+  <img src="docs/screenshots/settings.png" alt="Settings: each value explained, the recommended one marked" width="48%"/>
+  <img src="docs/screenshots/add-pair.png" alt="Adding a console in three steps" width="48%"/>
 </div>
+
+<sub>Version 0.1.28, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+made up, and the landscape stands for a game.</sub>
+
+## What it changes
+
+Compared with VitaRPS5 4.2, on one Vita, one PS5 and one home Wi-Fi
+([how it was measured](docs/HISTORY.md#what-has-been-gained)):
+
+| | As in VitaRPS5 4.2 | VitaPlay |
+|---|---|---|
+| Pictures shown each second, out of 60 | 44 to 49 | **59 to 60** |
+| Delay on the Vita (720p, first packet to drawing) | 94 ms | **58 ms** |
+| From a button to the network | 4.4 ms | **0.28 ms** |
+| Bitrate after 15 to 20 minutes | 3.8 Mbit/s | **7.8 Mbit/s** |
+
+<sub>The first line compares the two apps. For the others, the left column is VitaPlay with the change turned off,
+which is what VitaRPS5 does.</sub>
 
 ## Features
 
-- Console cards with auto-discovery, wake-up and automatic stream start
-- Low-latency streaming with latency presets, 30/60 FPS and fill/letterbox video
-- Automatic recovery from packet loss and dropped connections
-- Full controller support, including L2/R2/L3/R3, touch and motion, with 3 custom mapping presets
-- Internet play through your PSN account (PS5 only)
+- **Three displays**: *Smooth*, every picture, one per refresh of the screen; *Lowest Latency*, the newest one at
+  once; *Current*, as VitaRPS5.
+- **Built for the Vita's Wi-Fi**: the pictures that a freeze delivers all together are decoded, not thrown away,
+  and motion goes on during a loss.
+- **A bitrate that lasts**: VitaPlay answers the PS5's questions at once, so that it no longer believes the
+  network slow.
+- **A stream menu** over the game: statistics, display, delay test, relaunch, quit. With the buttons or three
+  fingers.
+- **Measures**: pictures shown, real delay, round trip, damaged pictures, Wi-Fi; the time from a press to its
+  picture; a history of the sessions.
+- **At home and away**, with a bitrate for each.
+- **One interface**: the same buttons everywhere, everything also by touch, five colour themes.
+- **All that VitaRPS5 brings**: L2, R2, L3 and R3, three layouts, motion, microphone,
+  wake-up from rest mode, play over the Internet with a PSN account.
 
 ## Requirements
 
-- A PS Vita or PS TV that can install homebrew `.vpk` files
-- A PS5 or PS4 with Remote Play enabled
-- For first-time pairing, the Vita and the console on the same network
-- For internet play: a PS5, a PSN sign-in on the Vita, and a router that allows UDP hole punching (UPnP helps). Some networks block it, such as phone hotspots
+- A PS Vita or PS TV that can install homebrew `.vpk` files (VitaShell).
+- A PS5 or a PS4 with Remote Play turned on, and the same Wi-Fi as the Vita to pair them the first time.
+- To play away from home: a PS5 and a PSN account ([the guide](docs/GUIDE.md#playing-away-from-home)).
 
 ## Install
 
-1. Download the latest `.vpk` from [Releases](https://github.com/mauricio-gg/vitaki-vitarps5/releases/latest).
-2. Copy it to your Vita.
-3. Install it with VitaShell.
+1. Download `VitaPlay-<version>.vpk` from the page of a version ([which one](#which-version)).
+2. Copy it to the Vita and install it with VitaShell.
+
+VitaPlay has its own title ID (`VPLY00001`) and folder (`ux0:data/VitaPlay`). On its first start it copies the
+settings of VitaRPS5, if it is there: consoles, pairing and PSN sign-in follow. VitaRPS5 is never changed.
 
 ## First-time setup
 
-### Pair on your local network
-
-1. Put the Vita and the console on the same network.
-2. Open VitaRPS5. Your console should appear.
-3. Select it and enter the code from **PS5 > Settings > System > Remote Play > Pair Device**. Future connections will not ask again.
-
-If your PSN account is not detected, open the Profile page, select the Profile card and press X to refresh the Account ID.
-
-### Play over the internet (PS5)
-
-Internet play needs the console to be **already paired on your local network first**. VitaRPS5 uses that saved pairing to connect remotely. If you skip this, the console simply does not show up.
-
-1. Pair the console at home as above.
-2. In **Settings**, turn on **PSN Internet Mode**.
-3. On the **Profile** page, press X on the Connection card. The Vita shows a QR code and a sign-in link. Sign in to PSN on your phone or PC.
-4. Copy the full address of the page you land on, press X on the Connection card again and paste it in.
-5. When you see "PSN login complete", your paired consoles appear with a radio-wave icon.
-
-On a console reachable both ways, tap X to connect locally or hold X for about 0.6 seconds to pick "Local Network" or "Internet". How this works and its limits: [docs/design/psn.md](docs/design/psn.md).
+1. On the PS5: *Settings > System > Remote Play > Link Device*. It shows a code. On a PS4: *Settings > Remote Play
+   Connection Settings > Add Device*.
+2. On the Vita: *Add console*, choose yours, type the code.
+3. In *Settings*, set *FPS Target* to 60 FPS: it starts at 30.
+4. Press ✕ on *Connect*.
 
 ## Controls
 
-| Input | Action |
-|-------|--------|
-| **L + R + Start** (hold about 1 second) | Stop streaming, return to menu |
+| In the menus | |
+|---|---|
+| Arrows | move |
+| ✕ · ○ | choose · go back |
+| △ · □ | quick settings · options of the console |
+| L, R | change section or tab |
+| Touch | everything works by touch as well |
+
+| In a game | |
+|---|---|
+| **L + R + Start**, or three fingers on the screen | stream menu |
+| **L + R + Select**, held | mute the microphone |
 | **Select + Start** | PS button |
+| Front screen · rear pad | touchpad · L2 on the left, R2 on the right |
+| **L + □** · **R + ○** | L3 · R3 |
 
-## Getting help
+The touch surfaces, L3 and R3 can be changed in *Controller > Edit Layout*.
 
-How-to guides are in the [wiki](https://github.com/mauricio-gg/vitaki-vitarps5/wiki):
-
-- [Configuration](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Configuration): all `chiaki.toml` settings
-- [Logging](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Logging)
-- [Crash dumps](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Crash-dumps)
-- [Wi-Fi tips](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Wi-Fi-tips)
-- [A/B stability testing](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/A-B-stability-testing)
-
-Quick tips:
-
-- To reset all settings, delete `ux0:data/vita-chiaki/chiaki.toml` (VitaPlay: `ux0:data/VitaPlay/chiaki.toml`; it is not imported again once it exists).
-- Pairing fails with PS5 error CE-110032-7: the account signed in on the PS5 is not the one this Vita sent. Sign in to PSN on the Vita with the same account as the PS5, open Profile, select the Account ID card and press X to refresh it, then pair again.
-- Testing builds write a log to `ux0:data/vita-chiaki/<number>_vitarps5-testing.log` (the number is a timestamp, so each run gets its own file). Release builds write `<number>_vitarps5.log` in the same folder. VitaPlay writes one text file per launch, `ux0:data/VitaPlay/logs/vitaplay-<date>_<time>-v<version>.txt`, in parts of 25 MB.
-
-Questions and ideas go to [Discussions](https://github.com/mauricio-gg/vitaki-vitarps5/discussions). Bugs go to [Issues](https://github.com/mauricio-gg/vitaki-vitarps5/issues).
+Every setting, playing away and what to do when something is wrong: **[docs/GUIDE.md](docs/GUIDE.md)**, en
+français : **[docs/GUIDE-FR.md](docs/GUIDE-FR.md)**.
 
 ## How it works
 
-- [docs/design/](docs/design/README.md): how the code works. [Architecture](docs/design/architecture.md), [streaming](docs/design/streaming.md) and [PSN internet play](docs/design/psn.md).
-- [Wiki](https://github.com/mauricio-gg/vitaki-vitarps5/wiki): how-to guides.
-- [Discussions](https://github.com/mauricio-gg/vitaki-vitarps5/discussions): ideas and questions.
+- [docs/design/architecture.md](docs/design/architecture.md): modules, threads, session log.
+- [docs/design/streaming.md](docs/design/streaming.md): video, displays, network, and each test with its figures.
+- [docs/design/psn.md](docs/design/psn.md): playing over the Internet.
 
-## Building
+Building it, and publishing a version: [docs/BUILDING.md](docs/BUILDING.md), [docs/RELEASING.md](docs/RELEASING.md).
 
-Builds run in Docker through `./tools/build.sh`. See [Build and deploy](https://github.com/mauricio-gg/vitaki-vitarps5/wiki/Build-and-deploy).
+## Privacy
 
-## Support
+VitaPlay talks to your console and, to play over the Internet, to PlayStation Network and to public STUN servers,
+which tell the Vita its own address. It sends nothing to its authors. Its logs stay on the Vita, and public
+Internet addresses are replaced with labels before they are written. The files of
+this repository are checked for private details at every build
+([tools/dev/private_check.py](tools/dev/private_check.py)).
 
-If you enjoy VitaRPS5, you can support its development.
+## Origins
 
-<div align="center"><a href="https://www.buymeacoffee.com/solidem"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50"></a></div>
+VitaPlay would not exist without the work it stands on:
 
-## Credits
+- [Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki), by Florian Märkl: the Remote Play protocol, in the open.
+- [Vitaki](https://github.com/ywnico/vitaki-fork), by ywnico, after the Vita port of Chiaki made by AAGaming.
+- [VitaRPS5](https://github.com/mauricio-gg/vitaki-vitarps5), by Mauricio and its contributors: the app VitaPlay
+  starts from, its connection over the Internet, its controller. *A problem met in VitaPlay is not theirs: please do
+  not report it there.* To thank Mauricio: [his page](https://www.buymeacoffee.com/solidem).
+- [chiaki-ng](https://github.com/streetpea/chiaki-ng), by streetpea: several fixes of the connection.
+- [VitaMoon](https://github.com/LouisF37/VitaMoon), the sister app for PC games: the two-step decoder and the look.
+- The fonts Inter and Poppins (SIL Open Font License 1.1) and the icons of Nerd Fonts.
 
-VitaRPS5 is its own project now. It was originally based on Vitaki, [ywnico's vitaki-fork](https://github.com/ywnico/vitaki-fork), which is itself a fork of [Chiaki](https://git.sr.ht/~thestr4ng3r/chiaki) by Florian Märkl, by way of [AAGaming's](https://github.com/AAGaming00) Chiaki Vita port. Special thanks to [Epicpkmn11](https://github.com/Epicpkmn11) for motion control contributions.
+Thanks also, as VitaRPS5 does, to [Epicpkmn11](https://github.com/Epicpkmn11) for the motion controls,
+[delroth](https://github.com/delroth) for the registration and the wake-up,
+[grill2010](https://github.com/grill2010) for the PSN sign-in, [FioraAeterna](https://github.com/FioraAeterna) for
+the error correction, and to [Rizin](https://rizin.re), [Cutter](https://cutter.re), [Frida](https://www.frida.re)
+and [x64dbg](https://x64dbg.com).
 
-Thanks also to the open-source tools that made reverse engineering possible: [Rizin](https://rizin.re), [Cutter](https://cutter.re), [Frida](https://www.frida.re) and [x64dbg](https://x64dbg.com), and to [delroth](https://github.com/delroth) for registration and wakeup protocol analysis, [grill2010](https://github.com/grill2010) for PSN OAuth analysis, and [FioraAeterna](https://github.com/FioraAeterna) for FEC and error correction insights.
+The whole history of these projects is in the git log. Developed by [LouisF37](https://github.com/LouisF37) with the
+help of [Claude Code](https://claude.com/claude-code).
 
-Developed by [solidEm](https://github.com/mauricio-gg) with the help of [Claude Code](https://claude.com/claude-code).
+VitaPlay is not affiliated with Sony. PlayStation, PS5, PS4 and PS Vita are trademarks of Sony Interactive
+Entertainment.
 
 ## License
 
-[AGPL-3.0](LICENSES/AGPL-3.0-only-OpenSSL.txt)
+[AGPL-3.0, with the OpenSSL exception](LICENSES/AGPL-3.0-only-OpenSSL.txt), like Chiaki, Vitaki and VitaRPS5.

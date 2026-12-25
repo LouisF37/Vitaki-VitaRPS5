@@ -130,7 +130,7 @@ typedef struct vita_chiaki_config_t {
   bool faster_input;     // 4 ms floor between two input packets instead of 8 (12.4), on
   int loss_reports;      // ChiakiLossReports: All (default), Sustained only, None (14.1)
   /* VitaPlay 0.1.28 (docs/design/streaming.md 15, psn.md), Settings > Advanced, all off until
-   * Louis's A-B-A tests. */
+   * the A-B-A tests. */
   bool late_packet_wait;       // 15.1: up to 16 ms for an incomplete picture's late packets
   bool extend_damage_reports;  // 15.3: repeat the damage report as it grows (Motion During Loss)
   bool smooth_late_draw;       // 15.4: Smooth claims each picture just before its vblank

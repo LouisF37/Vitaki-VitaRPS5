@@ -2,7 +2,7 @@
  * @file home_nav.h
  * @brief VitaPlay Home: where the focus goes for each button (pure, host-tested)
  *
- * The navigation charter of the redesign (Louis, 20/12/2026), for Home:
+ * The navigation charter of the redesign (20/12/2026), for Home:
  *  - The arrows only move the focus. Up and Down in the side menu change the section, whose
  *    content shows at once on the right; Right or Cross enters the content, where the focus
  *    returns to the element last chosen in that section.
@@ -19,7 +19,7 @@
 
 /* Beta 3 (mock-ups of 22/12/2026): Profile became the Account tab of Settings, whose page Home
  * draws in its content. 0.1.27: Controller is a section again, under Sessions, so the six tabs left
- * in Settings can be written larger (Louis, 22/12/2026); its page is the Controller tab's. */
+ * in Settings can be written larger; its page is the Controller tab's. */
 typedef enum {
   HOME_SEC_CONSOLES = 0,
   HOME_SEC_SESSIONS,

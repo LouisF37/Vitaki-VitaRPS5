@@ -36,7 +36,7 @@ static float slide_progress(const UiOptionsColumn *col) {
 }
 
 /* 0.1.27: the sheet ends one padding under its last row, instead of running empty to the bottom
- * (Louis, 22/12/2026: three rows of Options over a tall black sheet). */
+ * (0.1.26 drew three rows of Options over a tall black sheet). */
 static int sheet_height(int rows) {
   const int h = (UI_SHEET_ROW_Y - UI_SHEET_Y) + rows * UI_HM_LIST_PITCH -
                 (UI_HM_LIST_PITCH - UI_HM_LIST_ROW_H) + UI_SHEET_PAD;

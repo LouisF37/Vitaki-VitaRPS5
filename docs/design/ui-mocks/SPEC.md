@@ -1,10 +1,10 @@
-# VitaPlay 0.1.27 (Louis's photos of 0.1.26, 22/12/2026)
+# VitaPlay 0.1.27 (after 0.1.26 was seen on a Vita, 22/12/2026)
 
-This section overrides everything below it. Louis photographed 0.1.26 on his Vita and asked for these changes; the proposal was approved in the chat of 22/12/2026 ("Tu peux lancer").
+This section overrides everything below it. The changes come from photos of 0.1.26 on a real Vita.
 
 - **Menu**: Consoles, Sessions, Controller, Settings, Help, and Quit apart. Controller is a section again (its icon `nav_controller.png` is back); its page is the former Controller tab under the title "Controller", without tabs, and L and R change the section there as everywhere on Home. The labels are in Inter 18 (`UI_FACE_T18`).
 - **Settings tabs**: six (Video, Network, Display, Account, Appearance, Advanced) in Inter 18, the menu's size, padded 16 with 8 between them (about 676 of the 704 px).
-- **Console tile**: "PS5" or "PS4" written in Poppins 40, centred on its ink (advance width and capital height), instead of VitaRPS5's cropped `PS5_logo.png` and `ps4.png` (removed), whose "5" sat higher than "PS". 0.1.28 (Louis: "le 5 de ps5 est toujours mal aligné"): Poppins' "5" is 726 units tall against 697 for "P", so its top still stood 1.5 px above; the figure is now written alone at 38 px ("4" at 39), top and foot on the capitals', with the same 3 px gap as between P and S.
+- **Console tile**: "PS5" or "PS4" written in Poppins 40, centred on its ink (advance width and capital height), instead of VitaRPS5's cropped `PS5_logo.png` and `ps4.png` (removed), whose "5" sat higher than "PS". 0.1.28: Poppins' "5" is 726 units tall against 697 for "P", so its top still stood 1.5 px above; the figure is now written alone at 38 px ("4" at 39), top and foot on the capitals', with the same 3 px gap as between P and S.
 - **Away cards**: a registration adds a card only when no card has its MAC or its name, so there is at most one card per name and none beside a console found under that name. The small card says "Not here" (the large one still says "Not on this network"; "Not found" said the console was lost).
 - **Value picker** (a choice row of Settings): it takes the side card's place, (600, 112), 336 x 384, opaque, over a scrim; the card is not drawn under it. Title at +20, note at +48, rows of 296 from +80, five in view. A tag sits on the label's line when the row has a detail line; a detail too long is shortened with an ellipsis. Quick settings' picker keeps the sheet's place.
 - **Sheets on Home** (Quick settings, Options): what they cover stays at a fifth of its brightness (scrim 80 %, Options' dimming 20 %), so the large card they cut in half no longer reads. Options is as tall as its rows (one padding under the last).
@@ -16,9 +16,9 @@ This section overrides everything below it. Louis photographed 0.1.26 on his Vit
 - **Quality Preset's card** no longer repeats its description as a tip.
 - **Statistics** (Video tab, Quick settings and the stream menu; was Show Latency, on or off): Off, Light or Full. Light shows pictures shown, the real delay and the bitrate, with no title; Full is the former panel. The stream menu's row steps Off, Light, Full. Config: `show_latency` as before and `stats_light` (bool, default false), so an older config reads as Off or Full.
 
-# VitaPlay beta 3 redesign (Louis, 22/12/2026)
+# VitaPlay beta 3 redesign (22/12/2026)
 
-This section overrides everything below it. The goal, in Louis's words: "un parcours utilisateur plus ergonomique, un alignement parfait et on enlève les restes de VitaRPS5". The 13 mock-ups were shown as images in the chat of 22/12/2026 (1-home to 13-stream-menu, 7-grid the grid) and approved before the build. The screens are drawn from one kit (`ui_kit.c`) on one grid (`UI_HM_*`, `UI_SHEET_*` in `ui_theme.h`).
+This section overrides everything below it. The goal: a more ergonomic path through the app, a perfect alignment, and nothing left of VitaRPS5's screens. The 13 mock-ups were reviewed as images on 22/12/2026 (1-home to 13-stream-menu, 7-grid the grid) and approved before the build. The screens are drawn from one kit (`ui_kit.c`) on one grid (`UI_HM_*`, `UI_SHEET_*` in `ui_theme.h`).
 
 ## Grid (mock-up 7)
 
@@ -63,9 +63,9 @@ This section overrides everything below it. The goal, in Louis's words: "un parc
 
 - The Profile page, the group list and setting pane of the old Settings pages, the XMB list, the info panel, the Pair new device popup, the gradient Options column, the PIN screen's chevrons and Clear digit button, the steps list of the old Connecting screen, the page icons except the lock, and the icons only they used (`assets/icons/` video, network, display, appearance, controls, advanced, account, connection, slot1 to 3, search, quit, psn, controller, profile, battery, nav_controller, nav_profile, page_* but page_lock). About 150 unused size constants left `ui_theme.h`.
 
-# VitaPlay redesign (Louis, 20/12/2026)
+# VitaPlay redesign (20/12/2026)
 
-This section overrides everything below it. The goal: nothing left of VitaRPS5's look except the Legacy VitaRPS5 background; modern, sober, in the PlayStation tradition, light on the Vita. The mock-ups were shown as images and videos in the chat of 20/12/2026 (0-home to 11-picker, the navigation, waves and animations videos).
+This section overrides everything below it. The goal: nothing left of VitaRPS5's look except the Legacy VitaRPS5 background; modern, sober, in the PlayStation tradition, light on the Vita. The mock-ups were shown as images and videos on 20/12/2026 (0-home to 11-picker, the navigation, waves and animations videos).
 
 ## Navigation charter (every screen)
 
@@ -114,7 +114,7 @@ Settings > Appearance > Navigation Sounds, off by default (config `ui_sounds`). 
 - Up and Down move; L and R change the tab, each tab remembering its row; Cross toggles a switch or opens the value picker; Circle or Left goes back to Home with the group focused. A tap on a tab opens it, a tap on a row runs it.
 - **Value picker**: a sheet on the right (x 550 to the edge) over a dimmed page: the setting's name in Poppins 28, the group and when it applies ("Video · Applies to the next stream"), then every value as a card with an optional line of detail and a tag, Recommended (green) or Not recommended (grey); an accent dot marks the current value. Up and Down move, Cross chooses and closes, Circle or Left closes; a tap on a value chooses it, a tap outside closes. Tags: Quality Preset 540p Recommended, 720p and 1080p Not recommended; Away Bitrate Auto Recommended; Display Mode Smooth Recommended. The picker sets a value with the row's own change function (the step from the current value), so the side effects stay as before (the 1080p frame-rate toast, saving the config).
 
-# VitaPlay beta 2 design (validated by Louis on 19/12/2026, replaced by the redesign above)
+# VitaPlay beta 2 design (19/12/2026, replaced by the redesign above)
 
 This section overrides the rest of this spec where they differ; the rest describes the XMB look VitaPlay inherited from VitaRPS5 4.2.2. The mock-ups are the design canvas "VitaPlay – proposition de design" (Home, Settings, stream menu, Connecting, themes and backgrounds, identity and icons).
 

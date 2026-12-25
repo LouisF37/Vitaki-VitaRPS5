@@ -1,22 +1,30 @@
 # CLAUDE.md
 
-VitaPlay: Louis's fork of VitaRPS5 (repo LouisF37/Vitaki-VitaRPS5), a PS Vita Remote Play client for PS5/PS4. VitaRPS5 was originally based on Vitaki (ywnico's vitaki-fork), itself a fork of Chiaki via AAGaming's Vita port. VitaPlay installs next to the official VitaRPS5 (title ID `VPLY00001`, files in `ux0:data/VitaPlay/`); version 0.1 is in progress. Hardware limits that matter: 960x544 screen, tight RAM and CPU, rendering through vita2d.
+VitaPlay: a fork of VitaRPS5 (repo LouisF37/VitaPlay), a PS Vita Remote Play client for PS5/PS4. VitaRPS5 was originally based on Vitaki (ywnico's vitaki-fork), itself a fork of Chiaki via AAGaming's Vita port. VitaPlay installs next to the official VitaRPS5 (title ID `VPLY00001`, files in `ux0:data/VitaPlay/`); version 0.1 is in progress. Hardware limits that matter: 960x544 screen, tight RAM and CPU, rendering through vita2d.
 
 ## Working rules (VitaPlay)
 
-- Propose first, then wait for Louis's explicit « lance » before writing any code. A proposal left unanswered is not a go.
+- Propose first, then wait for the maintainer's explicit go (« lance ») before writing any code. A proposal left unanswered is not a go.
 - No beta without a purpose: each one has a goal and a precise test. The plan is two betas, then the final.
-- New behaviour ships behind a setting that is off by default until Louis's A-B-A tests choose the default; defaults are chosen for every player, not only Louis's home network.
-- Never rewrite git history or force-push without Louis's explicit agreement.
+- New behaviour ships behind a setting that is off by default until the maintainer's A-B-A tests choose the default; defaults are chosen for every player, not only for one home network.
+- Never rewrite git history or force-push without the maintainer's explicit agreement.
 - Code, comments and logs in English. User-facing text: English for now (whether to add French and Spanish is an open decision).
 - A public IP address must never appear in a published file, and is masked in logs (the session log does it: `slog_mask_line()`).
 - No hardware purchase in any plan (no access point); the Vita is never wired.
 - Every commit ends with the lines `Co-Authored-By: Claude ...` and `Claude-Session: ...`.
-- Louis reads French; reports to him are in French.
+- Reports to the maintainer are in French.
 
 ## Read first
 
 Read `docs/design/README.md` before changing anything. It is the register of the living design docs (architecture, streaming, PSN, UI mocks) and says how the app works.
+
+## The history of the versions
+
+Every version has its entry in `docs/history/versions.json` (title, why, what it brought, what it showed, in English and French) and its section in `CHANGELOG.md`, written before the push that builds it; `python3 tools/dev/history.py` makes the pages from them and `tools/dev/release_pages.py` the pages under Releases. The steps are in `docs/RELEASING.md`. After a test, fill `showed`.
+
+## Nothing private
+
+The repository, its history and the logs of its builds are public. No name of a person, place, console or network, no address, no hour of a session, in files, commit messages or screenshots: say "the maintainer", use made-up values. Run `python3 tools/dev/private_check.py` before every push.
 
 ## Hard rule: design docs
 
@@ -35,7 +43,7 @@ Never call VitaSDK by hand. All commands run from the repo root.
 | `./tools/native_tests.sh` | Builds every host test in `test/` natively (no Docker, needs cmake and OpenSSL dev files) and runs them all with ctest. Build output goes to `build-native-tests/`. |
 | `./tools/build.sh format` | Runs clang-format over the sources. |
 | `./tools/build.sh shell` | Interactive shell inside the build container. |
-| GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch: native tests, clang-format, cppcheck, the core format check and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>` with `VitaPlay-0.1.<run>-symbols.elf` (the ELF with symbols, to read a psp2core crash report). The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |
+| GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch that changes more than documents: native tests, clang-format, cppcheck, the core format check, the documents check and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>`, its page written from the history, with `VitaPlay-0.1.<run>-symbols.elf` (the ELF with symbols, to read a psp2core crash report). The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |
 | `./tools/build.sh deploy <vita_ip>` | Uploads `build/vitarps5.vpk` to the Vita over FTP (port 1337). Build first. |
 | `VITA_IP=<ip> tools/vita.sh upload\|ls\|log\|cmd` | Put a VPK in `ux0:/vpk/`, pull the testing log, send vitacompanion commands. Read the `vita-access` skill (`.claude/skills/vita-access/SKILL.md`) first: the CEO may be using the Vita. |
 
@@ -46,14 +54,14 @@ Never call VitaSDK by hand. All commands run from the repo root.
 - `third-party/`: vendored dependencies.
 - `assets/`, `vita/assets/`, `vita/res/`: images, certificates and Vita bundle resources.
 - `tools/`: `build.sh` and analysis helpers.
-- `docs/design/`: the living design docs.
+- `docs/`: the guide (English and French), the history of the versions, testing, building, releasing; `docs/README.md` lists them. `docs/design/`: the living design docs.
 
 ## Where things live
 
-- How-tos: the GitHub wiki, https://github.com/mauricio-gg/vitaki-vitarps5/wiki
-- Ideas and investigation write-ups: GitHub Discussions.
-- Work is tracked only in GitHub issues. No TODO files, no progress notes in the repo.
-- PRs are merged by the maintainer with admin override, because agents post as the repo owner and a non-author approval is impossible. In VitaPlay, Louis decides what goes to `main`; work happens on branches named after the version (`vitaplay-0.1`).
+- How-tos: `docs/GUIDE.md`, `docs/GUIDE-FR.md`, `docs/TESTING.md`. VitaRPS5's own are on its wiki, https://github.com/mauricio-gg/vitaki-vitarps5/wiki
+- What was tried, and why it was kept or dropped: `docs/HISTORY.md`, and `docs/design/streaming.md` for the figures.
+- No TODO files, no progress notes in the repo.
+- The maintainer decides what goes to `main`; work happens on branches named after the version (`vitaplay-0.1`).
 
 ## Pitfalls
 

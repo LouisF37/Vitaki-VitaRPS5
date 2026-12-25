@@ -21,7 +21,7 @@
 #define AUTO_RELAUNCH_LOW_SECONDS 60u
 /* Packet loss over those seconds must stay under this, in thousandths (0.5 %). */
 #define AUTO_RELAUNCH_MAX_LOSS_PER_MILLE 5u
-/* Wi-Fi signal (sceNetCtl RSSI percentage) every one of those seconds. 80 until beta 3: Louis's
+/* Wi-Fi signal (sceNetCtl RSSI percentage) every one of those seconds. 80 until beta 3: a
  * home Wi-Fi reached it in 25 of 2 136 s on 21/12/2026, so the relaunch could never fire; at 50 it
  * would have fired at 36 min in that session (streaming.md 14.2). */
 #define AUTO_RELAUNCH_MIN_RSSI 50

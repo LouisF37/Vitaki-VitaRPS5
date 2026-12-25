@@ -132,7 +132,7 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_T20_REGULAR_SIZE UI_T20_SIZE
 #define UI_T20_REGULAR_LINE UI_T20_LINE
 #define UI_T20_REGULAR_WEIGHT UI_WEIGHT_REGULAR
-/* VitaPlay 0.1.27: the side menu and the Settings tabs, one size for both (Louis, 22/12/2026). */
+/* VitaPlay 0.1.27: the side menu and the Settings tabs, one size for both. */
 #define UI_T18_SIZE 18
 #define UI_T18_LINE 24
 #define UI_T18_WEIGHT UI_WEIGHT_REGULAR
@@ -860,7 +860,7 @@ typedef enum ui_face_t {
 #define UI_HM_SIDE_H 384
 #define UI_HM_SIDE_PAD 20
 /* 0.1.27: the scroll bar of a list sits in the middle of the 24 px between the list and the card:
- * 11 px on each side of its 2 px (Louis, 22/12/2026). */
+ * 11 px on each side of its 2 px. */
 #define UI_HM_SCROLL_X              \
   (UI_HM_CONTENT_X + UI_HM_LIST_W + \
    (UI_HM_SIDE_X - UI_HM_CONTENT_X - UI_HM_LIST_W - UI_SCROLL_W) / 2)
@@ -900,11 +900,11 @@ typedef enum ui_face_t {
 #define UI_SHEET_ROW_Y 136
 #define UI_SHEET_ROWS_VISIBLE 5
 /* 0.1.27: what a sheet covers stays at a fifth of its brightness, so the text it cuts in half
- * (the large console card under Quick settings or Options) no longer reads (Louis, 22/12/2026). */
+ * (the large console card under Quick settings or Options) no longer reads. */
 #define UI_ST_PICK_SCRIM RGBA8(0, 0, 0, 204)
 #define UI_ST_PICK_FILL RGBA8(0x0B, 0x0D, 0x12, 0xF7)
 /* 0.1.27: the value picker of a Settings row takes the side card's place, opaque, so it never
- * covers the list nor lets the card show through (Louis's photo of 0.1.26). */
+ * covers the list nor lets the card show through (seen on 0.1.26). */
 #define UI_ST_PICK_OPAQUE RGBA8(0x0B, 0x0D, 0x12, 0xFF)
 #define UI_ST_PICK_TITLE_DY 20
 #define UI_ST_PICK_NOTE_DY 48

@@ -1,0 +1,235 @@
+# Changelog
+
+The full notes of every version, newest first. For the story in short (why each version was made, what it
+brought, what its tests showed), see [docs/HISTORY.md](docs/HISTORY.md), or
+[docs/HISTORIQUE.md](docs/HISTORIQUE.md) in French.
+
+VitaPlay starts from VitaRPS5 4.2.2. Versions are numbered `0.1.N`, N being the number of the automatic build:
+a missing number is a build that failed or was not published. Notes are kept as they were written: names are
+those of their time.
+
+<!-- versions -->
+- **Beta 3 and after**: [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
+- **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
+- **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
+- **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
+<!-- /versions -->
+
+## 0.1.28 (2026-12-22)
+
+Eleven points after a review of the logs, of VitaRPS5 and of chiaki-ng. The six new behaviours are switches in
+*Settings > Advanced*, all off until they are measured. How each works, and why:
+[streaming.md](docs/design/streaming.md), section 15, and [psn.md](docs/design/psn.md).
+
+### To test
+
+- **Late Packet Wait**: an incomplete picture waits up to 16 ms for its last packets; those of the next picture
+  are kept meanwhile. In the logs, 84 to 98 % of the pictures given up had their missing packets within 8 ms.
+- **Extend Damage Reports**: with *Motion During Loss*, the PS5 is told again, every half second, that the
+  picture is still damaged, until a clean one arrives.
+- **Smooth Late Draw**: in *Smooth*, each picture is chosen 7 ms before the screen refresh instead of waiting
+  behind the previous one. *A fault has been found since: leave it off.*
+- **Decoder Catch-up**: when the decoder stays one picture behind after a burst, one picture is skipped to get
+  back in step.
+- **Faster Internet Connect**: no second search for the router, the servers that answered are asked first, no
+  five-second wait before opening the stream.
+- **Resend Inputs**: each press and release is sent again 20, 50, 100 and 200 ms later, numbered so that the PS5
+  applies it once. A lost release no longer leaves a button held.
+
+### Always on
+
+- **Real delay up to the screen**: the figure now ends when the picture is on the screen, not when it is drawn.
+  It reads higher than before for the same picture: about 31 ms more in *Smooth*.
+- The PS5 is asked twice when it wakes from rest mode: the only recorded wake-up had failed on the first try.
+- A connection over the Internet survives a bad packet or a lost reply, instead of ending.
+- A clear message when a network blocks the direct link to the PS5, instead of a technical one.
+- The digit of the *PS5* and *PS4* tiles sits on the same line as the letters.
+- The log notes how strongly each picture is compressed, to understand the squares seen in dark scenes.
+
+## 0.1.27 (2026-12-22)
+
+Corrections after seeing 0.1.26 on a real Vita.
+
+- **Statistics**: *Off*, *Light* or *Full*, in Settings, in Quick settings and in the stream menu. *Light* shows
+  the pictures, the delay and the bitrate only.
+- *Controller* is a section of the menu again; the menu and the tabs of Settings are written larger.
+- One card at most for a console that is not there, and none beside the same console when it has been found; it
+  says "Not here" rather than "Not found".
+- Circles and switches are smooth (4x antialiasing), and the knob is centred.
+- The list of values of a setting takes the place of the explanation, without letting it show through.
+- Long names are shortened before the switch instead of running under it.
+- The *PS5* and *PS4* tiles are written in the app's own font; the drawing of the Vita is redrawn at its size.
+
+## 0.1.26 (2026-12-22)
+
+Beta 3, second part: every menu made again, from thirteen drawings agreed on first.
+
+- **Home**: the console as a large card, a row of consoles with *Add console*, *Quick settings* on Triangle, the
+  options of the console on Square. A console that is away has its card, with what to do to reach it.
+- **Adding a console** in three steps: find, pair, done.
+- **Settings** in seven tabs inside Home; the PSN account has its own, with the sign-in by phone.
+- One style for every message; *Could not connect* offers the Internet when the console can be reached that way.
+- New *Connecting* screen.
+- Removed: the last screens of VitaRPS5 (Profile page, old lists and panels), 22 icons and about 150 constants
+  that nothing used.
+
+## 0.1.25 (2026-12-22)
+
+Beta 3, first part: what the tests of beta 2 settled.
+
+- **On by default**: *Heartbeat Reply*, *Smooth Catch-up*, *Faster Input*. Existing settings are moved once.
+- **Loss Reports**: *All*, *Sustained only* (losses are hidden from the PS5 unless they pass 5 % over ten
+  seconds) or *None*. Replaces *Report Zero Loss*.
+- **Relaunch now** in the stream menu, and one message per stream when the quality has stayed under half of its
+  start for 30 seconds.
+- *Auto Relaunch* asks for a Wi-Fi signal of 50 % instead of 80, which an ordinary home never held.
+- Statistics: damaged pictures per minute, Wi-Fi signal and channel.
+- The Vita no longer dims or sleeps during a stream.
+- **Sessions** keep the bitrate at the start and at the end, why the stream started, and the way it took.
+- Removed: *Fast Key-Frame Request* (the PS5 answers after about one second whatever is sent) and the
+  backgrounds *Halo*, *Swell* and *Crest*.
+
+## 0.1.24 (2026-12-20)
+
+- **Navigation Sounds** (*Settings > Appearance*, off by default): three short sounds in the menus, never during
+  a stream.
+- The design documents follow the redesign.
+
+## 0.1.21 (2026-12-20)
+
+- The white frame of the selection, the buttons, the messages and the stream menu take the look of the redesign.
+- In the account page, Left always goes back.
+
+## 0.1.20 (2026-12-20)
+
+- **Connecting**: the console, the steps, a progress line, and what the stream will be (size, frame rate,
+  bitrate, display). Circle cancels.
+- **Reconnecting** in one card. New waiting animation: three dots.
+
+## 0.1.19 (2026-12-20)
+
+- New start-up animation: the logo draws itself, a line of light follows the loading, and the logo moves to the
+  top bar as Home appears. VitaRPS5's particles are gone.
+
+## 0.1.18 (2026-12-20)
+
+- **Settings** in tabs (L and R), with an explanation beside the list and a list of values for each choice, the
+  recommended one marked.
+- The arrows only move: no value changes any more when passing over it.
+
+## 0.1.17 (2026-12-20)
+
+- **New Home**: a menu on the left that is always there, the console as a large card with *Connect* selected at
+  launch, the list of sessions with the figures of the last 30 days, a Help section.
+- The same buttons everywhere: arrows to move, Cross to act, Circle to go back, L and R for the sections. All of
+  it by touch as well.
+- **Sessions**: one line for each stream of 30 seconds or more, the last 60 are kept
+  (`ux0:data/VitaPlay/sessions.txt`).
+- The log measures what the animated background costs.
+
+## 0.1.16 (2026-12-20)
+
+- Five backgrounds in the colour of the theme: *Light* (the default), *Halo*, *Swell*, *Crest* and *Legacy
+  VitaRPS5*. *Animations* holds them still.
+
+## 0.1.15 (2026-12-20)
+
+- **Max+**: 8 Mbit/s, between *Max* and *Extreme*.
+- **Away Bitrate**: a bitrate of its own over the Internet, instead of the fixed ceiling of 3.5 Mbit/s that made
+  three settings equal. *Auto* is three quarters of the one at home.
+- **Round trip** in the statistics: the time to the PS5 and back.
+- **Measure delay** in the stream menu: twenty presses in a menu of the PS5, then the median time from the press
+  to its picture, split between the PS5 with the network, and the Vita.
+
+## 0.1.14 (2026-12-19)
+
+- Beta 2, complete. The same app as 0.1.13; only a comment and the design document changed.
+
+## 0.1.13 (2026-12-19)
+
+- The hint at the bottom of *Quit VitaPlay* says "Quit".
+
+## 0.1.12 (2026-12-19)
+
+Beta 2: the look, close to VitaMoon's.
+
+- VitaPlay's logo, bubble, LiveArea and start-up picture; *PS5* and *PS4* written in Poppins, without Sony's
+  logo.
+- Inter for the texts, Poppins for the titles, new icons.
+- The sections in a menu on the left, *Quit* last; the last session on the console's panel.
+- *Background Blur* removed.
+
+## 0.1.10 (2026-12-19)
+
+- **Real delay**: the statistics follow the picture on the screen. Beta 1 followed the newest one received, 2 to
+  6 pictures younger.
+- **Smooth Catch-up** (test): when two pictures have waited for twenty refreshes in a row, the oldest is dropped.
+- *Spaced Decoder Calls* no longer waits when the queue is full.
+
+## 0.1.9 (2026-12-19)
+
+Beta 2: four tests, each a switch that acts at once, in Settings and in the stream menu.
+
+- **Heartbeat Reply**: answers the PS5's regular question at once.
+- **Fast Key-Frame Request**: asks for a full picture again after 200 ms instead of one second.
+- **Faster Input**: 4 ms at least between two sendings of the buttons, instead of 8.
+- **Report Zero Loss**: hides the losses from the PS5, to see what makes it lower its bitrate.
+- *Auto Relaunch Threshold*: 50, 60 or 70 %.
+- New defaults, from the measures of beta 1: two-step decoder on, spaced calls off, motion during loss on,
+  *Smooth* display.
+
+## 0.1.8 (2026-12-14)
+
+- **Auto Relaunch** (test, off): reconnects when the PS5 has kept its bitrate under half of its start for a
+  minute while the Wi-Fi is fine, once every five minutes at most.
+- Bugs of VitaRPS5 fixed: a lost picture counted several times (#259), a lock kept after an allocation error
+  (#226), a picture written over the previous one after such an error (#212).
+
+## 0.1.7 (2026-12-14)
+
+- **Two-Step Decoder** (test, off): at 720p and below, each picture is taken out of the decoder as soon as it is
+  ready. If the Vita refuses, the usual decoder is used in the same start.
+
+## 0.1.6 (2026-12-14)
+
+- **Display Mode**: *Current* (as VitaRPS5), *Smooth* (every picture, one per refresh, up to two in reserve) or
+  *Lowest Latency* (the newest at once).
+
+## 0.1.5 (2026-12-14)
+
+- **Stream menu**: L + R + Start, or three fingers on the screen. Resume, statistics, display, tests, quit in two
+  presses. The game receives nothing while it is open.
+- Statistics in three rows: pictures shown, delay on the Vita, bitrate received and asked.
+
+## 0.1.4 (2026-12-14)
+
+- **Long Decode Queue** (on): about one second of pictures can wait for the decoder, instead of three pictures.
+- When the queue overflows, a full picture is asked for at once.
+- **Spaced Decoder Calls** (test): at least 10 ms between two calls to the decoder.
+- *Frame Records* can be turned off, to measure what the log costs.
+
+## 0.1.3 (2026-12-14)
+
+The first version that can be played.
+
+- Fixed: a crash about a second after each connection, from a number format that the Vita's C library does not
+  know (`%zu`). The same mistake removed in eleven other places, and a check that refuses it from now on.
+- Fixed: a crash when the console refuses to show its screen. VitaRPS5 4.2.2 has it too.
+- The symbols of each version are published with it, to read a crash report.
+
+## 0.1.2 (2026-12-13)
+
+**Crashes after connecting: use 0.1.3 or later.**
+
+- The same app as 0.1.1. Design documents: identity, log, automatic builds, working rules.
+
+## 0.1.1 (2026-12-13)
+
+**Crashes after connecting: use 0.1.3 or later.**
+
+- **An app of its own**: title ID `VPLY00001`, files in `ux0:data/VitaPlay`. It installs next to VitaRPS5 and
+  copies its settings once, without changing them.
+- **A log for each launch** (`ux0:data/VitaPlay/logs`), written by a thread of its own that never makes the
+  stream wait. Public Internet addresses are replaced with labels.
+- **Automatic builds**: each push is tested, built and published.

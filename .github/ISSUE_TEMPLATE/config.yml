@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The guide
+    url: https://github.com/LouisF37/VitaPlay/blob/HEAD/docs/GUIDE.md#when-something-is-wrong
+    about: Consoles not found, freezes, a picture that gets worse, playing away from home.
+  - name: A problem with VitaRPS5
+    url: https://github.com/mauricio-gg/vitaki-vitarps5/issues
+    about: VitaRPS5 is another app, by another author. Only problems met with VitaRPS5 itself go there.

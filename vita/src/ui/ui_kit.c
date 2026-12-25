@@ -125,7 +125,7 @@ void ui_kit_row(UiRect r, const char *label, const char *value, UiKitRowKind kin
   const int pad = UI_HM_ROW_PAD;
   int right = r.x + r.w - pad;
   /* 0.1.27: a label never runs under the switch, the chevron or a short value: it is shortened
-   * with an ellipsis (Louis's photo of "Motion during loss (artifacts) (Experimental)"). */
+   * with an ellipsis ("Motion during loss (artifacts) (Experimental)" ran under it in 0.1.26). */
   int label_room = right - (r.x + pad) - UI_S2;
   if (kind == UI_KIT_ROW_TOGGLE)
     label_room -= UI_ST_SWITCH_W;

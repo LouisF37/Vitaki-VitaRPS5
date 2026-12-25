@@ -204,7 +204,7 @@ void ui_cards_update_cache(bool force_update) {
    * the PSN list not in yet) still shows, as "Not on this network", so Home never says "No console
    * yet" for a Vita that has one. 0.1.27: a card is listed already when one has its MAC or its
    * name, so an old registration of a console found under the same name, or a second registration
-   * of the same name, adds no card (Louis's photo: two "PS5-133 · Not found" beside the real one).
+   * of the same name, adds no card (0.1.26 showed two "Not found" beside the real one).
    */
   for (size_t r = 0; r < context.config.num_registered_hosts && num_hosts < MAX_CONTEXT_HOSTS;
        r++) {

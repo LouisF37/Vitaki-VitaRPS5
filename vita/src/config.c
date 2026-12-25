@@ -621,7 +621,7 @@ static void migrate_latency_mode(VitaChiakiConfig *cfg, bool *migrated) {
  * migrate_beta3_defaults — One-time move of a config written before VitaPlay beta 3
  * (docs/design/streaming.md 14). The beta 2 tests chose Heartbeat reply, Smooth catch-up and
  * Faster input as defaults; Loss reports starts at All (the old Report zero loss diagnostic is not
- * carried over); a scene Louis removed (Halo, Swell, Crest) was already read as Light by
+ * carried over); a scene removed since (Halo, Swell, Crest) was already read as Light by
  * parse_background_scene(). The marker stops it from overriding a later choice.
  */
 static void migrate_beta3_defaults(VitaChiakiConfig *cfg, bool *migrated) {

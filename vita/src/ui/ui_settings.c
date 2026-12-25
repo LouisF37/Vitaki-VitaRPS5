@@ -1462,8 +1462,8 @@ static void draw_bitrate_lines(int x, int right, int y) {
 
 /* 0.1.27: the card's Vita is VitaRPS5's drawing reduced ahead of time to the card's width, its
  * lines thickened before the reduction (vita/res/assets/controller_card.png, 296 x 134, white on
- * transparent), and drawn pixel for pixel. Scaled down at run time it broke into dots (Louis's
- * photo of 0.1.26). The Edit Layout page keeps the full-size drawing. */
+ * transparent), and drawn pixel for pixel. Scaled down at run time it broke into dots (seen
+ * on 0.1.26). The Edit Layout page keeps the full-size drawing. */
 static vita2d_texture *s_card_art = NULL;
 static bool s_card_art_tried = false;
 
@@ -1580,7 +1580,7 @@ static void draw_sheet_frame(void) {
 
 /* Where the value picker sits. Over the quick sheet, in the sheet's place; on a Settings page,
  * 0.1.27, in the side card's place, opaque, so it neither covers the list nor lets the card show
- * through (Louis's photo of 0.1.26). */
+ * through (seen on 0.1.26). */
 typedef struct {
   UiRect r;
   int pad, title_dy, note_dy, row_dy, visible;

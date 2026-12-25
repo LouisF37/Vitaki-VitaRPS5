@@ -27,7 +27,7 @@ static void set_shapes(int consoles, int sel) {
   shapes[HOME_SEC_SESSIONS].rows = 0; /* no session yet: nothing to focus */
 }
 
-/* catches: the side menu moving sideways, or Down not going down (the bug Louis reported). */
+/* catches: the side menu moving sideways, or Down not going down (a bug seen on the Vita). */
 static void test_menu_goes_up_and_down(void) {
   HomeNav n;
   home_nav_init(&n);

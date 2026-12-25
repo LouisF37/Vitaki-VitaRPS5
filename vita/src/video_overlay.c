@@ -151,7 +151,7 @@ static const char *const stats_labels[UI_STATS_ROWS] = {"Shown",   "Real delay",
                                                         "Bitrate", "Damaged",    "Wi-Fi"};
 static const char *const stats_title = "Stream Stats";
 /* VitaPlay 0.1.27: Statistics Light shows these rows only (pictures shown, the delay on the Vita,
- * the bitrate) and no title (Louis, 22/12/2026: too many figures over the game). */
+ * the bitrate) and no title: fewer figures over the game. */
 static const int stats_light_rows[] = {0, 1, 3};
 #define STATS_LIGHT_COUNT ((int)(sizeof(stats_light_rows) / sizeof(stats_light_rows[0])))
 

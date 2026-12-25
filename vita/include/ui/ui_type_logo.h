@@ -3,8 +3,8 @@
  * @brief The console's type, "PS5" or "PS4", in the tile of Home's large card and of Connecting
  *
  * VitaPlay 0.1.27: written in Poppins 40 (UI_FACE_T40) instead of cropped from VitaRPS5's
- * PS5_logo.png and ps4.png, whose "5" sat 2 px higher and further apart than "PS" (Louis's photo
- * of 0.1.26). Centred on the letters' ink: the advance width and the capital height.
+ * PS5_logo.png and ps4.png, whose "5" sat 2 px higher and further apart than "PS" (seen on
+ * 0.1.26). Centred on the letters' ink: the advance width and the capital height.
  */
 
 #pragma once

@@ -2,7 +2,7 @@
  * @file ui_bg_scenes.c
  * @brief VitaPlay background Lumiere (Light) and the animation primitives (see ui_bg_scenes.h)
  *
- * Beta 3: Halo, Swell and Crest were removed at Louis's request (22/12/2026); Light and Legacy
+ * Beta 3: Halo, Swell and Crest were removed (22/12/2026); Light and Legacy
  * VitaRPS5 (ui_background.c) are the two backgrounds left.
  *
  * Every shape is a triangle list or strip with per-vertex colours, so gradients come from

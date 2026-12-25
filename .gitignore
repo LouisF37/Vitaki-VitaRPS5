@@ -69,3 +69,6 @@ graphify-out/
 
 # Git worktrees
 .worktrees/
+
+# Python
+__pycache__/

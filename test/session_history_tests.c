@@ -53,7 +53,7 @@ static void test_v2_fields_and_v1_lines(void) {
   FILE *f = fopen(PATH, "w");
   fputs("v1|20261220|1946|42|44|594|0|540|60|5|Old PS5\n", f);
   fclose(f);
-  SessionRecord r = rec(20261222, 1324, 13, 51, "PS5-133");
+  SessionRecord r = rec(20261201, 1200, 13, 51, "PS5-000");
   r.start_kbps = 7766;
   r.end_kbps = 2310;
   r.cause = 1;
@@ -63,7 +63,7 @@ static void test_v2_fields_and_v1_lines(void) {
   assert(session_history_load(PATH, out, 4) == 2);
   assert(out[0].start_kbps == 7766 && out[0].end_kbps == 2310);
   assert(out[0].cause == 1 && out[0].internet == 1);
-  assert(strcmp(out[0].console, "PS5-133") == 0);
+  assert(strcmp(out[0].console, "PS5-000") == 0);
   assert(out[1].start_kbps == 0 && out[1].end_kbps == 0 && out[1].cause == 0);
   assert(out[1].minutes == 42 && strcmp(out[1].console, "Old PS5") == 0);
   remove(PATH);

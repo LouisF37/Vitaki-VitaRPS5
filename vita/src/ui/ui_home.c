@@ -122,7 +122,7 @@ static const char *const ABOUT_LINES[] = {
     "VitaPlay " VITAPLAY_ABOUT_VERSION ", Remote Play for PS5 and PS4.",
     "Built on Chiaki and Vitaki, with code from VitaRPS5 by Mauricio and its contributors.",
     "Free software, AGPL 3.0.",
-    "Source: github.com/LouisF37/Vitaki-VitaRPS5",
+    "Source: github.com/LouisF37/VitaPlay",
     "Fonts: Inter and Poppins (OFL).",
 };
 #define ABOUT_COUNT ((int)(sizeof(ABOUT_LINES) / sizeof(ABOUT_LINES[0])))
@@ -313,7 +313,7 @@ static uint32_t status_colour(UiConsoleStatus status) {
 
 /* The words of a console's state on Home: PlayStation's "Rest mode", and for a console nothing
  * lists, "Not on this network" on the large card and "Not here" on its small one, which has no
- * room for the long form (0.1.27: "Not found" said the console was lost, Louis 22/12/2026). */
+ * room for the long form (0.1.27: "Not found" said the console was lost). */
 static const char *status_word(int i, bool hero) {
   if (card_is_away(i))
     return hero ? "Not on this network" : "Not here";
@@ -876,7 +876,7 @@ static void draw_menu_with(bool can_focus) {
           (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_width(s_menu_icons[i]),
           (float)UI_HM_MENU_ICON / (float)vita2d_texture_get_height(s_menu_icons[i]),
           ui_layer_color(colour));
-    /* 0.1.27: Inter 18, the size of the Settings tabs (Louis, 22/12/2026). */
+    /* 0.1.27: Inter 18, the size of the Settings tabs. */
     ui_text_draw_face_centered_v(UI_FACE_T18, UI_HM_MENU_X + UI_HM_MENU_TEXT_X, y, UI_HM_MENU_ROW_H,
                                  colour, SECTION_LABELS[i]);
   }
