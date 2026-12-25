@@ -1,0 +1,27 @@
+# Writes the title and the text of every page under Releases again, from docs/history/versions.json and
+# CHANGELOG.md. Started by hand: Actions > Release pages > Run workflow. It builds nothing, and never
+# touches a version, a tag or a file. Each build does the same for itself (vitaplay-build.yml); this is for
+# a history corrected between two builds.
+
+name: Release pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pages:
+    name: rewrite the pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the history
+        run: python3 tools/dev/history.py --check
+      - name: Rewrite the pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/dev/release_pages.py --repo "$GITHUB_REPOSITORY" --apply

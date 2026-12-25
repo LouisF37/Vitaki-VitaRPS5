@@ -26,12 +26,9 @@ another go behind two switches.
 6. **Push.** When everything passes, the build is published under Releases with its page, made from the history and
    the notes, and two files: the VPK, and the symbols to read a crash report.
 
-After a test, fill `showed`, run `history.py` again and push: the pages under Releases follow with
-
-```sh
-python3 tools/dev/release_pages.py            # says what would change
-python3 tools/dev/release_pages.py --apply    # changes it
-```
+After a test, fill `showed`, run `history.py` again and push. The pages under Releases follow with the next build, or at
+once with *Actions > Release pages > Run workflow*, which builds nothing. `python3 tools/dev/release_pages.py` says what
+would change, without changing anything.
 
 ## Nothing private
 
