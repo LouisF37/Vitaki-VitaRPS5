@@ -137,6 +137,10 @@ typedef struct vita_chiaki_config_t {
   /* VitaPlay 0.1.30 (docs/design/streaming.md 16). */
   bool skip_repeats;      // 16.2: Smooth does not queue a picture identical to the one before (off)
   bool console_keyboard;  // the Vita's keyboard opens when the PS5 waits for text (off)
+  /* VitaPlay 0.1.31 (streaming.md 17). */
+  bool plain_picture;           // 17.1: the stream is drawn without the menus' smoothing (off)
+  int speed;                    // 17.2: VitaSpeed, processor and graphics chip (full)
+  int auto_test;                // 17.3: AutoTestOption to test at the next stream (none)
   bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
   uint8_t last_console_mac[6];  // the console of the last stream, zero before the first one
   int update_checked_day;       // days since 1970 of the last look for a newer VitaPlay

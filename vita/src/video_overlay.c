@@ -1,5 +1,6 @@
 #include "video_overlay.h"
 
+#include "auto_test_run.h"
 #include "context.h"
 #include "debug_tools.h"
 #include "host.h"
@@ -60,6 +61,10 @@ static bool menu_is_open(void) {
   return host_input_quick_menu(&selected, &confirm_quit);
 }
 
+bool vitavideo_overlay_menu_open(void) {
+  return menu_is_open();
+}
+
 /* Once a second: what is true now, and the alert it calls for. Its widths are measured once. */
 static void alerts_update(uint64_t now_us) {
   if (alerts_tick_us != 0 && now_us - alerts_tick_us < 1000000ULL)
@@ -110,6 +115,16 @@ static void draw_alert(void) {
   x += alert_title_w + ALERT_GAP;
   ui_text_draw_face_centered_v(UI_FACE_T14, x, ALERT_Y, ALERT_H, UI_TEXT_3, alerts.text);
   ui_layer_set_alpha(1.0f);
+}
+
+/* VitaPlay 0.1.31: the end of an automatic test, at the place of the alerts. */
+static void draw_auto_test_notice(void) {
+  const char *text = auto_test_run_notice();
+  if (!text || menu_is_open())
+    return;
+  const int w = 2 * ALERT_PAD + ui_text_face_width(UI_FACE_T16, text) + 4;
+  ui_shape3_draw(UI_SHAPE3_PILL_40, ALERT_X, ALERT_Y, w, UI_OVERLAY_FILL);
+  ui_text_draw_face_centered_v(UI_FACE_T16, ALERT_X + ALERT_PAD, ALERT_Y, ALERT_H, UI_TEXT, text);
 }
 
 /** Parts of the exit hint pill: "Back to menu: Hold [L] + [R] + [Start]". */
@@ -447,8 +462,9 @@ static void draw_quick_menu(void) {
   ui_text_draw_face_centered_v(UI_FACE_T20, QM_IN_X, QM_Y + 12, 28, UI_TEXT,
                                page ? "Tests" : qm_head.name);
   draw_menu_right(UI_FACE_T20, QM_Y + 12, 28, UI_TEXT, qm_head.clock);
+  const char *test = page ? auto_test_run_text() : NULL;
   ui_text_draw_face_centered_v(UI_FACE_T14, QM_IN_X, QM_Y + 42, 24, UI_TEXT_3,
-                               page ? "One change at a time" : qm_head.played);
+                               test ? test : (page ? "One change at a time" : qm_head.played));
   if (qm_head.battery[0] && !page)
     draw_menu_right(UI_FACE_T14, QM_Y + 42, 24, UI_TEXT_3, qm_head.battery);
 
@@ -569,6 +585,7 @@ void vitavideo_overlay_render(void) {
   draw_stream_hints();
   draw_stream_stats_panel();
   draw_alert();
+  draw_auto_test_notice();
   draw_press_measure();
   draw_quick_menu();
   ui_mic_draw();

@@ -65,6 +65,7 @@
 #include "ui/ui_toast.h"
 #include "ui/ui_top_bar.h"
 #include "ui/ui_type_logo.h"
+#include "ui/ui_home_notice.h"
 #include "ui/ui_update.h"
 
 /* ============================================================================
@@ -400,7 +401,8 @@ static void go_sign_in(void) {
 }
 
 static bool popup_open(void) {
-  return ui_home_options_popup_open() || ui_pair_ip_active() || ui_update_popup_open();
+  return ui_home_options_popup_open() || ui_pair_ip_active() || ui_update_popup_open() ||
+         ui_home_notice_open();
 }
 
 /* ============================================================================
@@ -815,6 +817,10 @@ static UIScreenType quick_input(const UiInput *in) {
 static UIScreenType update_input(const UiInput *in) {
   if (ui_pair_ip_active())
     return ui_pair_ip_input(in);
+  if (ui_home_notice_open()) {
+    ui_home_notice_input(in);
+    return UI_SCREEN_TYPE_MAIN;
+  }
   if (ui_update_popup_open()) {
     ui_update_input(in);
     return UI_SCREEN_TYPE_MAIN;
@@ -1411,6 +1417,8 @@ static void draw_section(void) {
 static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   if (ui_pair_ip_active())
     return ui_pair_ip_hints(out);
+  if (ui_home_notice_open())
+    return ui_home_notice_hints(out);
   if (ui_update_popup_open())
     return ui_update_hints(out);
   int n = ui_home_options_hints(out);
@@ -1573,9 +1581,11 @@ UIScreenType ui_home_frame(void) {
     go_sign_in();
   if (next == UI_SCREEN_TYPE_MAIN)
     open_pending_failure();
-  ui_update_tick(next == UI_SCREEN_TYPE_MAIN && s_nav.section == HOME_SEC_CONSOLES &&
-                 !popup_open() && !ui_home_options_column_open() && !ui_settings_quick_is_open() &&
-                 !s_add_open && !s_launch_wanted && !ui_connection_overlay_active());
+  const bool idle = next == UI_SCREEN_TYPE_MAIN && s_nav.section == HOME_SEC_CONSOLES &&
+                    !ui_home_options_column_open() && !ui_settings_quick_is_open() && !s_add_open &&
+                    !s_launch_wanted && !ui_connection_overlay_active();
+  ui_home_notice_tick(idle && !popup_open());
+  ui_update_tick(idle && !popup_open());
   note_section_change();
 
   const bool capturing = ui_freeze_is_capturing();
@@ -1593,6 +1603,7 @@ UIScreenType ui_home_frame(void) {
     ui_home_options_draw_popup();
     ui_pair_ip_draw();
     ui_update_draw();
+    ui_home_notice_draw();
   }
   if (capturing) {
     s_hints.count = 0;

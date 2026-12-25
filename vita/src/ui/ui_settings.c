@@ -18,6 +18,8 @@
 #include <psp2/net/netctl.h>
 
 #include "context.h"
+#include "test_options.h"
+#include "vita_clocks.h"
 #include "host.h"
 #include "latency_policy.h"
 #include "logging.h"
@@ -729,16 +731,62 @@ static void console_keyboard_change(int step) {
   ui_settings_persist_config();
 }
 
-/* How many of the options under test are on, for Advanced's Test options row. */
+/* VitaPlay 0.1.31 */
+static bool plain_picture_is_on(void) {
+  return context.config.plain_picture;
+}
+
+static void plain_picture_change(int step) {
+  (void)step;
+  context.config.plain_picture = !context.config.plain_picture;
+  ui_settings_persist_config();
+}
+
+static const char *const SPEED_LABELS[VITA_SPEED_COUNT] = {"444 / 222 MHz", "444 / 111 MHz",
+                                                           "333 / 111 MHz"};
+static const char *const SPEED_DETAILS[VITA_SPEED_COUNT] = {
+    "As until now", "Cooler, brighter screen", "The Vita's own, longest battery"};
+static int speed_current(void) {
+  return context.config.speed;
+}
+static const char *speed_option_label(int i) {
+  return SPEED_LABELS[i];
+}
+static const char *speed_text(void) {
+  return SPEED_LABELS[context.config.speed];
+}
+static void speed_change(int step) {
+  context.config.speed = wrap_index(context.config.speed, step, VITA_SPEED_COUNT);
+  vita_clocks_apply(context.config.speed);
+  ui_settings_persist_config();
+}
+static const SettingPicker SPEED_PICKER = {VITA_SPEED_COUNT, speed_current, speed_option_label,
+                                           SPEED_DETAILS,    NULL,          NOTE_AT_ONCE};
+
+static int auto_test_current(void) {
+  return context.config.auto_test;
+}
+static const char *auto_test_text(void) {
+  return auto_test_option_label(context.config.auto_test);
+}
+static void auto_test_change(int step) {
+  context.config.auto_test = wrap_index(context.config.auto_test, step, AUTO_TEST_OPTION_COUNT);
+  ui_settings_persist_config();
+}
+static const SettingPicker AUTO_TEST_PICKER = {
+    AUTO_TEST_OPTION_COUNT,       auto_test_current, auto_test_option_label, NULL, NULL,
+    "Starts with the next stream"};
+
+/* How many of the options on trial are not at their usual value, for Advanced's Test options row.
+ */
 static const char *tests_text(void) {
-  static char text[16];
-  const VitaChiakiConfig *c = &context.config;
-  const int on = c->late_packet_wait + c->smooth_late_draw + c->skip_repeats + c->decoder_catchup +
-                 c->extend_damage_reports + c->fast_connect + c->resend_inputs +
-                 c->console_keyboard;
-  if (on == 0)
-    return "All off";
-  snprintf(text, sizeof(text), "%d on", on);
+  static char text[24];
+  if (context.config.auto_test != AUTO_TEST_NONE)
+    return "Automatic test";
+  const int changed = test_options_changed(NULL, 0);
+  if (changed == 0)
+    return "As usual";
+  snprintf(text, sizeof(text), "%d changed", changed);
   return text;
 }
 
@@ -1202,6 +1250,10 @@ static const SettingDef ADVANCED_ROWS[] = {
 /* VitaPlay 0.1.30: the options under test, and the older ones a measurement settled, on a page of
  * their own: a player never needs them. */
 static const SettingDef TEST_ROWS[] = {
+    {"Automatic test", UI_SETTING_CHOICE,
+     "VitaPlay tries one option for you while you play: 10 minutes off, 10 on, 10 off again. Home "
+     "then shows the delay, the pictures and the freezes, and asks which to keep.",
+     NULL, auto_test_text, auto_test_change, .picker = &AUTO_TEST_PICKER},
     {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",
@@ -1219,13 +1271,21 @@ static const SettingDef TEST_ROWS[] = {
      "With the two-step decoder, when the decoder stays one picture behind after a burst, skip "
      "one picture to catch up. About 8 ms less delay.",
      decoder_catchup_is_on, NULL, decoder_catchup_change},
+    {"Picture without smoothing", UI_SETTING_TOGGLE,
+     "Draw the game without the smoothing of edges, which only the menus need. The picture is the "
+     "same and the graphics chip works about half as long.",
+     plain_picture_is_on, NULL, plain_picture_change},
+    {"Speed", UI_SETTING_CHOICE,
+     "The speed of the Vita's processor and graphics chip. Lower is cooler and lasts longer. With "
+     "graphics at 111 MHz, turn Picture without smoothing on.",
+     NULL, speed_text, speed_change, .picker = &SPEED_PICKER},
     {"Extend damage reports", UI_SETTING_TOGGLE,
      "With Motion during loss, tell the PS5 again after 0.5 s that the picture is still damaged, "
      "so it sends a clean one sooner.",
      extend_damage_reports_is_on, NULL, extend_damage_reports_change},
-    {"Faster Internet connect", UI_SETTING_TOGGLE,
-     "Through PlayStation, skip searches that already failed on this network, ask first the "
-     "servers that answered, and keep one connection to Sony for every request.",
+    {"Faster connect", UI_SETTING_TOGGLE,
+     "At home, start as soon as the PS5 accepts: about 2 s less. Through PlayStation, do the slow "
+     "searches while the rest goes on: about half the time.",
      fast_connect_is_on, NULL, fast_connect_change},
     {"Resend inputs", UI_SETTING_TOGGLE,
      "Send each press and release again 20, 50, 100 and 200 ms later, numbered so the PS5 "

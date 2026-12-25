@@ -14,8 +14,10 @@
 #include "room_icons.h"
 #include "ui/ui_draw_stats.h"
 #include "token_crypto.h"
+#include "test_options.h"
 #include "toml_write.h"
 #include "util.h"
+#include "vita_clocks.h"
 
 typedef struct bool_setting_spec_t {
   const char *key;
@@ -87,6 +89,10 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   /* VitaPlay 0.1.30 (streaming.md 16). */
   cfg->skip_repeats = false;
   cfg->console_keyboard = false;
+  /* VitaPlay 0.1.31 (streaming.md 17). */
+  cfg->plain_picture = false;
+  cfg->speed = 0;
+  cfg->auto_test = 0;
   cfg->connect_at_launch = false;
   memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
   cfg->update_checked_day = 0;
@@ -565,6 +571,12 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
         cfg->last_console_mac[i] = (uint8_t)b[i];
     free(datum.u.s);
   }
+  datum = toml_int_in(settings, "speed");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_SPEED_COUNT)
+    cfg->speed = (int)datum.u.i;
+  datum = toml_int_in(settings, "auto_test");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < AUTO_TEST_OPTION_COUNT)
+    cfg->auto_test = (int)datum.u.i;
   datum = toml_int_in(settings, "update_checked_day");
   if (datum.ok)
     cfg->update_checked_day = (int)datum.u.i;
@@ -633,6 +645,7 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"resend_inputs", false, &cfg->resend_inputs},
       {"skip_repeats", false, &cfg->skip_repeats},
       {"console_keyboard", false, &cfg->console_keyboard},
+      {"plain_picture", false, &cfg->plain_picture},
       {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
@@ -1034,6 +1047,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"resend_inputs", cfg->resend_inputs},
       {"skip_repeats", cfg->skip_repeats},
       {"console_keyboard", cfg->console_keyboard},
+      {"plain_picture", cfg->plain_picture},
       {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
@@ -1053,6 +1067,10 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
     if (m[0] | m[1] | m[2] | m[3] | m[4] | m[5])
       fprintf(fp, "last_console = \"%02x%02x%02x%02x%02x%02x\"\n", m[0], m[1], m[2], m[3], m[4],
               m[5]);
+    if (cfg->speed)
+      fprintf(fp, "speed = %d\n", cfg->speed);
+    if (cfg->auto_test)
+      fprintf(fp, "auto_test = %d\n", cfg->auto_test);
     if (cfg->update_checked_day > 0)
       fprintf(fp, "update_checked_day = %d\n", cfg->update_checked_day);
     if (cfg->update_seen[0])

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
+
+#include "test_options.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include <chiaki/lossfilter.h>
+
+#include "config.h"
+#include "context.h"
+#include "host.h"
+#include "vita_clocks.h"
+
+typedef struct {
+  const char *label;
+  bool *value;
+  bool usual;
+} TestOption;
+
+/* The order of the page. */
+static const TestOption OPTIONS[] = {
+    {"Late packet wait", &context.config.late_packet_wait, false},
+    {"Smooth late draw", &context.config.smooth_late_draw, false},
+    {"Skip repeated pictures", &context.config.skip_repeats, false},
+    {"Decoder catch-up", &context.config.decoder_catchup, false},
+    {"Picture without smoothing", &context.config.plain_picture, false},
+    {"Extend damage reports", &context.config.extend_damage_reports, false},
+    {"Faster connect", &context.config.fast_connect, false},
+    {"Resend inputs", &context.config.resend_inputs, false},
+    {"Keyboard for the PS5", &context.config.console_keyboard, false},
+    {"Long decode queue", &context.config.long_decode_queue, true},
+    {"Spaced decoder calls", &context.config.spaced_decoder_calls, false},
+    {"Two-step decoder", &context.config.two_step_decoder, true},
+    {"Heartbeat reply", &context.config.heartbeat_reply, true},
+    {"Smooth catch-up", &context.config.smooth_catchup, true},
+    {"Faster input", &context.config.faster_input, true},
+    {"Lower bitrate after a loss", &context.config.clamp_soft_restart_bitrate, true},
+    {"Picture by picture log", &context.config.frame_records, true},
+};
+
+#define OPTION_COUNT (sizeof(OPTIONS) / sizeof(OPTIONS[0]))
+
+static void add_name(char *names, size_t size, const char *name) {
+  if (!names)
+    return;
+  const size_t used = strlen(names);
+  snprintf(names + used, size - used, "%s%s", used ? ", " : "", name);
+}
+
+int test_options_changed(char *names, size_t size) {
+  int changed = 0;
+  if (names)
+    names[0] = '\0';
+  for (size_t i = 0; i < OPTION_COUNT; i++) {
+    if (*OPTIONS[i].value == OPTIONS[i].usual)
+      continue;
+    changed++;
+    add_name(names, size, OPTIONS[i].label);
+  }
+  if (context.config.speed != VITA_SPEED_FULL) {
+    changed++;
+    add_name(names, size, "Speed");
+  }
+  return changed;
+}
+
+void test_options_reset(void) {
+  for (size_t i = 0; i < OPTION_COUNT; i++)
+    *OPTIONS[i].value = OPTIONS[i].usual;
+  context.config.auto_test = AUTO_TEST_NONE;
+  if (context.config.speed != VITA_SPEED_FULL) {
+    context.config.speed = VITA_SPEED_FULL;
+    vita_clocks_apply(context.config.speed);
+  }
+  config_serialize_async(&context.config);
+}
+
+static bool *live_option(int option) {
+  switch (option) {
+    case AUTO_TEST_LATE_DRAW:
+      return &context.config.smooth_late_draw;
+    case AUTO_TEST_CATCHUP:
+      return &context.config.decoder_catchup;
+    case AUTO_TEST_SKIP_REPEATS:
+      return &context.config.skip_repeats;
+    case AUTO_TEST_LATE_WAIT:
+      return &context.config.late_packet_wait;
+    case AUTO_TEST_PLAIN_PICTURE:
+      return &context.config.plain_picture;
+    case AUTO_TEST_DAMAGE_REPORTS:
+      return &context.config.extend_damage_reports;
+    default:
+      return NULL;
+  }
+}
+
+const char *auto_test_option_label(int option) {
+  switch (option) {
+    case AUTO_TEST_LATE_DRAW:
+      return "Smooth late draw";
+    case AUTO_TEST_CATCHUP:
+      return "Decoder catch-up";
+    case AUTO_TEST_SKIP_REPEATS:
+      return "Skip repeated pictures";
+    case AUTO_TEST_LATE_WAIT:
+      return "Late packet wait";
+    case AUTO_TEST_PLAIN_PICTURE:
+      return "Picture without smoothing";
+    case AUTO_TEST_DAMAGE_REPORTS:
+      return "Extend damage reports";
+    case AUTO_TEST_LOSS_REPORTS:
+      return "Loss reports, Sustained only";
+    default:
+      return "None";
+  }
+}
+
+bool auto_test_option_get(int option) {
+  if (option == AUTO_TEST_LOSS_REPORTS)
+    return context.config.loss_reports == CHIAKI_LOSS_REPORTS_SUSTAINED;
+  const bool *value = live_option(option);
+  return value && *value;
+}
+
+void auto_test_option_set(int option, bool on) {
+  if (option == AUTO_TEST_LOSS_REPORTS) {
+    context.config.loss_reports = on ? CHIAKI_LOSS_REPORTS_SUSTAINED : CHIAKI_LOSS_REPORTS_ALL;
+  } else {
+    bool *value = live_option(option);
+    if (!value)
+      return;
+    *value = on;
+  }
+  host_apply_live_tests();
+}

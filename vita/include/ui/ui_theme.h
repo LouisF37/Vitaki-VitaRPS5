@@ -350,7 +350,7 @@ typedef enum ui_face_t {
 /* VitaPlay 0.1.30: the card with a table (ui_popup.h): 544 wide, rows of 32. */
 #define UI_POPUP_WIDE_W 544
 #define UI_POPUP_ROW_H 32
-#define UI_POPUP_MAX_ROWS 3
+#define UI_POPUP_MAX_ROWS 4
 #define UI_POPUP_S_Y 144
 #define UI_POPUP_S_H 256
 #define UI_POPUP_M_Y 96

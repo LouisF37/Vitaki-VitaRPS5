@@ -60,6 +60,11 @@ add_executable(${VITA_APP_NAME}.elf
     src/log_page.c
     src/log_server.c
     src/repeat_detect.c
+    src/auto_test.c
+    src/auto_test_run.c
+    src/stream_marker.c
+    src/test_options.c
+    src/vita_clocks.c
     src/route_plan.c
     src/stream_alert.c
     src/stream_keyboard.c
@@ -112,6 +117,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_keyboard.c
     src/ui/ui_log_share.c
     src/ui/ui_passcode.c
+    src/ui/ui_home_notice.c
     src/ui/ui_update.c
     src/ui/ui_kit.c
     src/ui/ui_text_wrap.c
@@ -185,12 +191,13 @@ if(CHIAKI_ENABLE_VITA_HOLEPUNCH)
 endif()
 
 # VitaRPS5: vendored libvita2d sources with LINEAR atlas filter patch.
-# These object files are linked directly so they shadow vita2d_font.o and
-# texture_atlas.o inside the system -lvita2d archive. All other vita2d
+# These object files are linked directly so they shadow vita2d_font.o, texture_atlas.o and (VitaPlay
+# 0.1.31: smoothing can be turned off for the stream's pictures) vita2d.o inside the system -lvita2d archive. All other vita2d
 # symbols still come from -lvita2d below.
 target_sources(${VITA_APP_NAME}.elf PRIVATE
     ../third-party/libvita2d/vita2d_font.c
     ../third-party/libvita2d/texture_atlas.c
+    ../third-party/libvita2d/vita2d.c
 )
 
 # Logging configuration is controlled via environment files (.env.prod, .env.testing)

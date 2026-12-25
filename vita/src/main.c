@@ -47,15 +47,14 @@
 #include "config_writer.h"
 #include "context.h"
 #include "discovery.h"
+#include "stream_marker.h"
 #include "ui.h"
+#include "vita_clocks.h"
 #include "ui/ui_controller_diagram.h"
 
 static int vita_init() {
-  // Overclock various aspects of the vita
-  scePowerSetArmClockFrequency(444);
-  scePowerSetGpuClockFrequency(222);
-  scePowerSetBusClockFrequency(222);
-  scePowerSetGpuXbarClockFrequency(166);
+  /* The highest speeds while the app opens; the setting Speed applies once it is read (main()). */
+  vita_clocks_apply(VITA_SPEED_FULL);
   // Seed OpenSSL
   char random_seed[0x40] = {0};
   sceKernelGetRandomNumber(random_seed, sizeof(random_seed));
@@ -153,7 +152,10 @@ int main(int argc, char *argv[]) {
   sceIoMkdir(VITAPLAY_DATA_DIR, 0777);
   sceIoMkdir(VITAPLAY_LOG_DIR, 0777);
 
+  stream_marker_read();
   vita_chiaki_init_context();
+  if (context.config.speed != VITA_SPEED_FULL)
+    vita_clocks_apply(context.config.speed);
   if (init_failed) {
     LOGE("vita_init failed: a system module did not start");
     context.start_message = "Part of the Vita did not start. Restart it if you cannot connect.";

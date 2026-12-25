@@ -817,3 +817,8 @@ target_sources(console_book_tests PRIVATE
     ../vita/src/route_plan.c
     ../vita/third_party/tomlc99/toml.c
 )
+
+# auto_test_tests.c (VitaPlay 0.1.31): the parts and the verdict of the automatic test of an option.
+add_executable(auto_test_tests auto_test_tests.c ../vita/src/auto_test.c)
+target_include_directories(auto_test_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitarps5_auto_test_tests COMMAND auto_test_tests)

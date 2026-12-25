@@ -1,4 +1,5 @@
 #include "context.h"
+#include "stream_marker.h"
 #include "config.h"
 #include "controller.h"
 #include "host.h"
@@ -550,7 +551,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[896];
+    char rec[960];
     const StreamProfileValues values = config_profile_values(&context.config);
     int n = sceClibSnprintf(
         rec, sizeof(rec),
@@ -561,7 +562,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|"
         "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s|"
         "late_wait=%d|extend_reports=%d|late_draw=%d|decoder_catchup=%d|fast_connect=%d|"
-        "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d\n",
+        "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d|plain_picture=%d|speed=%d|"
+        "auto_test=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
         profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
@@ -580,7 +582,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.smooth_late_draw ? 1 : 0, context.config.decoder_catchup ? 1 : 0,
         context.config.fast_connect ? 1 : 0, context.config.resend_inputs ? 1 : 0,
         context.config.skip_repeats ? 1 : 0, stream_profile_label(stream_profile_of(&values)),
-        context.config.console_keyboard ? 1 : 0);
+        context.config.console_keyboard ? 1 : 0, context.config.plain_picture ? 1 : 0,
+        context.config.speed, context.config.auto_test);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
@@ -613,6 +616,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     goto cleanup;
   }
 
+  stream_marker_set();
   err = chiaki_session_start(&context.stream.session);
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("Error during stream start: %s", chiaki_error_string(err));

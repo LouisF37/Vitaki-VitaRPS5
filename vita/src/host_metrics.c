@@ -7,6 +7,8 @@
 #include "video.h"
 #include "sps_probe.h"
 #include "auto_relaunch.h"
+#include "auto_test_run.h"
+#include "vita_clocks.h"
 #include "host_input.h"
 #include "app_paths.h"
 #include "net_rtt.h"
@@ -742,16 +744,18 @@ static void host_metrics_session_record(uint64_t now_us) {
   int cpu[4];
   cpu_load(now_us, cpu);
   char rec[600];
+  const VitaClocks clocks = vita_clocks_read();
   int n = sceClibSnprintf(
       rec, sizeof(rec),
       "S|%ju|in_fps=%u|disp_fps=%u|rssi=%d|rssi_probe_us=%u|battery=%d|arm_mhz=%d|"
       "log_bytes=%ju|log_dropped=%u|log_ring_max=%u|log_write_max_us=%u|log_part=%u|free_mb=%d|"
-      "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u\n",
+      "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u|gpu_mhz=%d|bus_mhz=%d|"
+      "xbar_mhz=%d\n",
       (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
       (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
-      scePowerGetArmClockFrequency(), (uintmax_t)ls.bytes_written, ls.lines_dropped,
-      ls.ring_used_max, ls.write_max_us, ls.part, (int)ls.free_mb, ls.ips_masked,
-      ls.space_stopped ? 1 : 0, cpu[0], cpu[1], cpu[2], cpu[3], duplicate_units());
+      clocks.arm, (uintmax_t)ls.bytes_written, ls.lines_dropped, ls.ring_used_max, ls.write_max_us,
+      ls.part, (int)ls.free_mb, ls.ips_masked, ls.space_stopped ? 1 : 0, cpu[0], cpu[1], cpu[2],
+      cpu[3], duplicate_units(), clocks.gpu, clocks.bus, clocks.xbar);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -1260,6 +1264,8 @@ void host_metrics_update_latency(void) {
         s_last_delay_n++;
         s_shown_fps_sum += context.stream.display_fps;
         s_shown_fps_n++;
+        auto_test_run_second(context.stream.latency_p50_ms, context.stream.display_fps,
+                             context.stream.target_fps, context.stream.freeze_event_count);
       } else {
         context.stream.latency_p50_ms = 0;
         context.stream.latency_p95_ms = 0;

@@ -14,6 +14,8 @@
 #define VITAPLAY_LOG_DIR "ux0:data/VitaPlay/logs"
 /* VitaPlay: one line per stream for Home's Sessions page (session_history.h). */
 #define VITAPLAY_SESSIONS_FILE "ux0:data/VitaPlay/sessions.txt"
+/* VitaPlay 0.1.31: there while a game runs (stream_marker.h). */
+#define VITAPLAY_STREAM_MARKER "ux0:data/VitaPlay/in-game"
 
 /* The official VitaRPS5's settings file, read once by the first-launch import. */
 #define VITAPLAY_LEGACY_CFG_FILENAME "ux0:data/vita-chiaki/chiaki.toml"

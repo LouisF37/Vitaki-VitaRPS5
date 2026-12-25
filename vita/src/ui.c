@@ -59,6 +59,8 @@
 #include "psn_remote.h"
 #include "psn_background_refresh.h"
 #include "stream_keyboard.h"
+#include "stream_marker.h"
+#include "vita2d_smoothing.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_animation.h"
 #include "ui/ui_asset_preload.h"
@@ -742,6 +744,9 @@ void draw_ui() {
       if (!context.active_host || !start_connection_thread(context.active_host))
         ui_connection_cancel();
     }
+    if (!context.stream.is_streaming && !context.stream.session_init &&
+        !context.stream.session_finalize_pending && !ui_state_connection_thread_active())
+      stream_marker_clear();
     host_route_ui_tick();
     ui_passcode_tick();
     ui_keyboard_tick();
@@ -861,6 +866,7 @@ void draw_ui() {
       }
 
       ui_input_update_snapshot();
+      vita2d_set_smoothing(1); /* the stream may have turned it off for its pictures */
 
       /*
        * The background resets vita2d's pool and renders its blur target (a scene of its own)

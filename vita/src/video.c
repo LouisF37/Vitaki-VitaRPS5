@@ -30,6 +30,7 @@
 #include "host_input.h"
 #include "ui/ui_draw_stats.h"
 #include "ui.h"
+#include "vita2d_smoothing.h"
 
 #include <chiaki/thread.h>
 
@@ -122,7 +123,9 @@ static uint32_t t12_at_once = 0, t12_polled = 0, t12_none = 0, t12_stopped = 0, 
 static uint32_t t12_resteps = 0, t12_restep_none = 0, t12_restep_logged = 0;
 static uint64_t t12_restep_backoff_until_us = 0;
 #define T12_POLL_US 500u
-#define T12_POLL_MAX_US 13000u
+/* VitaPlay 0.1.31: 13 ms until then; at 720p one picture in a hundred takes 15.4 (logs of
+ * 21/12/2026), and one that is not waited for is seen a picture later. */
+#define T12_POLL_MAX_US 15000u
 #define T12_QUEUE_STOP 3u
 #define T12_MAX_AHEAD 3u
 /* Reference count the stream's SPS is rewritten down to, or 0 for "never rewrite" (540p, and any
@@ -2853,6 +2856,10 @@ bool vita_video_render_latest_frame(void) {
    * mean the same thing regardless of which branch was taken. */
   uint64_t after_snapshot_us = sceKernelGetProcessTimeWide();
 
+  /* VitaPlay 0.1.31 (streaming.md 17.1): the smoothing of edges (4x MSAA) is for the menus; on the
+   * picture it costs the graphics chip half of its time and changes nothing. Kept while the stream
+   * menu is open, whose shapes need it. */
+  vita2d_set_smoothing(!context.config.plain_picture || vitavideo_overlay_menu_open());
   vita2d_start_drawing();
 
   draw_streaming(present_texture);
