@@ -12,6 +12,13 @@ again (A-B-A). The third part says whether the difference came from the setting 
 - *Statistics > Full* for the figures on the spot; the log has them all, no photo is needed.
 - Stay at the same distance from the box, and note anything that is not usual: a freeze, a phone that downloads.
 
+### Letting VitaPlay do it
+
+*Settings > Advanced > Test options > Automatic test*: choose one option, then play as usual for half an hour. VitaPlay
+turns it off, on, then off again, ten minutes each, and Home shows both ways side by side: delay, pictures a second,
+uneven seconds, freezes. A break in the connection does not start it again. Sixteen minutes are the least for an
+answer. Only the options that apply during a game can be tested so.
+
 ### Getting the logs
 
 Each launch writes one file, `ux0:data/VitaPlay/logs/vitaplay-<date>_<time>-v<version>.txt`, cut in parts of 25 MB.
@@ -46,6 +53,8 @@ What to look at first:
 | `DISPLAY/MODE totals` | pictures shown, skipped, late |
 | `ROUTE/PLAN`, `ROUTE/RESULT` | the ways to the console that were tried, and what each one answered |
 | `cpu=` in `S\|` | how busy each core of the Vita is, in percent |
+| `PIPE/CLOCKS`, `gpu_mhz=` in `S\|` | the speeds the Vita really runs at |
+| `H\|...\|kind=auto_test` | each step of an automatic test, and its figures |
 
 ### After a crash
 
@@ -61,7 +70,12 @@ Everything that does not need the Vita is in modules without any of its calls, t
 python3 tools/check_core_formats.py     # number formats that the Vita's C library does not know
 python3 tools/dev/history.py --check    # every version has its history, no link between documents is broken
 python3 tools/dev/private_check.py      # no private detail in the repository
+./tools/ui-preview/build.sh && ./tools/ui-preview/walk.sh   # the menus, on the PC (gcc, libpng, freetype)
 ```
+
+**The menus** run on the PC with their real code: [tools/ui-preview](../tools/ui-preview/README.md) opens every screen,
+then presses buttons at random through them, with the checks of memory on. The pictures are in
+`build-ui-preview/shots`.
 
 `./tools/build.sh test` only compiles the tests for the Vita; it runs nothing. The automatic build runs all of the
 above, clang-format and cppcheck at every push.

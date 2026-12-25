@@ -176,7 +176,8 @@ canal.
 | Send logs to a phone | | voir [Mesurer et comparer](#mesurer-et-comparer) |
 | Test options | | les options en cours de mesure : n'en changez qu'une à la fois |
 
-**Test options.** Celles qui sont activées ont réussi leur test. Les autres peuvent aider, ou pas :
+**Test options.** Celles qui sont activées ont réussi leur test. Les autres peuvent aider, ou pas. *Automatic test* en
+essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'elle a changé et demande quoi garder :
 
 | Option | Par défaut | Effet |
 |---|---|---|
@@ -185,7 +186,9 @@ canal.
 | Skip repeated pictures | désactivé | dans *Smooth*, moins de délai dans les jeux à 30 images/s, avec un mouvement moins régulier |
 | Decoder catch-up | désactivé | rattrape une image après une rafale |
 | Extend damage reports | désactivé | redemande une image propre |
-| Faster Internet connect | désactivé | moins d'attentes sur le chemin de PlayStation |
+| Picture without smoothing | désactivé | la même image, moins de travail pour la puce graphique |
+| Speed | 444 / 222 MHz | le processeur et la puce graphique : plus bas, la Vita chauffe moins, dure plus et l'écran peut être plus lumineux |
+| Faster connect | désactivé | environ 2 s de moins à la maison, environ deux fois moins de temps par PlayStation |
 | Resend inputs | désactivé | un appui ou un relâchement perdu est renvoyé |
 | Keyboard for the PS5 | désactivé | le clavier de la Vita s'ouvre quand la PS5 attend du texte |
 | Spaced decoder calls | désactivé | laisse souffler le décodeur entre deux images |
@@ -244,7 +247,8 @@ VitaPlay n'est pas VitaRPS5 : merci de ne pas signaler ses problèmes à l'auteu
 ## Mesurer et comparer
 
 Pour savoir si un réglage change quelque chose, jouez trois fois **dix minutes au même endroit du même jeu** : sans,
-avec, puis sans. Changez un seul réglage à la fois, depuis le menu en jeu ou *Settings > Advanced*, sans fermer
+avec, puis sans. Le plus simple : *Settings > Advanced > Test options > Automatic test* le fait pour vous et montre le
+résultat. À la main, changez un seul réglage à la fois, depuis le menu en jeu ou *Settings > Advanced*, sans fermer
 VitaPlay : un seul journal contient alors tout le test.
 
 Pour récupérer les journaux, *Settings > Advanced > Send logs to a phone* : scannez le code avec un téléphone du même

@@ -223,7 +223,7 @@ static int atlas_add_glyph(texture_atlas *atlas, unsigned int key,
 	const FT_Bitmap *bitmap = &bitmap_glyph->bitmap;
 	unsigned int w = bitmap->width;
 	unsigned int h = bitmap->rows;
-	unsigned char buffer[w * h];
+	unsigned char buffer[w * h + 1];	/* a space has no pixels */
 
 	bp2d_size size = {
 		bitmap->width,

@@ -1,8 +1,8 @@
 # VitaPlay builds
 #
 # Every push to a branch (not ci-logs) that changes more than documents runs:
-# - the native tests, clang-format, cppcheck, and the core format check (tools/check_core_formats.py:
-#   no %zu/%jd/%td where newlib formats them);
+# - the native tests, the menus on a PC (tools/ui-preview), clang-format, cppcheck, and the core
+#   format check (tools/check_core_formats.py: no %zu/%jd/%td where newlib formats them);
 # - the check of the documents (tools/dev/history.py: every version has its history, no broken link;
 #   tools/dev/private_check.py: nothing private in the files);
 # - the Vita build (tools/build.sh --env beta: logging forced on, profile "full").
@@ -54,6 +54,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libssl-dev cppcheck > /dev/null
           ./tools/native_tests.sh 2>&1 | tee ci-native-tests.txt
+
+      - name: The menus on a PC (every screen, then buttons at random; tools/ui-preview)
+        id: screens
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -qq libpng-dev libfreetype-dev > /dev/null
+          { ./tools/ui-preview/build.sh && ./tools/ui-preview/walk.sh; } 2>&1 | tee ci-screens.txt
 
       - name: Format check (clang-format 19.1.5, same pin as lint-format.yml)
         id: format
@@ -117,6 +125,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           VERSION: ${{ steps.ver.outputs.VERSION }}
           TESTS: ${{ steps.tests.outcome }}
+          SCREENS: ${{ steps.screens.outcome }}
           FORMAT: ${{ steps.format.outcome }}
           COREFORMATS: ${{ steps.coreformats.outcome }}
           CPPCHECK: ${{ steps.cppcheck.outcome }}
@@ -126,9 +135,9 @@ jobs:
           set +e
           out=/tmp/ci-out
           mkdir -p "$out"
-          printf 'run=%s version=%s branch=%s sha=%s\ntests=%s format=%s coreformats=%s cppcheck=%s documents=%s build=%s\n' \
-            "$RUN" "$VERSION" "$BRANCH" "$SHA" "$TESTS" "$FORMAT" "$COREFORMATS" "$CPPCHECK" "$DOCUMENTS" "$BUILD" > "$out/summary.txt"
-          for f in ci-native-tests.txt ci-format.txt ci-core-formats.txt ci-cppcheck.txt ci-documents.txt; do
+          printf 'run=%s version=%s branch=%s sha=%s\ntests=%s screens=%s format=%s coreformats=%s cppcheck=%s documents=%s build=%s\n' \
+            "$RUN" "$VERSION" "$BRANCH" "$SHA" "$TESTS" "$SCREENS" "$FORMAT" "$COREFORMATS" "$CPPCHECK" "$DOCUMENTS" "$BUILD" > "$out/summary.txt"
+          for f in ci-native-tests.txt ci-screens.txt ci-format.txt ci-core-formats.txt ci-cppcheck.txt ci-documents.txt; do
             [ -f "$f" ] && tail -c 300000 "$f" > "$out/$f"
           done
           if [ -f ci-build.txt ]; then
@@ -148,7 +157,7 @@ jobs:
           cp "$out"/* "$dir"/
           cd /tmp/ci-wt
           git add -A
-          git commit -q -m "CI run $RUN: $BRANCH ${SHA:0:7} tests=$TESTS format=$FORMAT coreformats=$COREFORMATS cppcheck=$CPPCHECK documents=$DOCUMENTS build=$BUILD"
+          git commit -q -m "CI run $RUN: $BRANCH ${SHA:0:7} tests=$TESTS screens=$SCREENS format=$FORMAT coreformats=$COREFORMATS cppcheck=$CPPCHECK documents=$DOCUMENTS build=$BUILD"
           git push -q origin ci-logs || echo "push to ci-logs failed"
 
       # The page of the version comes from docs/history/versions.json and CHANGELOG.md. A build pushed
@@ -195,7 +204,7 @@ jobs:
         run: python3 tools/dev/release_pages.py --repo "$GITHUB_REPOSITORY" --apply
 
       - name: Fail when a step failed
-        if: steps.tests.outcome != 'success' || steps.format.outcome != 'success' || steps.coreformats.outcome != 'success' || steps.cppcheck.outcome != 'success' || steps.documents.outcome != 'success' || steps.build.outcome != 'success'
+        if: steps.tests.outcome != 'success' || steps.screens.outcome != 'success' || steps.format.outcome != 'success' || steps.coreformats.outcome != 'success' || steps.cppcheck.outcome != 'success' || steps.documents.outcome != 'success' || steps.build.outcome != 'success'
         run: |
-          echo "tests=${{ steps.tests.outcome }} format=${{ steps.format.outcome }} coreformats=${{ steps.coreformats.outcome }} cppcheck=${{ steps.cppcheck.outcome }} documents=${{ steps.documents.outcome }} build=${{ steps.build.outcome }}"
+          echo "tests=${{ steps.tests.outcome }} screens=${{ steps.screens.outcome }} format=${{ steps.format.outcome }} coreformats=${{ steps.coreformats.outcome }} cppcheck=${{ steps.cppcheck.outcome }} documents=${{ steps.documents.outcome }} build=${{ steps.build.outcome }}"
           exit 1

@@ -173,7 +173,8 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Send logs to a phone | | see [Getting the logs](TESTING.md#getting-the-logs) |
 | Test options | | options being measured: change one at a time |
 
-**Test options.** Those that are on have passed their test. The others may help, or not:
+**Test options.** Those that are on have passed their test. The others may help, or not. *Automatic test* tries one for
+you while you play, half an hour, then shows what it changed and asks which to keep:
 
 | Option | Default | Effect |
 |---|---|---|
@@ -182,7 +183,9 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Skip repeated pictures | off | in *Smooth*, less delay in games that run at 30 fps, with a less even motion |
 | Decoder catch-up | off | gets back one picture after a burst |
 | Extend damage reports | off | asks again for a clean picture |
-| Faster Internet connect | off | fewer waits on the way through PlayStation |
+| Picture without smoothing | off | same picture, less work for the graphics chip |
+| Speed | 444 / 222 MHz | the processor and the graphics chip: lower is cooler, lasts longer, and lets the screen go brighter |
+| Faster connect | off | about 2 s less at home, about half the time through PlayStation |
 | Resend inputs | off | a lost press or release is sent again |
 | Keyboard for the PS5 | off | the Vita's keyboard opens when the PS5 waits for text |
 | Spaced decoder calls | off | gives the decoder time between two pictures |

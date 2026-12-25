@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.30**](#0130-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | the one to try |
+| [**0.1.31**](#0131-sturdier-inside-and-tests-that-run-themselves) | 25 December 2026 | Sturdier inside, and tests that run themselves | the one to try |
+| [**0.1.30**](#0130-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | beta |
 | [**0.1.28**](#0128-late-packets-a-truer-delay-a-faster-way-in) | 22 December 2026 | Late packets, a truer delay, a faster way in | beta |
 | [**0.1.27**](#0127-what-the-real-screen-showed) | 22 December 2026 | What the real screen showed | beta |
 | [**0.1.26**](#0126-beta-3-every-menu-again) | 22 December 2026 | Beta 3: every menu, again | beta |
@@ -92,13 +93,23 @@ the figures above.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.31: Sturdier inside, and tests that run themselves
+
+25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [full notes](../CHANGELOG.md#0131-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
+
+**Why:** Chiaki's code dates from 2019 and had never been read here from end to end. Its core, the file that connects through PlayStation and the whole app were read line by line, against today's chiaki-ng, VitaMoon and the logs. The reading found few big gains but many small faults: a lost message that costs a fifth of a second, waits without an end, menus that stop while the network answers, sensors left on. It also showed that testing an option by hand, every ten minutes, was too much to ask.
+
+**What it brought:** A lost message is sent again after one round trip, and connecting survives a lost packet. Every request to PlayStation has a time limit, and Cancel works at every step. The menus no longer stop, draw half as much at rest, and follow a held direction faster. A console's name can no longer break the settings file. After a crash, one press puts the options on trial back. To test, off: Automatic test, which does the off, on, off for the player; Faster connect, now at home too; Picture without smoothing; Speed.
+
 #### 0.1.30: One Connect button, a menu worth opening
 
-25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [full notes](../CHANGELOG.md#0130-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
+25 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [full notes](../CHANGELOG.md#0130-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
 
 **Why:** The first evenings away from home showed what was missing: three ways can lead to a PS5, and the player had to know which one to try, wait a minute and guess why it failed. The rest comes from a review of every screen, of the other streaming apps of the Vita, and of the logs: hidden buttons, settings scattered over seven tabs, a delay in Smooth that a repair can shorten.
 
 **What it brought:** Connect finds the way by itself: home network, direct link, then PlayStation. It says what it does, and why when nothing works. The stream menu has the PS button, the touchpad click, the clock and the battery. Four profiles set the picture in one choice, Settings has five tabs, and consoles can be renamed. New versions download from the app; logs reach a phone by its browser. To test, off: Smooth late draw (repaired), Skip repeated pictures, Keyboard for the PS5.
+
+**What it showed:** Its switches had not been measured yet when the next version came. They are in it unchanged, with an automatic test to measure them.
 
 #### 0.1.28: Late packets, a truer delay, a faster way in
 

@@ -9,12 +9,58 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.31 (2026-12-25)
+
+A line-by-line reading of Chiaki's code and of the app, and what it corrected. How each part works, and why:
+[streaming.md](docs/design/streaming.md), section 17, [psn.md](docs/design/psn.md#vitaplay-0131) for the connection,
+[architecture.md](docs/design/architecture.md) for the rest.
+
+### Sturdier
+
+- **A message lost on the way is sent again after one round trip**, not after a fifth of a second: a damaged picture is
+  repaired sooner. One that the PS5 lost is waited for instead of being skipped.
+- **Connecting survives a lost packet**: each of the first requests was sent once, and losing one cost five seconds
+  and the connection.
+- **Through PlayStation**: every request has a time limit, *Cancel* works at every step, and several waits that could
+  last for ever are gone. The PS5 refusing, or PlayStation closing the link, is said as such.
+- One console described oddly by PlayStation no longer hides all the others.
+- **A console whose name holds a quotation mark** made the settings file unreadable, and the pairings were lost. Names
+  are now written safely, and a file that cannot be read is kept aside.
+- What cannot start says so, instead of a black picture or an app that closes.
+
+### Menus
+
+- **No more stop of the menus** while signing in to PlayStation, opening *Controller* for the first time, or saving.
+- **Lighter**: each text is drawn in one go instead of letter by letter, and nothing is drawn twice when nobody touches
+  the Vita.
+- A direction held starts to repeat sooner, then gets faster. The frame around the selection glides.
+- *Sessions* reaches its thirty lines; the last six could not be.
+
+### Battery and heat
+
+- The motion sensors and the rear pad stop with the game; they stayed on in the menus.
+- The logs cost less: a copy of every line went to a system output that nobody reads.
+
+### To test, all off
+
+- **Automatic test** (*Settings > Advanced > Test options*): choose an option, play half an hour. VitaPlay turns it off,
+  on, then off, and Home shows the difference and asks which to keep.
+- **Faster connect**, now at home too: the stream starts as soon as the PS5 accepts, about 2 s sooner. If a PS5 does
+  not take it, the app connects again the usual way. Through PlayStation, the slow searches run while the rest goes on.
+- **Picture without smoothing**: the same picture for half the work of the graphics chip. After VitaMoon.
+- **Speed**: 444 / 222 MHz as before, 444 / 111 or 333 / 111. Lower is cooler and lasts longer, and the screen can go
+  brighter: at 222 MHz with the Wi-Fi on, the Vita holds it under 77 %.
+
+### After a game that stopped suddenly
+
+At the next launch, Home names the options on trial that were on and offers to put them all back.
 
 ## 0.1.30 (2026-12-25)
 

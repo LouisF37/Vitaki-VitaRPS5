@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | celle à essayer |
+| [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | celle à essayer |
+| [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | bêta |
 | [**0.1.28**](#0128--paquets-en-retard-délai-plus-juste-connexion-plus-rapide) | 22 décembre 2026 | Paquets en retard, délai plus juste, connexion plus rapide | bêta |
 | [**0.1.27**](#0127--ce-que-le-vrai-écran-a-montré) | 22 décembre 2026 | Ce que le vrai écran a montré | bêta |
 | [**0.1.26**](#0126--bêta-3--tous-les-menus-de-nouveau) | 22 décembre 2026 | Bêta 3 : tous les menus, de nouveau | bêta |
@@ -93,13 +94,23 @@ ci-dessus.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.31 : Plus solide dedans, et des tests qui se font seuls
+
+25 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [notes complètes](../CHANGELOG.md#0131-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
+
+**La réflexion :** Le code de Chiaki date de 2019 et n'avait jamais été relu ici d'un bout à l'autre. Son cœur, le fichier qui connecte par PlayStation et toute l'appli ont été lus ligne à ligne, en les comparant au chiaki-ng d'aujourd'hui, à VitaMoon et aux journaux. Peu de gros gains, mais beaucoup de petits défauts : un message perdu qui coûte un cinquième de seconde, des attentes sans fin, des menus figés pendant que le réseau répond, des capteurs laissés allumés. Il est aussi apparu que tester une option à la main, toutes les dix minutes, était trop demander.
+
+**Ce qu'elle apporte :** Un message perdu repart après un aller-retour, et la connexion survit à un paquet perdu. Chaque demande à PlayStation a une limite de temps, et Cancel marche à chaque étape. Les menus ne se figent plus, dessinent deux fois moins au repos et suivent plus vite une direction maintenue. Le nom d'une console ne peut plus casser le fichier des réglages. Après un plantage, un appui remet les options à l'essai. À tester, désactivés : Automatic test, qui fait le sans, avec, sans à la place du joueur ; Faster connect, désormais aussi à la maison ; Picture without smoothing ; Speed.
+
 #### 0.1.30 : Un seul bouton Connect, un vrai menu en jeu
 
-25 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [notes complètes](../CHANGELOG.md#0130-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
+25 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [notes complètes](../CHANGELOG.md#0130-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
 
 **La réflexion :** Les premières soirées loin de la maison ont montré ce qui manquait : trois chemins mènent à une PS5, et il fallait savoir lequel essayer, attendre une minute et deviner pourquoi il échouait. Le reste vient d'une relecture de chaque écran, des autres applis de streaming de la Vita et des journaux : des boutons cachés, des réglages éparpillés sur sept onglets, un délai de Smooth qu'une réparation peut réduire.
 
 **Ce qu'elle apporte :** Connect trouve le chemin tout seul : réseau de la maison, lien direct, puis PlayStation. Il dit ce qu'il fait, et pourquoi quand rien ne marche. Le menu en jeu a la touche PS, le clic du pavé tactile, l'heure et la batterie. Quatre profils règlent l'image en un choix, Settings a cinq onglets, et une console peut être renommée. Les nouvelles versions se téléchargent depuis l'appli ; les journaux arrivent sur un téléphone par son navigateur. À tester, désactivés : Smooth late draw (réparé), Skip repeated pictures, Keyboard for the PS5.
+
+**Ce qu'elle a montré :** Ses options n'avaient pas encore été mesurées à la sortie de la version suivante. Elles y sont inchangées, avec un test automatique pour les mesurer.
 
 #### 0.1.28 : Paquets en retard, délai plus juste, connexion plus rapide
 

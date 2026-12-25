@@ -1004,3 +1004,45 @@ Two more steps of *Bitrate at home* (`VITA_LATENCY_MODE_EXTREME_15` and `_20`, `
 - **PS button and Touchpad click** in the stream menu press the button for 120 ms on the console, through the input thread (`host_input.c`), and close the menu.
 - **While the Vita's keyboard is open** (*Keyboard for the PS5*, `console_keyboard`; `stream_keyboard.c`), the game receives nothing from the pad. The console's messages come on the control thread with its lock held: they are only noted there, and the UI thread opens the keyboard and answers. The system draws the keyboard into the picture about to be shown (`stream_keyboard_before_swap()`). `ctrl.c` asserted that the lengths in these messages were right; it checks them now.
 - **Passcode of a PS5 profile**: `CHIAKI_EVENT_LOGIN_PIN_REQUEST` had no handler on the Vita, so the session waited for ever. `ui_passcode.c` asks for the four digits, on *Connecting* or on *Reconnecting*, and sends them from the UI thread. They are kept in memory until the player is back on Home, so that a relaunch does not ask again, and never written.
+
+## 17. VitaPlay 0.1.31: the picture without smoothing, speed, tests that run themselves
+
+The options are on Settings > Advanced > Test options, off (or at their usual value) by default. `H|...|kind=stream_start` gains `plain_picture`, `speed` and `auto_test`; `S|` gains `gpu_mhz`, `bus_mhz` and `xbar_mhz`, read back from the system each second.
+
+### 17.1 Picture without smoothing (`plain_picture`)
+
+**Why.** The app starts vita2d with 4x MSAA, which only the shapes of the menus need: a video picture fills the screen and has no edge to smooth. The drawing of a picture at 222 MHz took 3.5 to 4.1 ms in the logs of 24/12, most of it the samples and their resolve. VitaMoon had solved it.
+
+**What it does.** `third-party/libvita2d/vita2d.c` is libvita2d's own file with VitaMoon's addition: a second set of render target, surfaces and fragment programs without multisampling, over the same display buffers. `vita2d_set_smoothing()` chooses the set for the next scenes; `video.c` turns it off just before the scene of a picture, unless the stream menu is open, and `ui.c` turns it on for every menu. If the second set cannot be made, nothing changes.
+
+**How to judge it**: `gpu_wait_us` of `V|` in *As VitaRPS5* or *Lowest latency* (in *Smooth* it also holds the wait for a display buffer), and the overlay's texts, which must look the same.
+
+### 17.2 Speed (`speed`, `vita_clocks.c`)
+
+444/222 MHz as before, 444/111, or 333/111 (the Vita's own). It applies at once and everywhere: with the graphics chip at 166 MHz or more while the Wi-Fi is on, the system holds the screen under 77 % of its brightness, and a change of brightness between menus and stream would be seen. The chip can refuse 111 MHz while its crossbar is at 166: both are asked for again, up to four times, until they read as wanted (VitaMoon 1.6.0 had stayed at 222 without knowing). `PIPE/CLOCKS` gives what was obtained. *Smooth late draw* (15.4) counts on drawings of about 4 ms: at 111 MHz, use it with 17.1.
+
+### 17.3 Automatic test (`auto_test`, `auto_test.c`, `auto_test_run.c`)
+
+**Why.** An A-B-A test asked the player to change an option every ten minutes and to read figures afterwards; between two trips to the menu, the game was forgotten.
+
+**What it does.** The option chosen is turned off, on, then off again, ten minutes each, by the second-by-second metrics of the UI thread. Not counted: 20 s after a change, 60 s after a connection (the console finds its bitrate); a relaunch or a break in the Wi-Fi does not start the test again. If the player changes the option himself, the test stops. For each way: median of the seconds' real delay, pictures shown a second, *uneven* seconds (more than one picture in twelve missing), freezes. On Home, once the game is over, `ui_home_notice.c` shows both ways and a verdict: a difference counts from 3 ms, 0.5 picture a second, five uneven seconds or one freeze in ten minutes (what two identical sessions in a row differ by is less). *Skip repeated pictures* shows fewer pictures on purpose, so their number is given and not judged. Four minutes each way are the least for a verdict. The option then stays as the player answers; until then it is as he had left it. `H|...|kind=auto_test` holds each step and its figures, tenths for the last three.
+
+Only options read live can be tested so: Smooth late draw, Decoder catch-up, Skip repeated pictures, Late packet wait, Picture without smoothing, Extend damage reports, Loss reports (Sustained only against every loss).
+
+### 17.4 After a game that ended suddenly (`stream_marker.c`)
+
+A file, `ux0:data/VitaPlay/in-game`, exists from the start of a connection to the return to the menus. Found at launch, it means that the app crashed or was closed during the game. If an option on trial is not at its usual value, Home then names them and offers to put them all back (`test_options_reset()`): an option that crashes the app can no longer do it at every game.
+
+### 17.5 The core's reliable messages
+
+Read line by line against the current chiaki-ng and the logs; each fault is named in the code where it was.
+
+- **A lost message is sent again after 1.5 times the round trip**, plus 25 ms, at least 50 ms, doubled at each try up to 200 ms (`chiaki_takion_resend_timeout_ms()`), instead of 200 ms whatever the network. A request for a clean picture that is lost costs one round trip instead of a fifth of a second. 13 tries; giving up drops that message only (it used to end the whole buffer's service). `resends` in the log at the end.
+- **A missing message from the console is waited for** 600 ms to 1 s. The queue skipped it after the video's few milliseconds, before the console could send it again.
+- **The handshake asks again** every 500 ms; its two requests were sent once each, and a single lost packet cost 5 s and the connection.
+- `test/core_link_tests.c` and `test/takion_link_tests.c` run the real code, the second against a small console on the loopback.
+- **The two-step decoder is waited for up to 15 ms** (`T12_POLL_MAX_US`, 13 before): at 720p one picture in a hundred takes 15.4 ms, and one that is not waited for is seen a picture later.
+
+### 17.6 What a line of log costs
+
+About 0.2 ms on the thread that writes it (measured on `RECVTIME`), 163 us plus 0.42 us a character. Part of it was `sceClibPrintf`, the system's debug output, which nobody reads on a player's Vita: it is now written in testing builds only, and a line that the log would not keep is no longer made at all (`LOG_LINE()`, `context.h`).

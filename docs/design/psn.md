@@ -187,6 +187,25 @@ Expected: about 49 s down to about 26 s on the session of 22/12 (the first UPnP 
 
 **`lib/` changes, and why**: `holepunch.c` (the address, the ports, the reused connection, cancelling the probes; also an uninitialised pointer when the console offered no local address, and a mutex left locked on an error), `ctrl.c` and `frameprocessor.c` (streaming.md 16.4 and 16.6). None of them could be done from `vita/`.
 
+## VitaPlay 0.1.31
+
+**Faster connect** (`fast_connect`, the former Faster Internet connect, off) now serves the three routes.
+
+- *Home and direct link.* The console says that it accepts the session, then takes about 1.8 s to send a session id that no recorded connection could use ("invalid": the app then makes its own). The stream starts as soon as the console accepts, with that same id of our own (`session.c`, `started_early`); what follows the id on the control channel is still sent when the console's message comes, or at its first heartbeat (`ctrl_enable_features()`, once). If the console's stream port is not open yet, the handshake asks again every 500 ms. If the session ends before its first picture, the same route is taken once more the usual way, and the app waits for the id until it is started again (`host_note_early_start_refused()`). Not proven on a console yet: it is what the test must say.
+- *PlayStation.* The UPnP search runs in the background while the session is made, and is waited for only when the offer is written; acknowledgements to Sony, which nothing waits for, leave from a thread of their own; while the data port is opened, another answers the console's repeated requests on the first one (it left after 5 s without). Expected: 25 s to about 13.
+
+**Always on**, from a line-by-line reading of `holepunch.c`:
+
+- Every request to Sony has a limit of 10 s and stops with *Cancel* (`http_limits()`); there was neither.
+- Waits that could last for ever: a late acknowledgement in the queue, a closed WebSocket (its waiters are now told, `CHIAKI_ERR_DISCONNECTED`: "PlayStation closed the connection before your PS5 answered"), an answer cut in two.
+- The console's refusal is said as such (`chiaki_holepunch_session_console_ended()`: "Your PS5 refused the connection").
+- One device whose description is not complete no longer empties the whole list of consoles.
+- STUN: the late answer of a server is no longer taken for the next one's; attributes are read within what was received and with their padding (chiaki-ng 473364a, a7831ec); a box that gives its ports downwards is followed.
+- The console closes a session that comes through PlayStation when it is told of a keyboard (chiaki-ng 64f3baa): the flag is not sent there.
+- Leaks and reads after a release when a step fails; the session is now freed with `chiaki_holepunch_session_fini()`.
+
+**The sign-in** (`psn_background_login_begin()`, `psn_background_refresh.c`): sending the pasted address to Sony, and trying a saved sign-in, run on the worker thread that already renewed the token. The menus stopped until Sony answered, up to 30 s. The second connection, without a time limit, that was made on a failure only to write a line of log is gone.
+
 ## Validating off the LAN
 
 1. Build with `./tools/build.sh --env testing` (the full session log, profile `full`).

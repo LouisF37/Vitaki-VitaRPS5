@@ -553,7 +553,7 @@
   "version": "0.1.30",
   "date": "2026-12-25",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "One Connect button, a menu worth opening",
    "fr": "Un seul bouton Connect, un vrai menu en jeu"
@@ -565,6 +565,28 @@
   "brought": {
    "en": "Connect finds the way by itself: home network, direct link, then PlayStation. It says what it does, and why when nothing works. The stream menu has the PS button, the touchpad click, the clock and the battery. Four profiles set the picture in one choice, Settings has five tabs, and consoles can be renamed. New versions download from the app; logs reach a phone by its browser. To test, off: Smooth late draw (repaired), Skip repeated pictures, Keyboard for the PS5.",
    "fr": "Connect trouve le chemin tout seul : réseau de la maison, lien direct, puis PlayStation. Il dit ce qu'il fait, et pourquoi quand rien ne marche. Le menu en jeu a la touche PS, le clic du pavé tactile, l'heure et la batterie. Quatre profils règlent l'image en un choix, Settings a cinq onglets, et une console peut être renommée. Les nouvelles versions se téléchargent depuis l'appli ; les journaux arrivent sur un téléphone par son navigateur. À tester, désactivés : Smooth late draw (réparé), Skip repeated pictures, Keyboard for the PS5."
+  },
+  "showed": {
+   "en": "Its switches had not been measured yet when the next version came. They are in it unchanged, with an automatic test to measure them.",
+   "fr": "Ses options n'avaient pas encore été mesurées à la sortie de la version suivante. Elles y sont inchangées, avec un test automatique pour les mesurer."
+  }
+ },
+ {
+  "version": "0.1.31",
+  "date": "2026-12-25",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "Sturdier inside, and tests that run themselves",
+   "fr": "Plus solide dedans, et des tests qui se font seuls"
+  },
+  "why": {
+   "en": "Chiaki's code dates from 2019 and had never been read here from end to end. Its core, the file that connects through PlayStation and the whole app were read line by line, against today's chiaki-ng, VitaMoon and the logs. The reading found few big gains but many small faults: a lost message that costs a fifth of a second, waits without an end, menus that stop while the network answers, sensors left on. It also showed that testing an option by hand, every ten minutes, was too much to ask.",
+   "fr": "Le code de Chiaki date de 2019 et n'avait jamais été relu ici d'un bout à l'autre. Son cœur, le fichier qui connecte par PlayStation et toute l'appli ont été lus ligne à ligne, en les comparant au chiaki-ng d'aujourd'hui, à VitaMoon et aux journaux. Peu de gros gains, mais beaucoup de petits défauts : un message perdu qui coûte un cinquième de seconde, des attentes sans fin, des menus figés pendant que le réseau répond, des capteurs laissés allumés. Il est aussi apparu que tester une option à la main, toutes les dix minutes, était trop demander."
+  },
+  "brought": {
+   "en": "A lost message is sent again after one round trip, and connecting survives a lost packet. Every request to PlayStation has a time limit, and Cancel works at every step. The menus no longer stop, draw half as much at rest, and follow a held direction faster. A console's name can no longer break the settings file. After a crash, one press puts the options on trial back. To test, off: Automatic test, which does the off, on, off for the player; Faster connect, now at home too; Picture without smoothing; Speed.",
+   "fr": "Un message perdu repart après un aller-retour, et la connexion survit à un paquet perdu. Chaque demande à PlayStation a une limite de temps, et Cancel marche à chaque étape. Les menus ne se figent plus, dessinent deux fois moins au repos et suivent plus vite une direction maintenue. Le nom d'une console ne peut plus casser le fichier des réglages. Après un plantage, un appui remet les options à l'essai. À tester, désactivés : Automatic test, qui fait le sans, avec, sans à la place du joueur ; Faster connect, désormais aussi à la maison ; Picture without smoothing ; Speed."
   },
   "showed": {
    "en": "",
