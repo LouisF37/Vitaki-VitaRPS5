@@ -270,7 +270,7 @@ typedef struct vita_chiaki_stream_t {
   bool rp_in_use_retry_pending;    // A single auto-retry after RP_IN_USE is armed and waiting
   uint64_t rp_in_use_retry_at_us;  // When the armed auto-retry is allowed to fire
   bool rp_in_use_retry_used;       // This session has already used its one auto-retry
-  /* VitaPlay 0.1.29, the routes to the console (route_plan.h, host_route.h). */
+  /* VitaPlay 0.1.30, the routes to the console (route_plan.h, host_route.h). */
   HostRoute rp_in_use_retry_route;  // The route of the connection that was refused with RP_IN_USE:
                                     // the armed retry takes it again
   HostRoute last_route;     // The route of the current or last session (host_stream()); a relaunch,

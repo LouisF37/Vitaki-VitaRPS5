@@ -339,7 +339,7 @@ typedef enum ui_face_t {
 #define UI_POPUP_X 256
 #define UI_POPUP_W 448
 #define UI_POPUP_PAD 16
-/* VitaPlay 0.1.29: the card with a table (ui_popup.h): 544 wide, rows of 32. */
+/* VitaPlay 0.1.30: the card with a table (ui_popup.h): 544 wide, rows of 32. */
 #define UI_POPUP_WIDE_W 544
 #define UI_POPUP_ROW_H 32
 #define UI_POPUP_MAX_ROWS 3
@@ -356,7 +356,7 @@ typedef enum ui_face_t {
 /** Space between the last header line (title or subtitle) and the body. */
 #define UI_POPUP_BODY_GAP 8
 #define UI_POPUP_BODY_LINES 3
-#define UI_POPUP_LONG_LINES 7 /* 0.1.29: what a new version brings */
+#define UI_POPUP_LONG_LINES 7 /* 0.1.30: what a new version brings */
 /** FIT: space between the body and the buttons. */
 #define UI_POPUP_FIT_GAP 28
 #define UI_POPUP_BUTTON_GAP 16
@@ -420,7 +420,7 @@ typedef enum ui_face_t {
 #define UI_SHAPE_H_BAR_LARGE 56
 #define UI_SHAPE_H_BUTTON 48
 #define UI_SHAPE_H_PILL 32
-#define UI_SHAPE_H_ALERT 40 /* 0.1.29: the alerts over the game */
+#define UI_SHAPE_H_ALERT 40 /* 0.1.30: the alerts over the game */
 #define UI_SHAPE_H_TRACK 24
 
 /* ============================================================================
@@ -733,7 +733,7 @@ typedef enum ui_face_t {
  * UI_SPLASH_UI_START_MS later, reaches full opacity after another UI_SPLASH_UI_FADE_MS, and only
  * then takes input. */
 #define UI_SPLASH_LOGO_IN_MS 200.0f
-#define UI_SPLASH_MIN_HOLD_MS 700.0f /* 0.1.29: was 1600, longer than the loading */
+#define UI_SPLASH_MIN_HOLD_MS 700.0f /* 0.1.30: was 1600, longer than the loading */
 #define UI_SPLASH_DISSOLVE_MS 300.0f
 #define UI_SPLASH_UI_START_MS 0.0f
 #define UI_SPLASH_UI_FADE_MS 300.0f
@@ -915,7 +915,7 @@ typedef enum ui_face_t {
 #define UI_CN_BAR_W 512
 #define UI_CN_TIP_Y 376
 #define UI_CN_TIP_H 72
-/* The passcode's card (ui_passcode.c, VitaPlay 0.1.29, mock-up 07). */
+/* The passcode's card (ui_passcode.c, VitaPlay 0.1.30, mock-up 07). */
 #define UI_PC_X 256
 #define UI_PC_Y 132
 #define UI_PC_W 448

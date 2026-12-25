@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * What VitaPlay says over the game when something is wrong (VitaPlay 0.1.29): the cause in plain
+ * What VitaPlay says over the game when something is wrong (VitaPlay 0.1.30): the cause in plain
  * words and what to do, instead of "Network Unstable" whatever happened. Pure rules, fed once a
  * second, tested natively (test/stream_alert_tests.c); video_overlay.c draws the pill.
  *

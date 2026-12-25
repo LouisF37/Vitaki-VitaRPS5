@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/stream_profile.c (VitaPlay 0.1.29). Run with ./tools/native_tests.sh.
+// Native tests for vita/src/stream_profile.c (VitaPlay 0.1.30). Run with ./tools/native_tests.sh.
 
 #undef NDEBUG
 #include <assert.h>

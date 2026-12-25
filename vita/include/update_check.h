@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * Looks on GitHub for a newer VitaPlay and downloads its VPK (VitaPlay 0.1.29). One job at a time,
+ * Looks on GitHub for a newer VitaPlay and downloads its VPK (VitaPlay 0.1.30). One job at a time,
  * on a thread below the UI's priority; the UI thread starts it, reads its state and never waits.
  * VitaPlay cannot install itself: the file goes to VitaShell's own download folder, and the player
  * opens it there.

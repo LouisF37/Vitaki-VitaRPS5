@@ -27,7 +27,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 
 | | |
 |---|---|
-| **To play** | [0.1.29](../../releases/tag/vitaplay-v0.1.29), the newest beta |
+| **To play** | [0.1.30](../../releases/tag/vitaplay-v0.1.30), the newest beta |
 | **To follow the project** | [the journey](docs/HISTORY.md): why each version was made, what it brought, what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -43,7 +43,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
   <img src="docs/screenshots/connecting.png" alt="Connecting: three steps, and the way being tried" width="48%"/>
 </div>
 
-<sub>Version 0.1.29, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+<sub>Version 0.1.30, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
 made up, and the landscape stands for a game.</sub>
 
 ## What it changes

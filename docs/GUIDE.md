@@ -1,7 +1,7 @@
 # The VitaPlay guide
 
 VitaPlay shows the games of a PS5 or a PS4 on the PS Vita, at home or, for a PS5, over the Internet. This guide
-describes version **0.1.29** (25 December 2026). The installed version is shown in *Help > About*.
+describes version **0.1.30** (25 December 2026). The installed version is shown in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version by version: [HISTORY.md](HISTORY.md) · Measuring
 and reporting: [TESTING.md](TESTING.md#on-a-vita)

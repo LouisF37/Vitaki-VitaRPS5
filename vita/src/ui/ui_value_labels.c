@@ -40,7 +40,7 @@ const char *ui_label_fps(ChiakiVideoFPSPreset preset) {
   }
 }
 
-/* VitaPlay 0.1.29: the bitrate itself. The names of the steps (Max+, Extreme) said nothing. */
+/* VitaPlay 0.1.30: the bitrate itself. The names of the steps (Max+, Extreme) said nothing. */
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
   switch (mode) {
     case VITA_LATENCY_MODE_ULTRA_LOW:

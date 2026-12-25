@@ -756,7 +756,7 @@ target_link_libraries(ui_sound_synth_tests PRIVATE m)
 
 add_test(NAME vitaplay_ui_sound_synth_tests COMMAND ui_sound_synth_tests)
 
-# VitaPlay 0.1.29: the pure parts of the connection, the profiles, the alerts, the log page and the
+# VitaPlay 0.1.30: the pure parts of the connection, the profiles, the alerts, the log page and the
 # update. One standalone binary each; run natively.
 foreach(vitaplay_test route_plan stream_profile stream_alert repeat_detect log_page update_info console_book)
     add_executable(${vitaplay_test}_tests ${vitaplay_test}_tests.c ../vita/src/${vitaplay_test}.c)

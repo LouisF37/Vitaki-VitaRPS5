@@ -2,7 +2,7 @@
 #pragma once
 
 /*
- * The routes to a console, Vita side (VitaPlay 0.1.29; the rules are in route_plan.h, the whole in
+ * The routes to a console, Vita side (VitaPlay 0.1.30; the rules are in route_plan.h, the whole in
  * docs/design/psn.md "The routes"). host_stream() (host.c) goes through the plan on the connection
  * worker; when a session ends before its first picture, the UI thread starts the worker again for
  * the next route.

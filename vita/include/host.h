@@ -98,7 +98,7 @@ uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn
 bool host_resolution_forces_30fps(ChiakiVideoResolutionPreset resolution);
 int host_register(VitaChiakiHost *host, int pin);
 int host_wakeup(VitaChiakiHost *host);
-/** Send @host's wake-up signal to @address (VitaPlay 0.1.29: its Internet address). 0 when sent. */
+/** Send @host's wake-up signal to @address (VitaPlay 0.1.30: its Internet address). 0 when sent. */
 int host_wake_address(VitaChiakiHost *host, const char *address);
 int host_stream(VitaChiakiHost *host);
 void host_cancel_stream_request(void);
@@ -110,7 +110,7 @@ bool mac_addrs_match(MacAddr *a, MacAddr *b);
  * or was already saved for that console; false (logged with the address) on a missing host,
  * address or MAC, a full table or out of memory. */
 bool save_manual_host(VitaChiakiHost *rhost, char *new_hostname);
-/** host_label() - The console's name for the player (VitaPlay 0.1.29): the one chosen with Rename,
+/** host_label() - The console's name for the player (VitaPlay 0.1.30): the one chosen with Rename,
  * else its own, else its address. Never NULL; stays valid while the host and the config do. */
 const char *host_label(const VitaChiakiHost *host);
 /** host_remove_console() - Forget a paired console: its keys, its saved addresses, its name, its

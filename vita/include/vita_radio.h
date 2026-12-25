@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-/** What the Vita's own settings say about its radio (VitaPlay 0.1.29): the Wi-Fi power save, which
+/** What the Vita's own settings say about its radio (VitaPlay 0.1.30): the Wi-Fi power save, which
  * holds packets back, and Bluetooth, which shares the Wi-Fi's antenna. Read from the registry every
  * 5 s at most; the keys are those VitaMoon reads. UI thread. */
 typedef struct vita_radio_t {

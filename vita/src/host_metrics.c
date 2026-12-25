@@ -704,7 +704,7 @@ static void host_metrics_report_sps(uint64_t now_us) {
  * thread. */
 static uint32_t rssi_probe_us_last = 0;
 
-/* VitaPlay 0.1.29: how busy each core was since the last call, in percent, from the time the system
+/* VitaPlay 0.1.30: how busy each core was since the last call, in percent, from the time the system
  * counts as idle; -1 when it is not known. Cores 0 to 2 are the application's, 3 the system's. */
 static void cpu_load(uint64_t now_us, int busy[4]) {
   static uint64_t last_us = 0;
@@ -1697,7 +1697,7 @@ void host_metrics_store_last_session(uint32_t duration_s) {
   rec.end_kbps = (int)context.stream.console_target_kbps;
   rec.cause = (int)context.stream.stream_start_cause;
   rec.internet = route_is_internet(context.stream.last_route) ? 1 : 0;
-  /* 0.1.29: the console's name; its address was kept here, so Home never found its last session. */
+  /* 0.1.30: the console's name; its address was kept here, so Home never found its last session. */
   const char *name = host_label(context.active_host);
   if (!name[0])
     name = "Console";

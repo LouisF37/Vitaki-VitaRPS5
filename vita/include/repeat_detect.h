@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * Which pictures of the stream repeat the one before (VitaPlay 0.1.29, docs/design/streaming.md
+ * Which pictures of the stream repeat the one before (VitaPlay 0.1.30, docs/design/streaming.md
  * 16.2). The console always sends the frame rate it was asked for: a game that runs at 30 fps in a
  * 60 fps stream is sent as pairs, a new picture then the same one again, which costs the encoder
  * three to ten times fewer bytes. The sizes alone tell it: no pixel is compared.

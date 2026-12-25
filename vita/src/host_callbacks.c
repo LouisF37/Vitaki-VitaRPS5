@@ -77,7 +77,7 @@ void host_event_cb(ChiakiEvent *event, void *user) {
       break;
     case CHIAKI_EVENT_LOGIN_PIN_REQUEST:
       LOGD("EventCB CHIAKI_EVENT_LOGIN_PIN_REQUEST");
-      /* VitaPlay 0.1.29: the UI thread asks the player (ui_passcode.c). The event is sent with the
+      /* VitaPlay 0.1.30: the UI thread asks the player (ui_passcode.c). The event is sent with the
        * session's state mutex held: answering from here would lock it twice. */
       context.stream.passcode_wrong = event->login_pin_request.pin_incorrect;
       context.stream.passcode_wanted = true;

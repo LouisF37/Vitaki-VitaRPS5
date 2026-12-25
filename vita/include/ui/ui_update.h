@@ -1,6 +1,6 @@
 /**
  * @file ui_update.h
- * @brief VitaPlay 0.1.29: a newer version is announced, then downloaded (mock-up 13)
+ * @brief VitaPlay 0.1.30: a newer version is announced, then downloaded (mock-up 13)
  *
  * Home looks once a day, a few seconds after it opens and only while nothing else runs
  * (ui_update_tick). A newer version opens one popup, once; after it, a chip beside Home's title and
@@ -24,7 +24,7 @@ void ui_update_check_now(void);
 /** ui_update_state_text() - The row's value: this version, or what is under way. */
 const char *ui_update_state_text(void);
 
-/** ui_update_notice() - Home's chip: "VitaPlay 0.1.30 is ready", or NULL. */
+/** ui_update_notice() - Home's chip: "VitaPlay 0.1.31 is ready", or NULL. */
 const char *ui_update_notice(void);
 
 bool ui_update_popup_open(void);

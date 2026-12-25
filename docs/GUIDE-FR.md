@@ -1,7 +1,7 @@
 # Le guide de VitaPlay
 
 VitaPlay affiche sur la PS Vita les jeux d'une PS5 ou d'une PS4, à la maison ou, pour une PS5, par Internet. Ce guide
-décrit la version **0.1.29** (25 décembre 2026). La version installée s'affiche dans *Help > About*. L'appli est en
+décrit la version **0.1.30** (25 décembre 2026). La version installée s'affiche dans *Help > About*. L'appli est en
 anglais pour l'instant : le guide garde les noms qu'elle affiche.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md)

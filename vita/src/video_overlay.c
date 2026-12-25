@@ -40,7 +40,7 @@ enum {
 static uint64_t stream_exit_hint_start_us = 0;
 
 /* ============================================================================
- * The alerts (stream_alert.h; VitaPlay 0.1.29, mock-up 06)
+ * The alerts (stream_alert.h; VitaPlay 0.1.30, mock-up 06)
  * ============================================================================ */
 
 #define ALERT_X 24
@@ -306,7 +306,7 @@ static void draw_stream_stats_panel(void) {
 }
 
 /* ============================================================================
- * The stream menu (quick_menu.h; VitaPlay 0.1.29, mock-up 05), drawn from the copy the input thread
+ * The stream menu (quick_menu.h; VitaPlay 0.1.30, mock-up 05), drawn from the copy the input thread
  * publishes
  * ============================================================================ */
 

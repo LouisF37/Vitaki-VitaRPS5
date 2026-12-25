@@ -219,7 +219,7 @@ static void test_lost_console_brings_manual_card_back(void) {
   assert(card == manual);
 }
 
-/** Remove this console (VitaPlay 0.1.29): nothing of it stays, in the list or in what is saved; the
+/** Remove this console (VitaPlay 0.1.30): nothing of it stays, in the list or in what is saved; the
  * other console is untouched; and one still seen on the network stays listed, unpaired, so that it
  * can be paired again. */
 static void test_remove_console(void) {

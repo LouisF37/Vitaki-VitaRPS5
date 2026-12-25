@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * The page a phone sees when the Vita sends its logs (VitaPlay 0.1.29): the pure parts, without
+ * The page a phone sees when the Vita sends its logs (VitaPlay 0.1.30): the pure parts, without
  * sockets or files, so they are tested natively (test/log_page_tests.c). The server is
  * log_server.c.
  *

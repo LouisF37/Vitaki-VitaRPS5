@@ -1,6 +1,6 @@
 /**
  * @file ui_connecting.c
- * @brief Connecting screen (VitaPlay 0.1.29, mock-up 03)
+ * @brief Connecting screen (VitaPlay 0.1.30, mock-up 03)
  *
  * The console's tile on the left (its edge takes the warning or error colour while the console says
  * it is retrying or failing), its name and the way VitaPlay takes to it, then the three steps a

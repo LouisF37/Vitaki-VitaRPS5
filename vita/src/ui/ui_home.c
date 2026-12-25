@@ -1470,7 +1470,7 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
  * Connect at launch
  * ============================================================================ */
 
-/* VitaPlay 0.1.29: Connect at launch (Settings, Stream) and the LiveArea's Connect button go
+/* VitaPlay 0.1.30: Connect at launch (Settings, Stream) and the LiveArea's Connect button go
  * straight to the console played last. The console has this long to be found on the network; after
  * it, the way through the Internet is taken. Any button or touch before that stays on Home. */
 #define LAUNCH_WAIT_US (3500 * 1000ULL)

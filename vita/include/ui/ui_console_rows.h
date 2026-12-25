@@ -16,7 +16,7 @@
  * reads "Searching..." (SPEC 3.1a, C29). */
 #define UI_PAIR_SEARCH_MS 5000
 
-/** What the Options column can do for a console (VitaPlay 0.1.29, mock-up 11). Connect is the large
+/** What the Options column can do for a console (VitaPlay 0.1.30, mock-up 11). Connect is the large
  * button of the console's card, so it is not repeated here. */
 typedef enum ui_console_option_t {
   UI_CONSOLE_OPTION_CONNECT_VIA = 0,

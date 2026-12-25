@@ -545,12 +545,12 @@
    "fr": "Six options à tester, toutes désactivées : Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Toujours actifs : un second essai au réveil de la PS5, une connexion qui survit aux paquets abîmés, un message clair quand un réseau bloque le passage. Real delay compte maintenant jusqu'à l'écran : il affiche donc plus qu'avant pour la même image."
   },
   "showed": {
-   "en": "Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.29. The other options were not measured yet: their tests go on with 0.1.29.",
-   "fr": "Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Sur un réseau qui bloque le passage, le message ne disait pas quoi faire. Une relecture du code a trouvé un défaut dans Smooth Late Draw, réparé dans la 0.1.29. Les autres options ne sont pas encore mesurées : leurs tests continuent avec la 0.1.29."
+   "en": "Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.30. The other options were not measured yet: their tests go on with 0.1.30.",
+   "fr": "Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Sur un réseau qui bloque le passage, le message ne disait pas quoi faire. Une relecture du code a trouvé un défaut dans Smooth Late Draw, réparé dans la 0.1.30. Les autres options ne sont pas encore mesurées : leurs tests continuent avec la 0.1.30."
   }
  },
  {
-  "version": "0.1.29",
+  "version": "0.1.30",
   "date": "2026-12-25",
   "stage": "beta3",
   "status": "current",

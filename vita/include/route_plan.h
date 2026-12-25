@@ -2,7 +2,7 @@
 #pragma once
 
 /*
- * Which ways to try to reach a console, and in which order (VitaPlay 0.1.29, docs/design/psn.md
+ * Which ways to try to reach a console, and in which order (VitaPlay 0.1.30, docs/design/psn.md
  * "The routes"). One Connect button: VitaPlay tries the home network, then the direct link through
  * the ports opened on the box, then PlayStation's servers, and starts with what worked last on
  * this Wi-Fi. Pure: test/route_plan_tests.c.

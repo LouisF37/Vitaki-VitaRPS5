@@ -695,7 +695,7 @@ void draw_ui() {
       }
     }
 
-    /* VitaPlay 0.1.29: a session ended before its first picture and the plan has another route
+    /* VitaPlay 0.1.30: a session ended before its first picture and the plan has another route
      * (host_quit.c). The Connecting screen is still up. */
     if (context.stream.route_retry_pending && !context.stream.session_finalize_pending &&
         !context.stream.session_init && !ui_state_connection_thread_active() &&

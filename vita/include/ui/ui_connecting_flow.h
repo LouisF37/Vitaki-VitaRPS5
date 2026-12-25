@@ -1,6 +1,6 @@
 /**
  * @file ui_connecting_flow.h
- * @brief Pure rules for the Connecting screen (VitaPlay 0.1.29): the three steps a player reads,
+ * @brief Pure rules for the Connecting screen (VitaPlay 0.1.30): the three steps a player reads,
  *        which one is current, the route and the tip
  *
  * The connection reports nine stages (ui_connection_stage.h); a player needs three. "Finding your

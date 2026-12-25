@@ -132,7 +132,7 @@ typedef struct vita_chiaki_config_t {
   bool decoder_catchup;        // 15.5: the two-step decoder catches up when one picture behind
   bool fast_connect;           // psn.md: Faster Internet Connect
   bool resend_inputs;          // 15.8: resend presses and releases, numbered
-  /* VitaPlay 0.1.29 (docs/design/streaming.md 16). */
+  /* VitaPlay 0.1.30 (docs/design/streaming.md 16). */
   bool skip_repeats;      // 16.2: Smooth does not queue a picture identical to the one before (off)
   bool console_keyboard;  // the Vita's keyboard opens when the PS5 waits for text (off)
   bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
@@ -149,7 +149,7 @@ typedef struct vita_chiaki_config_t {
   int last_session_fps;       // 30 or 60
   VitaChiakiLatencyMode latency_mode;
   int away_bitrate;  // Away Bitrate: VITA_AWAY_BITRATE_AUTO or a VitaChiakiLatencyMode step
-  /* VitaPlay 0.1.29: the player's own picture settings, brought back by the profile Custom. */
+  /* VitaPlay 0.1.30: the player's own picture settings, brought back by the profile Custom. */
   bool custom_profile_set;
   StreamProfileValues custom_profile;
   VitaLoggingConfig logging;

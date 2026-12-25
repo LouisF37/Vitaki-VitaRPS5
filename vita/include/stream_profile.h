@@ -2,7 +2,7 @@
 #pragma once
 
 /*
- * Profiles (VitaPlay 0.1.29): one choice that sets the five picture settings together, for players
+ * Profiles (VitaPlay 0.1.30): one choice that sets the five picture settings together, for players
  * who do not want to learn them. The profile shown is read from the settings, never stored: it is
  * the one whose values they hold, or Custom. The player's own values are kept when a profile
  * replaces them, so choosing Custom brings them back. Pure: test/stream_profile_tests.c.

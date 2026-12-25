@@ -447,7 +447,7 @@ static void quick_menu_publish(const QuickMenu *m) {
   qm_pub_open = m->open;
 }
 
-/* VitaPlay 0.1.29: the PS button and the touchpad click the menu presses for the player, held this
+/* VitaPlay 0.1.30: the PS button and the touchpad click the menu presses for the player, held this
  * long: a tap for the console, never a long press. Input thread only. */
 #define MENU_PRESS_US (120 * 1000ULL)
 static uint32_t s_menu_press = 0; /* CHIAKI_CONTROLLER_BUTTON_PS or _TOUCHPAD, 0 for none */

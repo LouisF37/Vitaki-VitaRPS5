@@ -15,7 +15,7 @@
 #define VITA_DNS_TIMEOUT_US (5 * 1000 * 1000)
 #define VITA_DNS_RETRY 3
 
-/* VitaPlay 0.1.29: an answer is kept two minutes. One connection through PlayStation asks for the
+/* VitaPlay 0.1.30: an answer is kept two minutes. One connection through PlayStation asks for the
  * same name about 18 times, 20 to 100 ms each on a phone hotspot. */
 #define VITA_DNS_CACHE_ENTRIES 6
 #define VITA_DNS_CACHE_US (120 * 1000 * 1000ULL)

@@ -9,17 +9,17 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.29](#0129-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
 
-## 0.1.29 (2026-12-25)
+## 0.1.30 (2026-12-25)
 
 Connecting, playing and changing settings, gone over one screen at a time, after the first evenings away from home.
-How each part works, and why: [psn.md](docs/design/psn.md#the-routes-vitaplay-0129) for the ways to a console,
+How each part works, and why: [psn.md](docs/design/psn.md#the-routes-vitaplay-0130) for the ways to a console,
 [streaming.md](docs/design/streaming.md), section 16, for the picture, [architecture.md](docs/design/architecture.md)
 for the rest.
 

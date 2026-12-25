@@ -4,7 +4,7 @@
  * and the quick settings sheet
  *
  * Home's Settings section shows the page beside the side menu: a row of five tabs at y 64 (Stream,
- * On screen, Account, Appearance, Advanced; VitaPlay 0.1.29, mock-ups 08 to 10), the focused tab's
+ * On screen, Account, Appearance, Advanced; VitaPlay 0.1.30, mock-ups 08 to 10), the focused tab's
  * rows in a list at x 232 and the focused row's card at x 600. The options under test have a page
  * of their own, opened from Advanced. Every row is data in the tab tables of ui_settings.c (label,
  * kind, description, how to read the value, how to change it); values save as soon as they change.

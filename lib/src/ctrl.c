@@ -1026,7 +1026,7 @@ static void ctrl_message_received_login(ChiakiCtrl *ctrl, uint8_t *payload, size
 	}
 }
 
-/* VitaPlay 0.1.29: the lengths come from the console; one that does not match its message is logged
+/* VitaPlay 0.1.30: the lengths come from the console; one that does not match its message is logged
  * and dropped, where upstream asserts (and a release build reads past the message). Returns the text
  * as a new string, or NULL when there is none. */
 static bool ctrl_keyboard_text(ChiakiCtrl *ctrl, const uint8_t *payload, size_t payload_size,

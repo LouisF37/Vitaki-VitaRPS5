@@ -57,7 +57,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->stats_light = false;
   cfg->show_network_indicator = true;
   cfg->show_stream_exit_hint = true;
-  /* VitaPlay 0.1.29: a fresh install starts on the profile Smooth: 8 Mbit/s and 60 fps. */
+  /* VitaPlay 0.1.30: a fresh install starts on the profile Smooth: 8 Mbit/s and 60 fps. */
   cfg->latency_mode = VITA_LATENCY_MODE_MAX_PLUS;
   cfg->away_bitrate = VITA_AWAY_BITRATE_AUTO;
   cfg->stretch_video = false;
@@ -83,7 +83,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->decoder_catchup = false;
   cfg->fast_connect = false;
   cfg->resend_inputs = false;
-  /* VitaPlay 0.1.29 (streaming.md 16). */
+  /* VitaPlay 0.1.30 (streaming.md 16). */
   cfg->skip_repeats = false;
   cfg->console_keyboard = false;
   cfg->connect_at_launch = false;
@@ -516,7 +516,7 @@ static void parse_background(VitaChiakiConfig *cfg, toml_table_t *settings) {
 }
 
 /*
- * parse_custom_profile — Reads the player's own picture settings (VitaPlay 0.1.29,
+ * parse_custom_profile — Reads the player's own picture settings (VitaPlay 0.1.30,
  * stream_profile.h), written as one text "resolution,fps,home,away,display". A value outside its
  * range drops them all: Custom then keeps the settings as they are.
  */

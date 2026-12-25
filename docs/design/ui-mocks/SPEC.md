@@ -1,4 +1,4 @@
-# VitaPlay 0.1.29 (25/12/2026)
+# VitaPlay 0.1.30 (25/12/2026)
 
 This section overrides everything below it. Thirteen mock-ups were shown as full-size images before the build; the screens were then drawn on a PC by the app's own code and compared with them.
 

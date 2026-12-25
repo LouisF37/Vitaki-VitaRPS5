@@ -2,7 +2,7 @@
  * @file ui_type_logo.h
  * @brief The console's type, "PS5" or "PS4", in the tile of Home's large card and of Connecting
  *
- * VitaPlay 0.1.29: a picture for each, drawn by tools/dev/console_logo.py from Poppins, whose
+ * VitaPlay 0.1.30: a picture for each, drawn by tools/dev/console_logo.py from Poppins, whose
  * letters and figure stand at the same height and as far from one another. Written with the font
  * (0.1.27, 0.1.28), the 5 always sat higher than the P or closer to the S.
  */

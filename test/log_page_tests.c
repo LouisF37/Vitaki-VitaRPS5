@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/log_page.c (VitaPlay 0.1.29): what the log page serves, and to whom.
+// Native tests for vita/src/log_page.c (VitaPlay 0.1.30): what the log page serves, and to whom.
 // Run with ./tools/native_tests.sh.
 
 #undef NDEBUG
@@ -10,13 +10,13 @@
 
 #include "log_page.h"
 
-#define LOG "vitaplay-2026-01-02_03-04-05-v0.1.29.txt"
+#define LOG "vitaplay-2026-01-02_03-04-05-v0.1.30.txt"
 
 /* catches: anything but a session log served (the settings file holds the pairing keys and the
  * PlayStation sign-in), whatever the path is made of. */
 static void test_names(void) {
   assert(log_page_name_ok(LOG));
-  assert(log_page_name_ok("vitaplay-2026-01-02_03-04-05-v0.1.29-part2.txt"));
+  assert(log_page_name_ok("vitaplay-2026-01-02_03-04-05-v0.1.30-part2.txt"));
   static const char *const NO[] = {"",
                                    "chiaki.toml",
                                    "sessions.txt",
@@ -68,16 +68,16 @@ static void test_requests(void) {
 static void test_page(void) {
   char out[4096], title[128];
   log_page_title(LOG, title, sizeof(title));
-  assert(strcmp(title, "2 Jan, 03:04 \xC2\xB7 version 0.1.29") == 0);
+  assert(strcmp(title, "2 Jan, 03:04 \xC2\xB7 version 0.1.30") == 0);
   log_page_title("vitaplay-2026-12-24_19-26-00-v0.1.28-part2.txt", title, sizeof(title));
   assert(strcmp(title, "24 Dec, 19:26 \xC2\xB7 version 0.1.28 \xC2\xB7 part 2") == 0);
   log_page_title("vitaplay-odd.txt", title, sizeof(title));
   assert(strcmp(title, "vitaplay-odd.txt") == 0);
-  assert(log_page_head(out, sizeof(out), "0.1.29", 3) == strlen(out) && strstr(out, "<h1>"));
+  assert(log_page_head(out, sizeof(out), "0.1.30", 3) == strlen(out) && strstr(out, "<h1>"));
   assert(log_page_entry(out, sizeof(out), "k7f3mp", LOG, 2621440) == strlen(out));
   assert(strstr(out, "href=\"/k7f3mp/" LOG "\"") && strstr(out, "2.5 MB"));
   /* No room: nothing counted as written. */
-  assert(log_page_head(out, 100, "0.1.29", 3) == 0);
+  assert(log_page_head(out, 100, "0.1.30", 3) == 0);
   assert(log_page_entry(out, 20, "k7f3mp", LOG, 1) == 0);
   const uint8_t random[LOG_PAGE_CODE_LEN] = {0, 1, 100, 200, 254, 255};
   char code[LOG_PAGE_CODE_LEN + 1];

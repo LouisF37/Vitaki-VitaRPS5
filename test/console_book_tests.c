@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/console_book.c (VitaPlay 0.1.29): the name and the Internet address of
+// Native tests for vita/src/console_book.c (VitaPlay 0.1.30): the name and the Internet address of
 // each console, and the route that worked on each Wi-Fi. Run with ./tools/native_tests.sh.
 
 #undef NDEBUG

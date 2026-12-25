@@ -214,7 +214,8 @@ bool ui_passcode_frame(void) {
   }
   draw_card();
   UiHintItem hints[UI_HINT_MAX_ITEMS];
-  ui_hint_row_layout(&s_hints, hints, build_hints(hints));
+  const int hint_count = build_hints(hints);
+  ui_hint_row_layout(&s_hints, hints, hint_count);
   ui_hint_row_draw(&s_hints);
   if (cancel) {
     ui_sound_play(UI_SOUND_BACK);

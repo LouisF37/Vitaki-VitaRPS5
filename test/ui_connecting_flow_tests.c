@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native (non-Vita) tests for the Connecting screen's rules in vita/src/ui/ui_connecting_flow.c
-// (VitaPlay 0.1.29): the three steps, the route's words and the tips.
+// (VitaPlay 0.1.30): the three steps, the route's words and the tips.
 
 #include <assert.h>
 #include <stdio.h>

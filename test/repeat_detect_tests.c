@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/repeat_detect.c (VitaPlay 0.1.29, streaming.md 16.2). Run with
+// Native tests for vita/src/repeat_detect.c (VitaPlay 0.1.30, streaming.md 16.2). Run with
 // ./tools/native_tests.sh.
 
 #undef NDEBUG

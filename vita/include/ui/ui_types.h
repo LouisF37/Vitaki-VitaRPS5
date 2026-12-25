@@ -67,7 +67,7 @@ typedef struct console_card_info_t {
   ConsoleCardState state;  // Power state: unknown, ready or standby
   bool is_registered;      // Has valid credentials
   bool is_discovered;      // From network discovery
-  /* VitaPlay 0.1.29: one card for each paired console, wherever it is (docs/design/psn.md "The
+  /* VitaPlay 0.1.30: one card for each paired console, wherever it is (docs/design/psn.md "The
    * routes"). @host is the console found on this network, else the one saved with an address, else
    * the config's record of its pairing. */
   bool is_away;          // not found on this network

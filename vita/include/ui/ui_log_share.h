@@ -1,6 +1,6 @@
 /**
  * @file ui_log_share.h
- * @brief VitaPlay 0.1.29: Settings, Advanced, Send logs to a phone (mock-up 12)
+ * @brief VitaPlay 0.1.30: Settings, Advanced, Send logs to a phone (mock-up 12)
  *
  * The card at the right of the list shows a QR code and three lines: the phone's browser opens the
  * list of the logs and saves the one that is touched. The server (log_server.h) runs only while the

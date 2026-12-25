@@ -612,7 +612,7 @@ static void test_statistics_view_survives_save_and_load(void) {
 }
 
 /* catches: a VitaPlay 0.1.28 switch on by default, lost on save, or written under another key. */
-/* catches: a fresh install that does not start on the profile Smooth, a setting of 0.1.29 lost by
+/* catches: a fresh install that does not start on the profile Smooth, a setting of 0.1.30 lost by
  * the save, or a hand-made profile or address in the file accepted out of range. */
 static void test_vitaplay_0_1_29_fields(void) {
   reset_config_file();
@@ -630,7 +630,7 @@ static void test_vitaplay_0_1_29_fields(void) {
   cfg.custom_profile.home_bitrate = VITA_LATENCY_MODE_EXTREME_15;
   cfg.custom_profile_set = true;
   cfg.update_checked_day = 20812;
-  snprintf(cfg.update_seen, sizeof(cfg.update_seen), "0.1.30");
+  snprintf(cfg.update_seen, sizeof(cfg.update_seen), "0.1.31");
   assert(console_book_set_name(&cfg.console_book, mac, "Living room"));
   assert(console_book_note_route(&cfg.console_book, mac, 77, HOST_ROUTE_DIRECT, false));
   const StreamProfileValues lowest = stream_profile_values(STREAM_PROFILE_LOWEST);
@@ -645,7 +645,7 @@ static void test_vitaplay_0_1_29_fields(void) {
   assert(memcmp(again.last_console_mac, mac, sizeof(mac)) == 0);
   assert(again.custom_profile_set &&
          memcmp(&again.custom_profile, &cfg.custom_profile, sizeof(cfg.custom_profile)) == 0);
-  assert(again.update_checked_day == 20812 && strcmp(again.update_seen, "0.1.30") == 0);
+  assert(again.update_checked_day == 20812 && strcmp(again.update_seen, "0.1.31") == 0);
   assert(strcmp(console_book_get(&again.console_book, mac)->name, "Living room") == 0);
   assert(console_book_route(&again.console_book, mac, 77) == HOST_ROUTE_DIRECT);
 

@@ -76,7 +76,7 @@ void log_page_title(const char *name, char *out, size_t out_size) {
     snprintf(out, out_size, "%s", name);
     return;
   }
-  /* "0.1.29." when the name ends right after the version: the dot is ".txt"'s. */
+  /* "0.1.30." when the name ends right after the version: the dot is ".txt"'s. */
   const size_t len = strlen(version);
   if (len > 0 && version[len - 1] == '.')
     version[len - 1] = '\0';

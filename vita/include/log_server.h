@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * Sends the session logs to a phone's browser over the local network (VitaPlay 0.1.29), so that a
+ * Sends the session logs to a phone's browser over the local network (VitaPlay 0.1.30), so that a
  * player needs neither FTP nor a computer. A small HTTP server on a thread of its own, running only
  * while Settings shows its page, serving nothing but the session logs, and only to a request that
  * carries the code shown on the screen (log_page.h).

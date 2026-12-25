@@ -385,13 +385,13 @@ typedef struct session_t
      * CHIAKI_RPCRYPT_KEY_SIZE (16) bytes via pointer — they are unaffected by the larger buffer. */
     uint8_t custom_data1[32];
     char ps_ip[INET6_ADDRSTRLEN];
-    /* VitaPlay 0.1.29: the console's address on the Internet, from its offer. */
+    /* VitaPlay 0.1.30: the console's address on the Internet, from its offer. */
     char console_public_addr[INET6_ADDRSTRLEN];
     uint16_t ctrl_port;
     char client_local_ip[INET6_ADDRSTRLEN];
 
     CURLSH* curl_share;
-    /* VitaPlay 0.1.29, Faster Internet Connect: one handle for the session's requests to Sony, so
+    /* VitaPlay 0.1.30, Faster Internet Connect: one handle for the session's requests to Sony, so
      * they share one HTTPS connection (http_begin()). */
     CURL* http_curl;
     ChiakiMutex http_mutex;
@@ -1024,7 +1024,7 @@ CHIAKI_EXPORT void chiaki_holepunch_session_get_console_public_addr(Session *ses
     snprintf(out, size, "%s", session ? session->console_public_addr : "");
 }
 
-/* VitaPlay 0.1.29: the ports a player opens on the box in front of the console (docs/GUIDE.md) lead
+/* VitaPlay 0.1.30: the ports a player opens on the box in front of the console (docs/GUIDE.md) lead
  * to the port the console listens on at home: its LOCAL candidate's, 9303 when seen. The address
  * the console gives for the Internet names the port its router chose for the way out, which a box
  * may close to us. Each public address is therefore probed on the console's own port too, and on
@@ -1062,7 +1062,15 @@ static size_t add_forwarded_ports(Session *session, const Candidate *in, size_t 
     return count;
 }
 
-/* VitaPlay 0.1.29: the console's public IPv4 address (a STATIC or STUN candidate of its offer). */
+static ChiakiErrorCode check_with_forwarded_ports(Session *session, Candidate *local_candidates,
+    const Candidate *candidates, size_t num_candidates, chiaki_socket_t *out, Candidate *out_candidate)
+{
+    Candidate probed[num_candidates + FORWARDED_PORT_CANDIDATES];
+    const size_t num_probed = add_forwarded_ports(session, candidates, num_candidates, probed);
+    return check_candidates(session, local_candidates, probed, num_probed, out, out_candidate);
+}
+
+/* VitaPlay 0.1.30: the console's public IPv4 address (a STATIC or STUN candidate of its offer). */
 static void keep_console_public_addr(Session *session, const Candidate *candidates, size_t num_candidates)
 {
     for(size_t i = 0; i < num_candidates; i++)
@@ -1441,7 +1449,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_start(
             session->main_should_stop = false;
             CHIAKI_LOGI(session->log, "chiaki_holepunch_session_start: canceled");
             err = CHIAKI_ERR_CANCELED;
-            break; /* VitaPlay 0.1.29: returned with the state mutex held */
+            break; /* VitaPlay 0.1.30: returned with the state mutex held */
         }
         http_check_session(session, false);
         finished = (session->state & SESSION_STATE_CONSOLE_JOINED) &&
@@ -1748,7 +1756,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* sessi
     }
     keep_console_public_addr(session, console_req->candidates, console_req->num_candidates);
 
-    /* VitaPlay 0.1.29: the first candidate stands in when the console sends no local one (the
+    /* VitaPlay 0.1.30: the first candidate stands in when the console sends no local one (the
      * pointer was read uninitialised). */
     Candidate *console_candidate_local = &console_req->candidates[0];
     for (int i=0; i < console_req->num_candidates; i++)
@@ -1856,10 +1864,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* sessi
         print_candidate(session->log, &console_req->candidates[i]);
     }
     Candidate selected_candidate;
-    /* VitaPlay 0.1.29: also the ports a player opens on the box (add_forwarded_ports()). */
-    Candidate probed[console_req->num_candidates + FORWARDED_PORT_CANDIDATES];
-    size_t num_probed = add_forwarded_ports(session, console_req->candidates, console_req->num_candidates, probed);
-    err = check_candidates(session, local_candidates, probed, num_probed, &sock, &selected_candidate);
+    /* VitaPlay 0.1.30: also the ports a player opens on the box. */
+    err = check_with_forwarded_ports(session, local_candidates, console_req->candidates, console_req->num_candidates,
+        &sock, &selected_candidate);
     if (err != CHIAKI_ERR_SUCCESS)
     {
         session->probe_failed = err != CHIAKI_ERR_CANCELED;
@@ -3835,7 +3842,7 @@ static ChiakiErrorCode send_accept(Session *session, int req_id, Candidate *sele
  * @param session The Session instance.
  * @return CHIAKI_ERR_SUCCESS on success, or an error code on failure.
 */
-/* VitaPlay 0.1.29: a request to web.np.playstation.com. With Faster Internet Connect the session
+/* VitaPlay 0.1.30: a request to web.np.playstation.com. With Faster Internet Connect the session
  * keeps its handle from one request to the next: libcurl then reuses the open HTTPS connection
  * instead of a new TCP and TLS exchange each time (about 18 requests a connection, 0.4 to 0.7 s
  * each over a phone hotspot). curl_easy_reset() clears every option and keeps the connection. */
@@ -4945,7 +4952,7 @@ static ChiakiErrorCode check_candidates(
         {
             if (CHIAKI_SOCKET_IS_INVALID(selected_sock))
             {
-                /* VitaPlay 0.1.29: Cancel during the probes, which can last 10 s. */
+                /* VitaPlay 0.1.30: Cancel during the probes, which can last 10 s. */
                 if(session->main_should_stop)
                 {
                     session->main_should_stop = false;

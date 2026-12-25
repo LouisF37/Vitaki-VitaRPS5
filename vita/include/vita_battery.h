@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-/** The Vita's battery (VitaPlay 0.1.29), read every 10 s at most. UI thread. */
+/** The Vita's battery (VitaPlay 0.1.30), read every 10 s at most. UI thread. */
 typedef struct vita_battery_t {
   int percent;      /* -1 not known */
   int minutes_left; /* -1 while it charges, or not known */

@@ -128,7 +128,7 @@ static int wrap_index(int current, int step, int count) {
   return (current + step + count) % count;
 }
 
-/* Stream (VitaPlay 0.1.29: the picture settings, under one profile) */
+/* Stream (VitaPlay 0.1.30: the picture settings, under one profile) */
 
 /* The player changed one of the five settings a profile holds: these values become Custom's. */
 static void keep_custom_profile(void) {
@@ -698,7 +698,7 @@ static void resend_inputs_change(int step) {
   ui_settings_persist_config();
 }
 
-/* VitaPlay 0.1.29 */
+/* VitaPlay 0.1.30 */
 static bool skip_repeats_is_on(void) {
   return context.config.skip_repeats;
 }
@@ -1188,7 +1188,7 @@ static const SettingDef ADVANCED_ROWS[] = {
      tests_text, .run = open_tests, .hint = "Open"},
 };
 
-/* VitaPlay 0.1.29: the options under test, and the older ones a measurement settled, on a page of
+/* VitaPlay 0.1.30: the options under test, and the older ones a measurement settled, on a page of
  * their own: a player never needs them. */
 static const SettingDef TEST_ROWS[] = {
     {"Late packet wait", UI_SETTING_TOGGLE,
@@ -1507,7 +1507,7 @@ bool ui_settings_poll(void) {
  * The page: drawing
  * ============================================================================ */
 
-/* 0.1.29: five tabs in Inter 18, the side menu's size. Controller is a section of Home, and the
+/* 0.1.30: five tabs in Inter 18, the side menu's size. Controller is a section of Home, and the
  * tests open from Advanced. */
 static bool tab_in_bar(int t) {
   return t >= 0 && t < UI_SETTINGS_BAR_TABS;

@@ -57,7 +57,7 @@ const char *psn_remote_last_error(void);
  * stack is disabled. */
 void psn_remote_reset_retry_gate(void);
 
-/** psn_remote_last_outcome() - VitaPlay 0.1.29: why psn_remote_prepare_connect_host() failed, as
+/** psn_remote_last_outcome() - VitaPlay 0.1.30: why psn_remote_prepare_connect_host() failed, as
  * one of the cases of the failure card. */
 RouteOutcome psn_remote_last_outcome(void);
 

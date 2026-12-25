@@ -918,7 +918,7 @@ The contents follow the audit of chiaki-ng, VitaRPS5 and the logs of 14 to 22/12
 
 ### 15.4 Smooth Late Draw
 
-*Repaired in 0.1.29: see 16.1. The figure of 1.5 ms below was the fault.*
+*Repaired in 0.1.30: see 16.1. The figure of 1.5 ms below was the fault.*
 
 **Why.** In Smooth the swap waits for the vertical blank, vita2d has three buffers and two pending swaps, and the UI thread claims the next picture as soon as the previous swap returns. In the logs of 22/12 the display queue ran two deep for 80 to 91 % of pictures, so a picture waited about 31 ms between its swap (where Real delay stopped, before 15.6) and the screen; the model (refresh number at the swap, one queued swap shown per vblank) matched the logs within 2.1 to 2.6 ms (median). Simulated on six sequences of those logs, claiming each picture about 7 ms before the vblank that shows it, with Smooth Catch-up after 2 s instead of 20 refreshes, gave 58 to 63 ms from first packet to screen against 75 to 81 today, with the same number of pauses of 50 ms or more.
 
@@ -944,7 +944,7 @@ Faster Internet Connect, the control channel that survives bad packets and lost 
 
 **What it does** (`feedbacksender.c`, `chiaki_takion_send_feedback_history_count()`, `takion.c`). With the switch on (`ChiakiFeedbackSender.resend_inputs_live`, read live): the header carries the event count less one; every event still takes the next sequence number (VitaPlay sends one packet per event), so the console applies the events it has not applied; after each packet the buffer keeps the 8 newest events (`FEEDBACK_HISTORY_RESEND_EVENT_COUNT`); the touchpad's events go before the buttons', so a touchpad click lands where the finger is; and while nothing new comes, the last packet is sent again with its own number at +20, 50, 100 and 200 ms (a resend changes nothing unless the original was lost; at most 4 small packets per input change). A wake made only for a resend sends no state packet before the usual 200 ms. Off, everything is as before.
 
-## 16. VitaPlay 0.1.29: late draw repaired, repeated pictures, alerts, lighter log
+## 16. VitaPlay 0.1.30: late draw repaired, repeated pictures, alerts, lighter log
 
 Every new behaviour is a switch, off by default, on the page Settings > Advanced > Test options (config names in brackets). The setting names changed with this version; the code and the config file keep the old ones: Quality Preset is now *Quality*, FPS Target *Frame rate*, Latency Mode *Bitrate at home*, Away Bitrate *Bitrate away*, Display Mode *Display* (its value Current is now *As VitaRPS5*).
 

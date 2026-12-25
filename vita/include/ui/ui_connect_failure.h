@@ -26,7 +26,7 @@ typedef struct ui_connect_failure_t {
   VitaChiakiHost *host;  ///< identity: look it up in the console list before using it
   char name[VITA_HOST_DISPLAY_NAME_LEN];
   char reason[UI_CONNECT_FAILURE_REASON_LEN];
-  bool has_report;  ///< VitaPlay 0.1.29: every route was tried; @reason is empty then
+  bool has_report;  ///< VitaPlay 0.1.30: every route was tried; @reason is empty then
   bool ps5;
   RouteReport report;  ///< what each route answered
 } UiConnectFailure;

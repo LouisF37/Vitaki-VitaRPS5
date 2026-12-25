@@ -18,7 +18,7 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.29**](#0129--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | celle à essayer |
+| [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | celle à essayer |
 | [**0.1.28**](#0128--paquets-en-retard-délai-plus-juste-connexion-plus-rapide) | 22 décembre 2026 | Paquets en retard, délai plus juste, connexion plus rapide | bêta |
 | [**0.1.27**](#0127--ce-que-le-vrai-écran-a-montré) | 22 décembre 2026 | Ce que le vrai écran a montré | bêta |
 | [**0.1.26**](#0126--bêta-3--tous-les-menus-de-nouveau) | 22 décembre 2026 | Bêta 3 : tous les menus, de nouveau | bêta |
@@ -93,9 +93,9 @@ ci-dessus.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
-#### 0.1.29 : Un seul bouton Connect, un vrai menu en jeu
+#### 0.1.30 : Un seul bouton Connect, un vrai menu en jeu
 
-25 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.29) · [notes complètes](../CHANGELOG.md#0129-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.29)
+25 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [notes complètes](../CHANGELOG.md#0130-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
 
 **La réflexion :** Les premières soirées loin de la maison ont montré ce qui manquait : trois chemins mènent à une PS5, et il fallait savoir lequel essayer, attendre une minute et deviner pourquoi il échouait. Le reste vient d'une relecture de chaque écran, des autres applis de streaming de la Vita et des journaux : des boutons cachés, des réglages éparpillés sur sept onglets, un délai de Smooth qu'une réparation peut réduire.
 
@@ -109,7 +109,7 @@ ci-dessus.
 
 **Ce qu'elle apporte :** Six options à tester, toutes désactivées : Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Toujours actifs : un second essai au réveil de la PS5, une connexion qui survit aux paquets abîmés, un message clair quand un réseau bloque le passage. Real delay compte maintenant jusqu'à l'écran : il affiche donc plus qu'avant pour la même image.
 
-**Ce qu'elle a montré :** Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Sur un réseau qui bloque le passage, le message ne disait pas quoi faire. Une relecture du code a trouvé un défaut dans Smooth Late Draw, réparé dans la 0.1.29. Les autres options ne sont pas encore mesurées : leurs tests continuent avec la 0.1.29.
+**Ce qu'elle a montré :** Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Sur un réseau qui bloque le passage, le message ne disait pas quoi faire. Une relecture du code a trouvé un défaut dans Smooth Late Draw, réparé dans la 0.1.30. Les autres options ne sont pas encore mesurées : leurs tests continuent avec la 0.1.30.
 
 #### 0.1.27 : Ce que le vrai écran a montré
 

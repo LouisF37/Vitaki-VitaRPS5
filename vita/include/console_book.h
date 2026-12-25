@@ -2,7 +2,7 @@
 #pragma once
 
 /*
- * The console book (VitaPlay 0.1.29): what the player or VitaPlay noted about each console, kept by
+ * The console book (VitaPlay 0.1.30): what the player or VitaPlay noted about each console, kept by
  * console MAC in the config file so it survives a new pairing:
  *  - a name chosen on this Vita (Rename), shown in place of the console's own;
  *  - its address over the Internet, typed by the player or learned from a connection that went

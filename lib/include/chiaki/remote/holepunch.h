@@ -238,7 +238,7 @@ CHIAKI_EXPORT void chiaki_holepunch_set_fast_connect(bool on);
  */
 CHIAKI_EXPORT bool chiaki_holepunch_session_probe_failed(ChiakiHolepunchSession session);
 
-/** VitaPlay 0.1.29: the console's IPv4 address on the Internet, from the last offer it sent, or "". */
+/** VitaPlay 0.1.30: the console's IPv4 address on the Internet, from the last offer it sent, or "". */
 CHIAKI_EXPORT void chiaki_holepunch_session_get_console_public_addr(ChiakiHolepunchSession session, char *out, size_t size);
 
 /**

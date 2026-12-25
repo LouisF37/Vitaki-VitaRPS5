@@ -17,7 +17,7 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.29**](#0129-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | the one to try |
+| [**0.1.30**](#0130-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | the one to try |
 | [**0.1.28**](#0128-late-packets-a-truer-delay-a-faster-way-in) | 22 December 2026 | Late packets, a truer delay, a faster way in | beta |
 | [**0.1.27**](#0127-what-the-real-screen-showed) | 22 December 2026 | What the real screen showed | beta |
 | [**0.1.26**](#0126-beta-3-every-menu-again) | 22 December 2026 | Beta 3: every menu, again | beta |
@@ -92,9 +92,9 @@ the figures above.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
-#### 0.1.29: One Connect button, a menu worth opening
+#### 0.1.30: One Connect button, a menu worth opening
 
-25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.29) · [full notes](../CHANGELOG.md#0129-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.29)
+25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.30) · [full notes](../CHANGELOG.md#0130-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.30)
 
 **Why:** The first evenings away from home showed what was missing: three ways can lead to a PS5, and the player had to know which one to try, wait a minute and guess why it failed. The rest comes from a review of every screen, of the other streaming apps of the Vita, and of the logs: hidden buttons, settings scattered over seven tabs, a delay in Smooth that a repair can shorten.
 
@@ -108,7 +108,7 @@ the figures above.
 
 **What it brought:** Six options to test, all off: Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Always on: a second try when the PS5 wakes up, a connection that survives bad packets, a clear message when a network blocks the way. Real delay now counts up to the screen, so it reads higher than before for the same picture.
 
-**What it showed:** Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.29. The other options were not measured yet: their tests go on with 0.1.29.
+**What it showed:** Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.30. The other options were not measured yet: their tests go on with 0.1.30.
 
 #### 0.1.27: What the real screen showed
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/stream_alert.c (VitaPlay 0.1.29): which warning shows over the game,
+// Native tests for vita/src/stream_alert.c (VitaPlay 0.1.30): which warning shows over the game,
 // and for how long. Run with ./tools/native_tests.sh.
 
 #undef NDEBUG

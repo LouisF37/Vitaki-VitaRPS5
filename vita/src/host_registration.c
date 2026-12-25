@@ -74,7 +74,7 @@ static bool host_update_registered_state_from_event(VitaChiakiHost *host,
   return true;
 }
 
-/* VitaPlay 0.1.29: the record the registered table keeps for @host. A console found on the network
+/* VitaPlay 0.1.30: the record the registered table keeps for @host. A console found on the network
  * belongs to the discovery thread, which empties its record 5 s after the console is switched off:
  * kept in the table, that record took the pairing with it, and the next save of the config lost it.
  * The table then holds its own copy. A console found by its address (discovery_probe.c) is in no

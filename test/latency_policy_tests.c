@@ -34,7 +34,7 @@ static void test_home_network_uses_the_ladder(void) {
 }
 
 /* catches: Auto away not being three quarters of the home bitrate rounded to 100 kbps (VitaMoon's
- * rule), Auto going above 10 Mbit/s with the steps meant for home (0.1.29), or the home value going unreported on the PSN path (the log uses it). */
+ * rule), Auto going above 10 Mbit/s with the steps meant for home (0.1.30), or the home value going unreported on the PSN path (the log uses it). */
 static void test_psn_auto_is_three_quarters(void) {
   const unsigned int expected[] = {1100, 1900, 2600,  3400, 4500,
                                   6000, 7500, 10000, 10000};

@@ -19,7 +19,7 @@
  * compile when CHIAKI_CAN_USE_HOLEPUNCH is OFF. */
 static char g_psn_remote_last_error[160] = "";
 
-/* VitaPlay 0.1.29: the same failure as one of the few cases a player can act on (route_plan.h). */
+/* VitaPlay 0.1.30: the same failure as one of the few cases a player can act on (route_plan.h). */
 static RouteOutcome g_psn_remote_outcome = ROUTE_PSN_FAILED;
 
 static void psn_remote_set_error(const char *message) {
@@ -280,7 +280,7 @@ static PsnHostAddResult add_psn_host_from_device(const ChiakiHolepunchDeviceInfo
 #endif
 
 #if CHIAKI_CAN_USE_HOLEPUNCH
-/* VitaPlay 0.1.29: the session being prepared, so Cancel can end its waits. The lock is held for a
+/* VitaPlay 0.1.30: the session being prepared, so Cancel can end its waits. The lock is held for a
  * few instructions at a time: the worker clears the pointer before it frees the session. */
 static ChiakiHolepunchSession s_preparing = NULL;
 static volatile int s_preparing_lock = 0;
@@ -522,7 +522,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
 
   ui_connection_set_stage(UI_CONNECTION_STAGE_PSN_PUNCH_CTRL);
   err = chiaki_holepunch_session_punch_hole(session, CHIAKI_HOLEPUNCH_PORT_TYPE_CTRL);
-  /* VitaPlay 0.1.29: the console told PlayStation its public address, whether or not the punch
+  /* VitaPlay 0.1.30: the console told PlayStation its public address, whether or not the punch
    * went through. The direct link uses it (host_route.h). */
   {
     char console_addr[PSN_SELECTED_ADDR_SIZE] = {0};

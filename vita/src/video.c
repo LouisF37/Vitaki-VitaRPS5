@@ -220,7 +220,7 @@ static uint32_t smooth_skipped = 0;
 static uint32_t smooth_backlog_passes = 0;
 static uint32_t smooth_catchup_drops = 0;
 
-/* VitaPlay 0.1.29, Skip repeated pictures (streaming.md 16.2): in Smooth, once two pictures or more
+/* VitaPlay 0.1.30, Skip repeated pictures (streaming.md 16.2): in Smooth, once two pictures or more
  * have waited at SKIP_REPEATS_LIMIT claims in a row, the first repeat among them is not shown. The
  * motion loses nothing, and what waits behind it is shown one refresh sooner. The receive thread
  * writes one word per picture, its number and the answer of repeat_detect.h; the claim reads it. */
@@ -358,7 +358,7 @@ static void vblank_model_reset(void) {
  * screen in the logs of 22/12, 80 to 91 % of pictures 2 deep). A picture not ready by then is
  * drawn as soon as it is, up to LATE_DRAW_LAST_CALL_US before the vblank.
  *
- * Repaired in 0.1.29 (16.1): drawing takes 4.0 to 4.4 ms (99 % of pictures), so a last call at
+ * Repaired in 0.1.30 (16.1): drawing takes 4.0 to 4.4 ms (99 % of pictures), so a last call at
  * 1.5 ms started drawings that missed their vblank; and with the usual decoder the claim waits for
  * the decoder's lock, up to a whole decode, so the pass is taken only with the two-step one. */
 #define LATE_DRAW_MARGIN_US 7000u

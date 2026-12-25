@@ -98,7 +98,7 @@ void ui_connection_complete(void) {
   waking_wait_for_stream_us = 0;
 }
 
-/* VitaPlay 0.1.29: this waited for the connection worker to end, on the UI thread, so Cancel froze
+/* VitaPlay 0.1.30: this waited for the connection worker to end, on the UI thread, so Cancel froze
  * the app for as long as PlayStation's servers took (up to a minute). The worker now ends on its
  * own (host_route_cancel()), and no connection starts while it runs. */
 void ui_connection_cancel(void) {

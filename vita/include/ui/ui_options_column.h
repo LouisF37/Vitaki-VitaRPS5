@@ -25,7 +25,7 @@ typedef struct ui_options_row_t {
   int id;  ///< the screen's own number for the action; returned in column->activated
   const char *label;
   bool disabled;      ///< drawn at UI_OPTS_DISABLED_PCT; cannot be activated
-  const char *value;  ///< VitaPlay 0.1.29: text before the chevron, or NULL; borrowed
+  const char *value;  ///< VitaPlay 0.1.30: text before the chevron, or NULL; borrowed
   bool danger;        ///< the label in the error colour (Remove this console)
 } UiOptionsRow;
 

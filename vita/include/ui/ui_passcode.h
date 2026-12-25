@@ -1,6 +1,6 @@
 /**
  * @file ui_passcode.h
- * @brief VitaPlay 0.1.29: the passcode of a protected PS5 profile (mock-up 07)
+ * @brief VitaPlay 0.1.30: the passcode of a protected PS5 profile (mock-up 07)
  *
  * The PS5 asks for the four digits when a session starts (CHIAKI_EVENT_LOGIN_PIN_REQUEST, handed
  * over by the session thread in context.stream.passcode_wanted). The card asks the player, with the

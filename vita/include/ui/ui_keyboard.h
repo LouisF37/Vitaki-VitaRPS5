@@ -1,6 +1,6 @@
 /**
  * @file ui_keyboard.h
- * @brief The Vita's system keyboard for one line of text (VitaPlay 0.1.29): a console's name, its
+ * @brief The Vita's system keyboard for one line of text (VitaPlay 0.1.30): a console's name, its
  *        Internet address, the PS5's passcode, the text a PS5 game asks for
  *
  * One keyboard at a time. The caller opens it, polls it every frame, and takes the text on Done.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * Reads what GitHub says about the newest VitaPlay (VitaPlay 0.1.29). Pure code, tested natively
+ * Reads what GitHub says about the newest VitaPlay (VitaPlay 0.1.30). Pure code, tested natively
  * (test/update_info_tests.c); the requests are in update_check.c.
  */
 #pragma once
@@ -16,7 +16,7 @@
 #define UPDATE_NOTES_LEN 480
 
 typedef struct update_info_t {
-  char version[UPDATE_VERSION_LEN];  ///< "0.1.30"
+  char version[UPDATE_VERSION_LEN];  ///< "0.1.31"
   char url[UPDATE_URL_LEN];          ///< of the VPK
   char sha256[UPDATE_SHA_HEX_LEN];   ///< 64 lower-case hexadecimal digits, "" when not given
   uint32_t bytes;

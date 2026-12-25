@@ -212,7 +212,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_frame_processor_put_unit(ChiakiFrameProcess
 		// When flushed==true, frame_buf may already be compacted and no longer
 		// mapped 1:1 to per-unit slots. In that state we can't safely compare
 		// payload bytes here, so we keep first-arrival data-size validation only.
-		// VitaPlay 0.1.29: counted, not logged. It came 7 to 45 times a second in long sessions,
+		// VitaPlay 0.1.30: counted, not logged. It came 7 to 45 times a second in long sessions,
 		// formatted and written on the receive thread each time.
 		frame_processor->duplicate_units++;
 		return CHIAKI_ERR_SUCCESS;

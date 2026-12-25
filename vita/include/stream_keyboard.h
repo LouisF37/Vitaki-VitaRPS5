@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 /*
- * The Vita's keyboard for the PS5 (VitaPlay 0.1.29, Settings, Advanced, Test options, off by
+ * The Vita's keyboard for the PS5 (VitaPlay 0.1.30, Settings, Advanced, Test options, off by
  * default): when a game or the PS5 waits for text, the Vita's own keyboard opens over the picture,
  * and what is typed goes to the console.
  *

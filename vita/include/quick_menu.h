@@ -19,7 +19,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** The items (VitaPlay 0.1.29, mock-up 05). The menu holds what serves during a game; what serves
+/** The items (VitaPlay 0.1.30, mock-up 05). The menu holds what serves during a game; what serves
  * to measure VitaPlay is on its own page, Tests. */
 enum {
   /* The menu, top to bottom; the PS button and the touchpad click share a row. */

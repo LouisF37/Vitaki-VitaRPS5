@@ -57,7 +57,7 @@ typedef struct ui_popup_spec_t {
   const char *title;
   const char *subtitle;  ///< optional
   const char *body;      ///< optional, wrapped to UI_POPUP_BODY_LINES
-  /* VitaPlay 0.1.29: a table between the body and a second text, on a wider card (the failure card
+  /* VitaPlay 0.1.30: a table between the body and a second text, on a wider card (the failure card
    * of a connection: what each way answered, then what to do). */
   bool wide;                                  ///< UI_POPUP_WIDE_W instead of UI_POPUP_W
   const char *row_labels[UI_POPUP_MAX_ROWS];  ///< borrowed

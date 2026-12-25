@@ -11,8 +11,8 @@ typedef enum vita_chiaki_latency_mode_t {
   VITA_LATENCY_MODE_MAX,            // Start bitrate 6 Mbps (default)
   VITA_LATENCY_MODE_MAX_PLUS,       // Start bitrate 8 Mbps (VitaPlay)
   VITA_LATENCY_MODE_EXTREME,        // Start bitrate 10 Mbps (the highest step away from home)
-  VITA_LATENCY_MODE_EXTREME_15,     // Start bitrate 15 Mbps (VitaPlay 0.1.29, home network only)
-  VITA_LATENCY_MODE_EXTREME_20,     // Start bitrate 20 Mbps (VitaPlay 0.1.29, home network only)
+  VITA_LATENCY_MODE_EXTREME_15,     // Start bitrate 15 Mbps (VitaPlay 0.1.30, home network only)
+  VITA_LATENCY_MODE_EXTREME_20,     // Start bitrate 20 Mbps (VitaPlay 0.1.30, home network only)
   VITA_LATENCY_MODE_COUNT
 } VitaChiakiLatencyMode;
 

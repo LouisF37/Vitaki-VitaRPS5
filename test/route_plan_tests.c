@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for vita/src/route_plan.c (VitaPlay 0.1.29): which ways Connect tries and in which
+// Native tests for vita/src/route_plan.c (VitaPlay 0.1.30): which ways Connect tries and in which
 // order, what a console's answer says, and the words of the failure card. Run with
 // ./tools/native_tests.sh.
 

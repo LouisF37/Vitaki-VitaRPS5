@@ -590,7 +590,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     LOGD("Fallback connect cancelled by user before session start");
     goto cleanup;
   }
-  /* VitaPlay 0.1.29: the same for a Cancel that came while the console was being looked for. */
+  /* VitaPlay 0.1.30: the same for a Cancel that came while the console was being looked for. */
   if (host_route_cancelled()) {
     LOGD("Connection cancelled by user before session start");
     goto cleanup;

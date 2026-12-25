@@ -41,7 +41,7 @@
 #define RETRY_FAIL_DELAY_US (5 * 1000 * 1000ULL)
 #define HINT_DURATION_ERROR_US (7 * 1000 * 1000ULL)
 
-/* VitaPlay 0.1.29: what a session that ended before its first picture says about its route. */
+/* VitaPlay 0.1.30: what a session that ended before its first picture says about its route. */
 static RouteOutcome route_outcome_of(ChiakiQuitReason reason) {
   switch (reason) {
     case CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED:
@@ -137,7 +137,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
   bool remote_in_use = event->quit.reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_IN_USE;
   bool remote_crash = event->quit.reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_CRASH;
   bool retry_allowed_reason = host_quit_reason_requires_retry(event->quit.reason);
-  // VitaPlay 0.1.29: away from home, a link that dies before the first picture is a route that does
+  // VitaPlay 0.1.30: away from home, a link that dies before the first picture is a route that does
   // not work (a port of the box is closed), not a stream to bring back.
   bool transport_death =
       event->quit.reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED &&
@@ -154,7 +154,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
   // after a short interval (a "release poll") until the console lets go or the polls run out.
   bool release_poll = schedule_recovery && recovery_was_active && remote_in_use &&
                       release_polls < RECOVERY_RELEASE_POLL_MAX;
-  // VitaPlay 0.1.29: the session never showed a picture. Another route may work: the UI thread
+  // VitaPlay 0.1.30: the session never showed a picture. Another route may work: the UI thread
   // starts the worker again for it once this session is finalized, with the Connecting screen still
   // up. A console that is busy, or whose Remote Play crashed, is the same by every route.
   const bool never_streamed = !had_streamed && !user_stop_requested && !recovery_trigger &&
