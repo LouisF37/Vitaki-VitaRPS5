@@ -41,9 +41,6 @@ int64_t get_thread_limit()
 #endif
 
 #ifdef __PSVITA__
-// small buffer to hold thread/mutex/condition var names
-static char name_buffer[256];
-
 // container for function + arguments to be run in a thread
 typedef struct {
    void* arg;
@@ -67,13 +64,19 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_create(ChiakiThread *thread, ChiakiT
 	if(!thread->thread)
 		return CHIAKI_ERR_THREAD;
 #elif defined(__PSVITA__)
-	snprintf(name_buffer, sizeof(name_buffer), "0x%08X", (unsigned int) thread);
+	// VitaPlay 0.1.31: a name of its own (the shared buffer was written by several threads at once),
+	// and a thread that could not be created or started is reported instead of being joined later.
+	char thread_name[16];
+	snprintf(thread_name, sizeof(thread_name), "0x%08X", (unsigned int) thread);
 	thread->thread_id = sceKernelCreateThread(
-		name_buffer, psp_thread_wrap, 0x10000100, 0x10000, 0, 0, NULL);
+		thread_name, psp_thread_wrap, 0x10000100, 0x10000, 0, 0, NULL);
+	if(thread->thread_id < 0)
+		return CHIAKI_ERR_THREAD;
 	sce_thread_args_struct sthread_args;
 	sthread_args.arg = arg;
 	sthread_args.func = func;
 	if (sceKernelStartThread(thread->thread_id, sizeof(sthread_args), &sthread_args) < 0) {
+		sceKernelDeleteThread(thread->thread_id);
 		return CHIAKI_ERR_THREAD;
 	}
 #else
@@ -147,9 +150,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_mutex_init(ChiakiMutex *mutex, bool rec)
 	InitializeCriticalSection(&mutex->cs);
 	(void)rec; // always recursive
 #elif defined(__PSVITA__)
-	snprintf(name_buffer, sizeof(name_buffer), "0x%08X", (unsigned int) mutex);
+	char mutex_name[16];
+	snprintf(mutex_name, sizeof(mutex_name), "0x%08X", (unsigned int) mutex);
 	mutex->mutex_id = sceKernelCreateMutex(
-		name_buffer, rec ? SCE_KERNEL_MUTEX_ATTR_RECURSIVE : 0, 0, 0);
+		mutex_name, rec ? SCE_KERNEL_MUTEX_ATTR_RECURSIVE : 0, 0, 0);
 	if (mutex->mutex_id < 0) {
 		return CHIAKI_ERR_UNKNOWN;
 	}
@@ -247,8 +251,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_cond_init(ChiakiCond *cond, ChiakiMutex *mu
 #if _WIN32
 	InitializeConditionVariable(&cond->cond);
 #elif defined(__PSVITA__)
-	snprintf(name_buffer, sizeof(name_buffer), "0x%08X", ((unsigned int) cond) + 1);
-	cond->cond_id = sceKernelCreateCond(name_buffer, 0, mutex->mutex_id, 0);
+	char cond_name[16];
+	snprintf(cond_name, sizeof(cond_name), "0x%08X", ((unsigned int) cond) + 1);
+	cond->cond_id = sceKernelCreateCond(cond_name, 0, mutex->mutex_id, 0);
 	if (cond->cond_id < 0) {
 		return CHIAKI_ERR_UNKNOWN;
 	}

@@ -68,7 +68,6 @@
 // Adaptive jitter buffer requires larger queue to handle burst packet loss.
 // Keep enough headroom for startup bursts without changing queue semantics.
 #define TAKION_REORDER_QUEUE_SIZE_EXP 8 // => 256 entries
-#define TAKION_SEND_BUFFER_SIZE 16
 
 #define TAKION_POSTPONE_PACKETS_SIZE 32
 #define TAKION_RECV_BUF_SIZE 1500
@@ -104,22 +103,12 @@
 #endif
 
 // Adaptive jitter buffer constants
-#define TAKION_JITTER_MIN_THRESHOLD_US  2000   // 2ms: responsive gap timeout floor
-#ifdef __PSVITA__
-#define TAKION_JITTER_MAX_THRESHOLD_US  40000  // 40ms: ~1.2 frame intervals at 30fps; on LAN
-                                               // real network jitter is sub-ms. The old 100ms
-                                               // was derived from "2.5×~40ms measured jitter"
-                                               // but that reading is inflated by synchronous
-                                               // HW decode (~55ms) blocking this thread; it is
-                                               // not real network jitter. A/B ladder rung 1:
-                                               // 100ms -> 40ms -> 33ms -> 25ms (stop when
-                                               // missing_ref/fec_fail/corrupt climb). Tracked
-                                               // under GH #188.
-                                               // Only affects out-of-order packets; in-order
-                                               // packets flow through with zero added latency.
-#else
-#define TAKION_JITTER_MAX_THRESHOLD_US  20000  // 20ms: wired/stable connections
-#endif
+// VitaPlay 0.1.31: only control messages go through this queue, and the console sends again the one
+// that is missing until it is acknowledged. A gap was skipped after 2 to 40 ms, then acknowledged with
+// what followed, so the console never sent it again: over the Internet a lost message was lost for
+// good. The wait now covers the console's resend; a gap is skipped only when that did not come.
+#define TAKION_JITTER_MIN_THRESHOLD_US  600000
+#define TAKION_JITTER_MAX_THRESHOLD_US  1000000
 #define TAKION_JITTER_LOG_INTERVAL_MS   5000   // Log jitter stats every 5 seconds
 
 /* Max head-gap force-skips per push when the reorder queue is full. One skip
@@ -368,6 +357,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	ret = chiaki_mutex_init(&takion->data_queue_request_mutex, false);
 	if(ret != CHIAKI_ERR_SUCCESS)
 		goto error_seq_num_local_mutex;
+	takion->send_buffer_active = false;
+	ret = chiaki_mutex_init(&takion->send_buffer_active_mutex, false);
+	if(ret != CHIAKI_ERR_SUCCESS)
+		goto error_data_queue_request_mutex;
 	takion->drop_data_queue_requested = false;
 	takion->tag_remote = 0;
 
@@ -384,7 +377,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(takion->log, "Takion failed to create stop pipe");
-		goto error_data_queue_request_mutex;
+		ret = err; // VitaPlay 0.1.31: this used to be answered as a success
+		goto error_send_buffer_active_mutex;
 	}
 
 	if(sock)
@@ -394,6 +388,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 		if(err != CHIAKI_ERR_SUCCESS && err != CHIAKI_ERR_TIMEOUT)
 		{
 			CHIAKI_LOGE(takion->log, "Takion had problem reading extra messages from socket using PSN Connection with error: " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
+			ret = err;
 			goto error_sock;
 		}
 		const int rcvbuf_val = takion->a_rwnd;
@@ -615,6 +610,12 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	}
 
 	err = chiaki_thread_create(&takion->thread, takion_thread_func, takion);
+	if(err != CHIAKI_ERR_SUCCESS)
+	{
+		CHIAKI_LOGE(takion->log, "Takion failed to start its thread");
+		ret = err;
+		goto error_sock;
+	}
 
 	chiaki_thread_set_name(&takion->thread, "Chiaki Takion");
 
@@ -625,6 +626,8 @@ error_sock:
 	takion->sock = CHIAKI_INVALID_SOCKET;
 error_pipe:
 	chiaki_stop_pipe_fini(&takion->stop_pipe);
+error_send_buffer_active_mutex:
+	chiaki_mutex_fini(&takion->send_buffer_active_mutex);
 error_data_queue_request_mutex:
 	chiaki_mutex_fini(&takion->data_queue_request_mutex);
 error_seq_num_local_mutex:
@@ -641,6 +644,7 @@ CHIAKI_EXPORT void chiaki_takion_close(ChiakiTakion *takion)
 	chiaki_stop_pipe_fini(&takion->stop_pipe);
 	chiaki_mutex_fini(&takion->seq_num_local_mutex);
 	chiaki_mutex_fini(&takion->data_queue_request_mutex);
+	chiaki_mutex_fini(&takion->send_buffer_active_mutex);
 	chiaki_mutex_fini(&takion->gkcrypt_local_mutex);
 }
 
@@ -779,6 +783,26 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send(ChiakiTakion *takion, uint8_t *
 	return chiaki_takion_send_raw(takion, buf, buf_size);
 }
 
+/** Pushes into the send buffer unless the receive thread has already closed it. Takes ownership of buf. */
+static ChiakiErrorCode takion_send_buffer_push(ChiakiTakion *takion, ChiakiSeqNum32 seq_num, uint8_t *buf, size_t buf_size)
+{
+	ChiakiErrorCode err = chiaki_mutex_lock(&takion->send_buffer_active_mutex);
+	if(err != CHIAKI_ERR_SUCCESS)
+	{
+		free(buf);
+		return err;
+	}
+	if(takion->send_buffer_active)
+		chiaki_takion_send_buffer_push(&takion->send_buffer, seq_num, buf, buf_size);
+	else
+	{
+		free(buf);
+		err = CHIAKI_ERR_DISCONNECTED;
+	}
+	chiaki_mutex_unlock(&takion->send_buffer_active_mutex);
+	return err;
+}
+
 CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_message_data(ChiakiTakion *takion, uint8_t chunk_flags, uint16_t channel, uint8_t *buf, size_t buf_size, ChiakiSeqNum32 *seq_num)
 {
 	// TODO: can we make this more memory-efficient?
@@ -801,7 +825,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_message_data(ChiakiTakion *taki
 
 	err = chiaki_mutex_lock(&takion->seq_num_local_mutex);
 	if(err != CHIAKI_ERR_SUCCESS)
+	{
+		free(packet_buf);
 		return err;
+	}
 	ChiakiSeqNum32 seq_num_val = takion->seq_num_local++;
 	chiaki_mutex_unlock(&takion->seq_num_local_mutex);
 
@@ -819,7 +846,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_message_data(ChiakiTakion *taki
 		return err;
 	}
 
-	chiaki_takion_send_buffer_push(&takion->send_buffer, seq_num_val, packet_buf, packet_size);
+	err = takion_send_buffer_push(takion, seq_num_val, packet_buf, packet_size);
+	if(err != CHIAKI_ERR_SUCCESS)
+		return err;
 
 	if(seq_num)
 		*seq_num = seq_num_val;
@@ -849,7 +878,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_message_data_cont(ChiakiTakion 
 
 	err = chiaki_mutex_lock(&takion->seq_num_local_mutex);
 	if(err != CHIAKI_ERR_SUCCESS)
+	{
+		free(packet_buf);
 		return err;
+	}
 	ChiakiSeqNum32 seq_num_val = takion->seq_num_local++;
 	chiaki_mutex_unlock(&takion->seq_num_local_mutex);
 
@@ -866,7 +898,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_message_data_cont(ChiakiTakion 
 		return err;
 	}
 
-	chiaki_takion_send_buffer_push(&takion->send_buffer, seq_num_val, packet_buf, packet_size);
+	err = takion_send_buffer_push(takion, seq_num_val, packet_buf, packet_size);
+	if(err != CHIAKI_ERR_SUCCESS)
+		return err;
 
 	if(seq_num)
 		*seq_num = seq_num_val;
@@ -1688,8 +1722,11 @@ static void *takion_thread_func(void *user)
 	chiaki_reorder_queue_set_drop_cb(&takion->data_queue, takion_data_drop, takion);
 
 	// The send buffer size MUST be consistent with the acked seqnums array size in takion_handle_packet_message_data_ack()
-	if(chiaki_takion_send_buffer_init(&takion->send_buffer, takion, TAKION_SEND_BUFFER_SIZE) != CHIAKI_ERR_SUCCESS)
+	if(chiaki_takion_send_buffer_init(&takion->send_buffer, takion, CHIAKI_TAKION_SEND_BUFFER_SIZE) != CHIAKI_ERR_SUCCESS)
 		goto error_reoder_queue;
+	chiaki_mutex_lock(&takion->send_buffer_active_mutex);
+	takion->send_buffer_active = true;
+	chiaki_mutex_unlock(&takion->send_buffer_active_mutex);
 
 
 	if(takion->cb)
@@ -1896,6 +1933,11 @@ static void *takion_thread_func(void *user)
 		}
 	}
 
+	// Other threads (a heartbeat, a key-frame request) may still send: they stop using the send buffer first.
+	chiaki_mutex_lock(&takion->send_buffer_active_mutex);
+	takion->send_buffer_active = false;
+	chiaki_mutex_unlock(&takion->send_buffer_active_mutex);
+	CHIAKI_LOGI(takion->log, "Takion reliable packets sent again: %u", (unsigned)takion->send_buffer.resends);
 	chiaki_takion_send_buffer_fini(&takion->send_buffer);
 
 error_reoder_queue:
@@ -2616,7 +2658,7 @@ static void takion_handle_packet_message_data_ack(ChiakiTakion *takion, uint8_t 
 	CHIAKI_LOGV(takion->log, "Takion received data ack with cumulative_seq_num = %#x, a_rwnd = %#x, gap_ack_blocks_count = %#x, dup_tsns_count = %#x",
 			cumulative_seq_num, a_rwnd, gap_ack_blocks_count, dup_tsns_count);
 
-	ChiakiSeqNum32 acked_seq_nums[TAKION_SEND_BUFFER_SIZE];
+	ChiakiSeqNum32 acked_seq_nums[CHIAKI_TAKION_SEND_BUFFER_SIZE];
 	size_t acked_seq_nums_count = 0;
 	chiaki_takion_send_buffer_ack(&takion->send_buffer, cumulative_seq_num, acked_seq_nums, &acked_seq_nums_count);
 

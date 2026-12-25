@@ -144,9 +144,15 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_recv_http_header(int sock, char *buf, size_
 	static const int transitions_r[] = { 1, 1, 3, 1 };
 	static const int transitions_n[] = { 0, 2, 0, 4 };
 
+	// VitaPlay 0.1.31 (chiaki-ng db6f547): an answer that comes in several pieces is received
+	// behind the first ones, never past the end of the buffer.
+	char *start = buf;
 	*received_size = 0;
 	while(true)
 	{
+		if(*received_size >= buf_size)
+			return CHIAKI_ERR_BUF_TOO_SMALL;
+
 		if(stop_pipe)
 		{
 			ChiakiErrorCode err = chiaki_stop_pipe_select_single(stop_pipe, sock, false, timeout_ms);
@@ -160,7 +166,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_recv_http_header(int sock, char *buf, size_
 		// #ifdef __PSVITA__
 		// 	received = (int)sceNetRecv(sock, buf, (int)buf_size, 0);
 		// #else
-			received = (int)recv(sock, buf, (int)buf_size, 0);
+			received = (int)recv(sock, start + *received_size, (int)(buf_size - *received_size), 0);
 		// #endif
 #if _WIN32
 		} while(false);
@@ -171,6 +177,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_recv_http_header(int sock, char *buf, size_
 			return received == 0 ? CHIAKI_ERR_DISCONNECTED : CHIAKI_ERR_NETWORK;
 
 		*received_size += received;
+		buf = start + (*received_size - received);
 		for(; received > 0; buf++, received--)
 		{
 			switch(*buf)
@@ -225,6 +232,13 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_send_recv_http_header_psn(ChiakiRudp rudp, 
 		CHIAKI_LOGE(log, "Didn't receive http session message response");
 		return err;
 	}
+	// VitaPlay 0.1.31 (chiaki-ng 6fd9082): the answer must fit, and hold a whole header.
+	if(message.data_size < 2 || message.data_size - 2 > buf_size)
+	{
+		CHIAKI_LOGE(log, "Http session message response of %u bytes doesn't fit in %u", (unsigned)message.data_size, (unsigned)buf_size);
+		chiaki_rudp_message_pointers_free(&message);
+		return CHIAKI_ERR_BUF_TOO_SMALL;
+	}
 	received = message.data_size - 2;
 	// NOTE: the "+2" payload offset assumed here is wrong for CTRL subtypes 0x12/0x26, which carry
 	// their payload at offsets 8/6 respectively (see rudp_packet_type_data_offset() in ctrl.c). This is
@@ -233,8 +247,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_send_recv_http_header_psn(ChiakiRudp rudp, 
 	*remote_counter = message.remote_counter;
 	chiaki_rudp_message_pointers_free(&message);
 
-	if(received <= 0)
-		return received == 0 ? CHIAKI_ERR_DISCONNECTED : CHIAKI_ERR_NETWORK;
+	if(received == 0)
+		return CHIAKI_ERR_DISCONNECTED;
 
 	*received_size += received;
 	CHIAKI_LOGV(log, "Rudp http header recv: copied %d bytes, received_size=%u", received, (unsigned)*received_size);
@@ -259,11 +273,13 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_send_recv_http_header_psn(ChiakiRudp rudp, 
 		}
 	}
 
-	if(nl_state == 4)
+	if(nl_state != 4)
 	{
-		*header_size = *received_size - received;
-		CHIAKI_LOGV(log, "Rudp http header recv: header_size=%u received_size=%u", (unsigned)*header_size, (unsigned)*received_size);
+		CHIAKI_LOGE(log, "Http session message response has no complete header");
+		return CHIAKI_ERR_INVALID_RESPONSE;
 	}
+	*header_size = *received_size - received;
+	CHIAKI_LOGV(log, "Rudp http header recv: header_size=%u received_size=%u", (unsigned)*header_size, (unsigned)*received_size);
 
 	return CHIAKI_ERR_SUCCESS;
 }

@@ -173,7 +173,8 @@ static bool state_finished_cond_check(void *user)
 	// importantly the main heartbeat wait) now that it no longer sets
 	// remote_disconnected to do so -- see transport_failed's doc comment in
 	// streamconnection.h for why the two must stay independent.
-	return stream_connection->state_finished || stream_connection->should_stop
+	// VitaPlay 0.1.31: state_failed too. A refused step used to be waited for until its 5 s time-out.
+	return stream_connection->state_finished || stream_connection->state_failed || stream_connection->should_stop
 			|| stream_connection->remote_disconnected || stream_connection->transport_failed;
 }
 
@@ -332,8 +333,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	err = chiaki_cond_timedwait_pred(&stream_connection->state_cond, &stream_connection->state_mutex, EXPECT_TIMEOUT_MS, state_finished_cond_check, stream_connection);
 	assert(err == CHIAKI_ERR_SUCCESS || err == CHIAKI_ERR_TIMEOUT);
 	CHECK_STOP(close_takion);
-	if(err != CHIAKI_ERR_SUCCESS)
+	if(err != CHIAKI_ERR_SUCCESS || !stream_connection->state_finished)
 	{
+		if(err == CHIAKI_ERR_SUCCESS)
+			err = CHIAKI_ERR_NETWORK;
 		CHIAKI_LOGE(session->log, "StreamConnection Takion connect failed");
 		goto err_congestion_control;
 	}

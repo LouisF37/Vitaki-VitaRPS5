@@ -16,6 +16,10 @@ extern "C" {
 
 typedef struct chiaki_takion_t ChiakiTakion;
 
+/** VitaPlay 0.1.31 (chiaki-ng 3e1a24d): reliable packets kept for resending, enough for a burst sent
+ * during a loss. With 16, the ones past the sixteenth were sent once and forgotten. */
+#define CHIAKI_TAKION_SEND_BUFFER_SIZE 1024
+
 typedef struct chiaki_takion_send_buffer_packet_t ChiakiTakionSendBufferPacket;
 
 /* VitaPlay: network round trip, timed on reliable messages (heartbeats and the like) from the
@@ -48,7 +52,18 @@ typedef struct chiaki_takion_send_buffer_t
 	// VitaPlay: see ChiakiTakionAckRtt. ack_rtt_lock is odd while ack_rtt is written.
 	volatile uint32_t ack_rtt_lock;
 	ChiakiTakionAckRtt ack_rtt;
+
+	uint32_t resends; // VitaPlay 0.1.31: packets sent again since the start, for the log
 } ChiakiTakionSendBuffer;
+
+/**
+ * VitaPlay 0.1.31: how long to wait for the ack of a packet sent `tries` + 1 times before sending it
+ * again. It follows the measured round trip: 1.5 times the longest of the last samples plus 25 ms,
+ * at least 50 ms, doubled at each try, and never more than the 200 ms used until now (which is also
+ * the answer while fewer than CHIAKI_TAKION_RESEND_MIN_SAMPLES round trips were measured).
+ */
+#define CHIAKI_TAKION_RESEND_MIN_SAMPLES 4
+CHIAKI_EXPORT uint32_t chiaki_takion_resend_timeout_ms(const ChiakiTakionAckRtt *rtt, uint64_t tries);
 
 
 /**

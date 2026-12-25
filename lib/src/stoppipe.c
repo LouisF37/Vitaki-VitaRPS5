@@ -38,9 +38,13 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stop_pipe_init(ChiakiStopPipe *stop_pipe)
 	// use a random port (dedicate one socket per object)
 	stop_pipe->addr.sin_port = htons(0);
 	// bind on localhostcreate UDP socket
-	bind(stop_pipe->fd, (struct sockaddr *) &stop_pipe->addr, addr_size);
-	// listen
-	getsockname(stop_pipe->fd, (struct sockaddr *) &stop_pipe->addr, &addr_size);
+	// VitaPlay 0.1.31: a stop pipe without an address never wakes the thread that waits on it.
+	if(bind(stop_pipe->fd, (struct sockaddr *) &stop_pipe->addr, addr_size) < 0
+		|| getsockname(stop_pipe->fd, (struct sockaddr *) &stop_pipe->addr, &addr_size) < 0)
+	{
+		close(stop_pipe->fd);
+		return CHIAKI_ERR_UNKNOWN;
+	}
 	#ifdef __PSVITA__
 	int nbio = 1;
 	int r = setsockopt(stop_pipe->fd, SOL_SOCKET, SO_NONBLOCK, &nbio, sizeof(int));

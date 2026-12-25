@@ -197,6 +197,12 @@ typedef struct chiaki_takion_t
 
 	ChiakiReorderQueue data_queue;
 	ChiakiTakionSendBuffer send_buffer;
+	/**
+	 * VitaPlay 0.1.31 (chiaki-ng e5f1dd8): send_buffer only exists from the end of the handshake
+	 * until the receive loop ends. Senders push into it only while send_buffer_active is true.
+	 */
+	bool send_buffer_active;
+	ChiakiMutex send_buffer_active_mutex;
 
 	ChiakiTakionCallback cb;
 	void *cb_user;

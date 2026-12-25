@@ -27,6 +27,8 @@ typedef uint32_t in_addr_t;
 
 #define SEARCH_REQUEST_SLEEP_MS 100
 #define REGIST_SEARCH_TIMEOUT_MS 3000
+/** VitaPlay 0.1.31 (chiaki-ng 06051d1): the search is one UDP packet, so it is sent again while no answer comes. */
+#define REGIST_SEARCH_RESEND_MS 500
 #define REGIST_REPONSE_TIMEOUT_MS 3000
 /** Stack buffer for the redacted text copy of the regist response that is logged. */
 #define REGIST_LOG_PAYLOAD_BUF_SIZE 1024
@@ -439,6 +441,13 @@ fail:
 	return NULL;
 }
 
+static int regist_search_send(ChiakiRegist *regist, chiaki_socket_t sock, const char *src, struct sockaddr *send_addr, socklen_t send_addr_len)
+{
+	if(regist->info.broadcast)
+		return sendto_broadcast(regist->log, sock, src, strlen(src) + 1, 0, send_addr, send_addr_len);
+	return send(sock, src, strlen(src) + 1, 0);
+}
+
 static ChiakiErrorCode regist_search(ChiakiRegist *regist, struct addrinfo *addrinfos, struct sockaddr *recv_addr, socklen_t *recv_addr_size)
 {
 	CHIAKI_LOGI(regist->log, "Regist starting search");
@@ -458,15 +467,7 @@ static ChiakiErrorCode regist_search(ChiakiRegist *regist, struct addrinfo *addr
 	size_t res_size = strlen(res);
 
 	CHIAKI_LOGI(regist->log, "Regist sending search packet");
-	int r;
-	if(regist->info.broadcast)
-		r = sendto_broadcast(regist->log, sock, src, strlen(src) + 1, 0, (struct sockaddr *)&send_addr, send_addr_len);
-	else
-		// #ifdef __PSVITA__
-		// 	r = sceNetSend(sock, src, strlen(src) + 1, 0);
-		// #else
-			r = send(sock, src, strlen(src) + 1, 0);
-		// #endif
+	int r = regist_search_send(regist, sock, src, (struct sockaddr *)&send_addr, send_addr_len);
 	if(r < 0)
 	{
 		CHIAKI_LOGE(regist->log, "Regist failed to send search: %s", strerror(errno));
@@ -475,13 +476,26 @@ static ChiakiErrorCode regist_search(ChiakiRegist *regist, struct addrinfo *addr
 	}
 
 	uint64_t timeout_abs_ms = chiaki_time_now_monotonic_ms() + REGIST_SEARCH_TIMEOUT_MS;
+	uint64_t resend_abs_ms = chiaki_time_now_monotonic_ms() + REGIST_SEARCH_RESEND_MS;
 	while(true)
 	{
 		uint64_t now_ms = chiaki_time_now_monotonic_ms();
-		if(now_ms > timeout_abs_ms)
+		if(now_ms >= timeout_abs_ms)
 			err = CHIAKI_ERR_TIMEOUT;
 		else
-			err = chiaki_stop_pipe_select_single(&regist->stop_pipe, sock, false, timeout_abs_ms - now_ms);
+		{
+			if(now_ms >= resend_abs_ms)
+			{
+				CHIAKI_LOGV(regist->log, "Regist re-sending search packet");
+				if(regist_search_send(regist, sock, src, (struct sockaddr *)&send_addr, send_addr_len) < 0)
+					CHIAKI_LOGW(regist->log, "Regist failed to re-send search: %s", strerror(errno));
+				resend_abs_ms = now_ms + REGIST_SEARCH_RESEND_MS;
+			}
+			uint64_t wait_ms = (resend_abs_ms < timeout_abs_ms ? resend_abs_ms : timeout_abs_ms) - now_ms;
+			err = chiaki_stop_pipe_select_single(&regist->stop_pipe, sock, false, wait_ms);
+			if(err == CHIAKI_ERR_TIMEOUT && chiaki_time_now_monotonic_ms() < timeout_abs_ms)
+				continue;
+		}
 		if(err != CHIAKI_ERR_SUCCESS)
 		{
 			if(err == CHIAKI_ERR_TIMEOUT)
@@ -733,7 +747,7 @@ static ChiakiErrorCode regist_recv_response(ChiakiRegist *regist, ChiakiRegister
 		return CHIAKI_ERR_INVALID_RESPONSE;
 	}
 
-	if(content_size + header_size > sizeof(buf))
+	if(content_size > sizeof(buf) - header_size)
 	{
 		CHIAKI_LOGE(regist->log, "Regist response content too big");
 		return CHIAKI_ERR_BUF_TOO_SMALL;

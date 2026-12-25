@@ -40,6 +40,7 @@
  * resends run out: once the console has asked, a reply also leaves every
  * CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS without being asked. */
 #define CTRL_RUDP_ERROR_LIMIT_MS 10000
+#define CTRL_RUDP_ERROR_RETRY_MS 50
 #define CTRL_REQUEST_TRIES 2
 #define CTRL_RUDP_HEARTBEAT_REP_INTERVAL_MS 4950
 
@@ -447,13 +448,20 @@ static void *ctrl_thread_func(void *user)
 				{
 					CHIAKI_LOGW(ctrl->session->log, "Failed to receive Rudp ctrl packet, skipping it");
 					rudp_error_since_ms = now_ms;
+					continue;
 				}
-				else if(now_ms - rudp_error_since_ms >= CTRL_RUDP_ERROR_LIMIT_MS)
+				if(now_ms - rudp_error_since_ms >= CTRL_RUDP_ERROR_LIMIT_MS)
 				{
 					CHIAKI_LOGE(ctrl->session->log, "Failed to receive Rudp ctrl packets for %d ms, giving up", CTRL_RUDP_ERROR_LIMIT_MS);
 					ctrl_failed(ctrl, CHIAKI_QUIT_REASON_CTRL_UNKNOWN);
 					break;
 				}
+				// VitaPlay 0.1.31 (chiaki-ng 30ad76c): a socket stuck in an error state stays readable, so
+				// pause between repeated errors instead of keeping a core busy. A message to send or a
+				// stop request still wakes the loop at once.
+				chiaki_mutex_unlock(&ctrl->notif_mutex);
+				chiaki_stop_pipe_sleep(&ctrl->notif_pipe, CTRL_RUDP_ERROR_RETRY_MS);
+				chiaki_mutex_lock(&ctrl->notif_mutex);
 				continue;
 			}
 			rudp_error_since_ms = 0;
@@ -503,7 +511,8 @@ static void *ctrl_thread_func(void *user)
 							break;
 						// check if message is ctrl message by making sure the payload size (size of message - 8 byte header is correct)
 						uint32_t ctrl_payload_size = ntohl(*(uint32_t*)(message.data + offset));
-						if((message.data_size - offset - 8) == ctrl_payload_size)
+						if((message.data_size - offset - 8) == ctrl_payload_size
+							&& message.data_size - offset <= sizeof(ctrl->recv_buf) - ctrl->recv_buf_size)
 						{
 							memcpy(ctrl->recv_buf + ctrl->recv_buf_size, message.data + offset, message.data_size - offset);
 							ctrl->recv_buf_size += message.data_size - offset;
@@ -540,7 +549,8 @@ static void *ctrl_thread_func(void *user)
 						if(message.data_size < (size_t)offset2 + 8)
 							break;
 						uint32_t ctrl_payload_size2 = ntohl(*(uint32_t*)(message.data + offset2));
-						if((message.data_size - offset2 - 8) == ctrl_payload_size2)
+						if((message.data_size - offset2 - 8) == ctrl_payload_size2
+							&& message.data_size - offset2 <= sizeof(ctrl->recv_buf) - ctrl->recv_buf_size)
 						{
 							memcpy(ctrl->recv_buf + ctrl->recv_buf_size, message.data + offset2, message.data_size - offset2);
 							ctrl->recv_buf_size += message.data_size - offset2;
@@ -604,71 +614,56 @@ static ChiakiErrorCode ctrl_message_send(ChiakiCtrl *ctrl, uint16_t type, const 
 	if(payload)
 		chiaki_log_hexdump(ctrl->session->log, CHIAKI_LOG_VERBOSE, payload, payload_size);
 
-	uint8_t *enc = NULL;
-	if(payload && payload_size)
+	// VitaPlay 0.1.31: header and payload are built in one buffer and leave in one send. Over the
+	// Internet the size used to be kept in one byte, so a payload over 247 bytes (a long text for the
+	// console's keyboard) wrote past a buffer that was too small, and the encrypted copy leaked. On
+	// TCP two sends let the system hold the payload back until the header was acknowledged.
+	const size_t message_size = 8 + payload_size;
+	uint8_t *message = malloc(message_size);
+	if(!message)
+		return CHIAKI_ERR_MEMORY;
+	*((chiaki_unaligned_uint32_t *)message) = htonl((uint32_t)payload_size);
+	*((chiaki_unaligned_uint16_t *)(message + 4)) = htons(type);
+	*((chiaki_unaligned_uint16_t *)(message + 6)) = 0;
+
+	ChiakiErrorCode err = CHIAKI_ERR_SUCCESS;
+	if(payload_size)
 	{
-		ChiakiErrorCode err;
-		enc = malloc(payload_size);
-		if(!enc)
-			return CHIAKI_ERR_MEMORY;
+		uint64_t counter = ctrl->crypt_counter_local++;
 		if(ctrl->session->rudp && type == CTRL_MESSAGE_TYPE_LOGIN_PIN_REP)
-		{
-			uint16_t local_counter = ctrl->crypt_counter_local++;
-			err = chiaki_rpcrypt_encrypt(&ctrl->session->rpcrypt, local_counter - 1, payload, enc, payload_size);
-		}
-		else
-			err = chiaki_rpcrypt_encrypt(&ctrl->session->rpcrypt, ctrl->crypt_counter_local++, payload, enc, payload_size);
+			counter--;
+		err = chiaki_rpcrypt_encrypt(&ctrl->session->rpcrypt, counter, payload, message + 8, payload_size);
 		if(err != CHIAKI_ERR_SUCCESS)
 		{
 			CHIAKI_LOGE(ctrl->session->log, "Ctrl failed to encrypt payload");
-			free(enc);
+			free(message);
 			return err;
 		}
 	}
-
-#ifdef __GNUC__
-	__attribute__((aligned(__alignof__(uint32_t))))
-#endif
-	uint8_t header[8];
-	*((uint32_t *)header) = htonl((uint32_t)payload_size);
-	*((uint16_t *)(header + 4)) = htons(type);
-	*((uint16_t *)(header + 6)) = 0;
 
 	if(ctrl->session->rudp)
 	{
-		uint8_t buf_size = 8 + payload_size;
-		uint8_t buf[buf_size];
-		memcpy(buf, header, 8);
-		memcpy(buf + 8, enc, payload_size);
-		ChiakiErrorCode err;
-		err = chiaki_rudp_send_ctrl_message(ctrl->session->rudp, buf, buf_size);
+		err = chiaki_rudp_send_ctrl_message(ctrl->session->rudp, message, message_size);
 		if(err != CHIAKI_ERR_SUCCESS)
-		{
 			CHIAKI_LOGE(ctrl->session->log, "Failed to send Ctrl Message");
-			return err;
-		}
 	}
 	else
 	{
-		int sent = send(ctrl->sock, (CHIAKI_SOCKET_BUF_TYPE)header, sizeof(header), 0);
-		if(sent < 0)
+		size_t sent_size = 0;
+		while(sent_size < message_size)
 		{
-			CHIAKI_LOGE(ctrl->session->log, "Failed to send Ctrl Message Header");
-			return CHIAKI_ERR_NETWORK;
-		}
-
-		if(enc)
-		{
-			sent = send(ctrl->sock, (CHIAKI_SOCKET_BUF_TYPE)enc, payload_size, 0);
-			free(enc);
-			if(sent < 0)
+			int sent = send(ctrl->sock, (CHIAKI_SOCKET_BUF_TYPE)message + sent_size, message_size - sent_size, 0);
+			if(sent <= 0)
 			{
-				CHIAKI_LOGE(ctrl->session->log, "Failed to send Ctrl Message Payload");
-				return CHIAKI_ERR_NETWORK;
+				CHIAKI_LOGE(ctrl->session->log, "Failed to send Ctrl Message");
+				err = CHIAKI_ERR_NETWORK;
+				break;
 			}
+			sent_size += sent;
 		}
 	}
-	return CHIAKI_ERR_SUCCESS;
+	free(message);
+	return err;
 }
 
 CHIAKI_EXPORT ChiakiErrorCode ctrl_message_go_home(ChiakiCtrl *ctrl)

@@ -11,8 +11,10 @@
 #include <assert.h>
 
 #define TAKION_DATA_RESEND_TIMEOUT_MS 200
-#define TAKION_DATA_RESEND_WAKEUP_TIMEOUT_MS (TAKION_DATA_RESEND_TIMEOUT_MS/2)
-#define TAKION_DATA_RESEND_TRIES_MAX 10
+#define TAKION_DATA_RESEND_TIMEOUT_MIN_MS 50
+#define TAKION_DATA_RESEND_WAKEUP_MIN_MS 10
+// 13 tries at 50, 100, 200, 200... ms: a packet is given up after about 2.3 s (2 s before 0.1.31).
+#define TAKION_DATA_RESEND_TRIES_MAX 13
 
 #endif
 
@@ -44,6 +46,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_init(ChiakiTakionSendBuf
 	send_buffer->should_stop = false;
 	send_buffer->ack_rtt_lock = 0;
 	memset(&send_buffer->ack_rtt, 0, sizeof(send_buffer->ack_rtt));
+	send_buffer->resends = 0;
 
 	ChiakiErrorCode err = chiaki_mutex_init(&send_buffer->mutex, false);
 	if(err != CHIAKI_ERR_SUCCESS)
@@ -71,9 +74,12 @@ error_packets:
 
 CHIAKI_EXPORT void chiaki_takion_send_buffer_fini(ChiakiTakionSendBuffer *send_buffer)
 {
+	// Under the mutex: without it the wake-up could fall between the thread's check and its wait.
+	chiaki_mutex_lock(&send_buffer->mutex);
 	send_buffer->should_stop = true;
 	ChiakiErrorCode err = chiaki_cond_signal(&send_buffer->cond);
 	assert(err == CHIAKI_ERR_SUCCESS);
+	chiaki_mutex_unlock(&send_buffer->mutex);
 	err = chiaki_thread_join(&send_buffer->thread, NULL);
 	assert(err == CHIAKI_ERR_SUCCESS);
 
@@ -234,6 +240,41 @@ CHIAKI_EXPORT bool chiaki_takion_send_buffer_read_ack_rtt(ChiakiTakionSendBuffer
 	return false;
 }
 
+CHIAKI_EXPORT uint32_t chiaki_takion_resend_timeout_ms(const ChiakiTakionAckRtt *rtt, uint64_t tries)
+{
+	if(rtt->count < CHIAKI_TAKION_RESEND_MIN_SAMPLES)
+		return TAKION_DATA_RESEND_TIMEOUT_MS;
+	uint32_t longest_us = 0;
+	uint32_t samples = rtt->count < CHIAKI_TAKION_ACK_RTT_RING ? rtt->count : CHIAKI_TAKION_ACK_RTT_RING;
+	for(uint32_t i = 0; i < samples; i++)
+	{
+		if(rtt->ring_us[i] > longest_us)
+			longest_us = rtt->ring_us[i];
+	}
+	uint64_t timeout_ms = (uint64_t)longest_us * 3 / 2000 + 25;
+	if(timeout_ms < TAKION_DATA_RESEND_TIMEOUT_MIN_MS)
+		timeout_ms = TAKION_DATA_RESEND_TIMEOUT_MIN_MS;
+	while(tries-- && timeout_ms < TAKION_DATA_RESEND_TIMEOUT_MS)
+		timeout_ms *= 2;
+	return timeout_ms < TAKION_DATA_RESEND_TIMEOUT_MS ? (uint32_t)timeout_ms : TAKION_DATA_RESEND_TIMEOUT_MS;
+}
+
+/** Until the first packet is due, with the mutex held. */
+static uint64_t takion_send_buffer_next_wait_ms(ChiakiTakionSendBuffer *send_buffer)
+{
+	uint64_t now = chiaki_time_now_monotonic_ms();
+	uint64_t wait_ms = TAKION_DATA_RESEND_TIMEOUT_MS;
+	for(size_t i=0; i<send_buffer->packets_count; i++)
+	{
+		const ChiakiTakionSendBufferPacket *packet = &send_buffer->packets[i];
+		uint64_t due = packet->last_send_ms + chiaki_takion_resend_timeout_ms(&send_buffer->ack_rtt, packet->tries);
+		uint64_t left = due > now ? due - now : 0;
+		if(left < wait_ms)
+			wait_ms = left;
+	}
+	return wait_ms > TAKION_DATA_RESEND_WAKEUP_MIN_MS ? wait_ms : TAKION_DATA_RESEND_WAKEUP_MIN_MS;
+}
+
 static void takion_send_buffer_resend(ChiakiTakionSendBuffer *send_buffer);
 
 static bool takion_send_buffer_check_pred_packets(void *user)
@@ -259,7 +300,7 @@ static void *takion_send_buffer_thread_func(void *user)
 	while(true)
 	{
 		if(send_buffer->packets_count) // if there are packets, wait with timeout
-			err = chiaki_cond_timedwait_pred(&send_buffer->cond, &send_buffer->mutex, TAKION_DATA_RESEND_WAKEUP_TIMEOUT_MS, takion_send_buffer_check_pred_packets, send_buffer);
+			err = chiaki_cond_timedwait_pred(&send_buffer->cond, &send_buffer->mutex, takion_send_buffer_next_wait_ms(send_buffer), takion_send_buffer_check_pred_packets, send_buffer);
 		else // if not, wait without timeout, but also wakeup if packets become available
 			err = chiaki_cond_wait_pred(&send_buffer->cond, &send_buffer->mutex, takion_send_buffer_check_pred_no_packets, send_buffer);
 
@@ -286,21 +327,22 @@ static void takion_send_buffer_resend(ChiakiTakionSendBuffer *send_buffer)
 	for(size_t i=0; i<send_buffer->packets_count; i++)
 	{
 		ChiakiTakionSendBufferPacket *packet = &send_buffer->packets[i];
-		if(now - packet->last_send_ms > TAKION_DATA_RESEND_TIMEOUT_MS)
+		if(now - packet->last_send_ms >= chiaki_takion_resend_timeout_ms(&send_buffer->ack_rtt, packet->tries))
 		{
 			if(packet->tries >= TAKION_DATA_RESEND_TRIES_MAX)
 			{
 				CHIAKI_LOGI(send_buffer->log, "Hit max retries of %d tries... giving up on packet with seqnum %#llx", TAKION_DATA_RESEND_TRIES_MAX, (unsigned long long)packet->seq_num);
-				ChiakiSeqNum32 ack_seq_nums;
-				size_t ack_seq_nums_count;
-				chiaki_mutex_unlock(&send_buffer->mutex);
-				chiaki_takion_send_buffer_ack(send_buffer, packet->seq_num, &ack_seq_nums, &ack_seq_nums_count);
-				chiaki_mutex_lock(&send_buffer->mutex);
+				// VitaPlay 0.1.31: only this packet is dropped. It used to be handed to the ack function with
+				// room for one number, which wrote past it when older packets were still waiting.
+				free(packet->buf);
+				memmove(packet, packet + 1, (send_buffer->packets_count - i - 1) * sizeof(*packet));
+				send_buffer->packets_count--;
 				i-= 1;
 				continue;
 			}
 			CHIAKI_LOGI(send_buffer->log, "Takion Send Buffer re-sending packet with seqnum %#llx, tries: %llu", (unsigned long long)packet->seq_num, (unsigned long long)packet->tries);
 			packet->last_send_ms = now;
+			send_buffer->resends++;
 			chiaki_takion_send_raw(send_buffer->takion, packet->buf, packet->buf_size);
 			packet->tries++;
 		}
