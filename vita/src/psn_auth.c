@@ -318,73 +318,6 @@ static bool parse_url_host_port(const char *url, char *host, size_t host_size, c
   return has_text(host);
 }
 
-static void log_sockaddr_text(const struct sockaddr *addr, char *buf, size_t buf_size) {
-  void *src = NULL;
-  if (!addr || !buf || buf_size == 0) {
-    return;
-  }
-  buf[0] = '\0';
-  if (addr->sa_family == AF_INET) {
-    src = &((const struct sockaddr_in *)addr)->sin_addr;
-  } else if (addr->sa_family == AF_INET6) {
-    src = &((const struct sockaddr_in6 *)addr)->sin6_addr;
-  } else {
-    snprintf(buf, buf_size, "family=%d", addr->sa_family);
-    return;
-  }
-  if (!inet_ntop(addr->sa_family, src, buf, buf_size))
-    snprintf(buf, buf_size, "inet_ntop_error=%d", errno);
-}
-
-static void log_oauth_transport_probe(const char *url) {
-  char host[256];
-  char port[16];
-  struct addrinfo hints = {0};
-  struct addrinfo *res = NULL;
-  struct addrinfo *ai = NULL;
-  int gai_rc;
-
-  if (!parse_url_host_port(url, host, sizeof(host), port, sizeof(port))) {
-    LOGE("PSN auth probe could not parse URL host from %s", url ? url : "<null>");
-    return;
-  }
-
-  LOGD("PSN auth probe resolving host=%s port=%s", host, port);
-  hints.ai_socktype = SOCK_STREAM;
-  hints.ai_family = AF_UNSPEC;
-  gai_rc = getaddrinfo(host, port, &hints, &res);
-  if (gai_rc != 0) {
-    LOGE("PSN auth probe getaddrinfo failed host=%s port=%s rc=%d (%s)", host, port, gai_rc,
-         gai_strerror(gai_rc));
-    return;
-  }
-
-  for (ai = res; ai; ai = ai->ai_next) {
-    char addr_buf[INET6_ADDRSTRLEN + 16];
-    int sock_fd;
-    int rc;
-    log_sockaddr_text(ai->ai_addr, addr_buf, sizeof(addr_buf));
-    LOGD("PSN auth probe candidate family=%d socktype=%d proto=%d addr=%s", ai->ai_family,
-         ai->ai_socktype, ai->ai_protocol, addr_buf);
-
-    sock_fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
-    if (sock_fd < 0) {
-      LOGE("PSN auth probe socket failed host=%s addr=%s errno=%d", host, addr_buf, errno);
-      continue;
-    }
-
-    rc = connect(sock_fd, ai->ai_addr, (socklen_t)ai->ai_addrlen);
-    if (rc == 0) {
-      LOGD("PSN auth probe TCP connect succeeded host=%s addr=%s", host, addr_buf);
-    } else {
-      LOGE("PSN auth probe TCP connect failed host=%s addr=%s errno=%d", host, addr_buf, errno);
-    }
-    close(sock_fd);
-  }
-
-  freeaddrinfo(res);
-}
-
 /*
  * VITARPS5_DEBUG_OAUTH: DEVELOPMENT ONLY.
  * Enables verbose libcurl tracing, which emits full outbound HTTP headers
@@ -531,7 +464,6 @@ static bool oauth_post_form(const char *url, const char *form_data, const char *
   curl_easy_getinfo(curl, CURLINFO_LOCAL_IP, &local_ip);
   curl_easy_getinfo(curl, CURLINFO_LOCAL_PORT, &local_port);
   if (perform_res != CURLE_OK) {
-    log_oauth_transport_probe(url);
     curl_easy_getinfo(curl, CURLINFO_SSL_VERIFYRESULT, &verify_peer);
     curl_easy_getinfo(curl, CURLINFO_HTTPAUTH_AVAIL, &verify_host);
     LOGE(
@@ -683,18 +615,6 @@ static void store_token_grant(const char *access_token, const char *refresh_toke
   g_psn_auth.state = PSN_AUTH_STATE_TOKEN_VALID;
   psn_auth_clear_error();
   context.config_persist_pending = true;
-}
-
-static bool apply_token_response(const char *response, uint64_t now_unix) {
-  char *access_token = NULL;
-  char *refresh_token = NULL;
-  uint64_t expires_in = 0;
-  if (!parse_token_grant(response, &access_token, &refresh_token, &expires_in))
-    return false;
-  store_token_grant(access_token, refresh_token, expires_in, now_unix);
-  free(access_token);
-  free(refresh_token);
-  return true;
 }
 
 static bool oauth_configured_for_device_flow(void) {
@@ -942,7 +862,13 @@ static const char *classify_auth_input(const char *input) {
   return "bare_code";
 }
 
-bool psn_auth_submit_authorization_response(const char *input, uint64_t now_unix) {
+/** copy_checked() - snprintf-copy src into dst; false when it does not fit. */
+static bool copy_checked(char *dst, size_t dst_size, const char *src) {
+  int n = snprintf(dst, dst_size, "%s", src ? src : "");
+  return n >= 0 && (size_t)n < dst_size;
+}
+
+bool psn_auth_login_prepare(const char *input, PsnAuthRefreshRequest *req) {
   if (!psn_auth_device_login_active()) {
     psn_auth_set_error("Login is not active");
     return false;
@@ -970,38 +896,44 @@ bool psn_auth_submit_authorization_response(const char *input, uint64_t now_unix
   }
 
   g_psn_auth.state = PSN_AUTH_STATE_DEVICE_LOGIN_POLLING;
-  char form[1800];
   size_t off = 0;
-  bool form_ok =
-      append_form_kv(curl, form, sizeof(form), &off, "grant_type", "authorization_code") &&
-      append_form_kv(curl, form, sizeof(form), &off, "code", auth_code) &&
-      append_form_kv(curl, form, sizeof(form), &off, "scope", oauth_scope()) &&
-      append_form_kv(curl, form, sizeof(form), &off, "redirect_uri", oauth_redirect_uri());
+  bool form_ok = append_form_kv(curl, req->form, sizeof(req->form), &off, "grant_type",
+                                "authorization_code") &&
+                 append_form_kv(curl, req->form, sizeof(req->form), &off, "code", auth_code) &&
+                 append_form_kv(curl, req->form, sizeof(req->form), &off, "scope", oauth_scope()) &&
+                 append_form_kv(curl, req->form, sizeof(req->form), &off, "redirect_uri",
+                                oauth_redirect_uri());
   curl_easy_cleanup(curl);
-  if (!form_ok) {
+  if (!form_ok || !copy_checked(req->url, sizeof(req->url), oauth_token_url()) ||
+      !copy_checked(req->client_id, sizeof(req->client_id), oauth_client_id()) ||
+      !copy_checked(req->client_secret, sizeof(req->client_secret), oauth_client_secret())) {
     psn_auth_set_error("Failed to build token exchange request");
     return false;
   }
+  LOGD("PSN auth token exchange url=%s redirect_uri=%s client_id=%s form_len=%u", req->url,
+       oauth_redirect_uri(), req->client_id, (unsigned)strlen(req->form));
+  return true;
+}
 
-  long http_code = 0;
-  char *response = NULL;
-  LOGD("PSN auth token exchange url=%s redirect_uri=%s client_id=%s form_len=%u", oauth_token_url(),
-       oauth_redirect_uri(), oauth_client_id(), (unsigned)strlen(form));
-  if (!oauth_post_form(oauth_token_url(), form, oauth_client_id(), oauth_client_secret(),
-                       &http_code, &response)) {
+bool psn_auth_login_exchanging(void) {
+  return g_psn_auth.state == PSN_AUTH_STATE_DEVICE_LOGIN_POLLING;
+}
+
+bool psn_auth_login_apply(const PsnAuthRefreshResult *res, uint64_t now_unix) {
+  if (!res->transport_ok) {
     psn_auth_set_error("Authorization code exchange failed");
     return false;
   }
-
-  bool ok = false;
-  if (http_code == 200 && apply_token_response(response, now_unix)) {
+  const char *response = res->response;
+  if (res->grant_ok) {
+    store_token_grant(res->access_token, res->refresh_token, res->expires_in, now_unix);
     LOGD("PSN auth token exchange succeeded response_len=%u",
          (unsigned)(response ? strlen(response) : 0));
     /* New grant through the corrected authorize URL — provenance has
      * changed, so a cooldown armed by the old (pre-duid-fix) token no
-     * longer applies. A *refresh* (psn_auth_refresh_token_if_needed(),
+     * longer applies. A *refresh* (psn_auth_refresh_apply(),
      * below) inherits the original grant's provenance and must NOT reset
-     * the gate: apply_token_response() is also reached from there, which
+     * the gate: it
      * fires from a 60s background idle timer (ui.c:513-525), at startup
      * (ui.c:472), and from psn_remote_refresh_hosts() -- resetting on every
      * background refresh would silently clear the cooldown regardless of
@@ -1009,27 +941,16 @@ bool psn_auth_submit_authorization_response(const char *input, uint64_t now_unix
     psn_remote_reset_retry_gate();
     g_psn_auth.refresh_token_rejected = false;
     g_psn_auth.grant_generation++;
-    ok = true;
-  } else {
-    LOGE("PSN auth token exchange rejected status=%ld response_len=%u", http_code,
-         (unsigned)(response ? strlen(response) : 0));
-    char error_desc[160];
-    if (response &&
-        json_get_string(response, "error_description", error_desc, sizeof(error_desc))) {
-      psn_auth_set_error(error_desc);
-    } else {
-      psn_auth_set_error("Authorization code was rejected");
-    }
+    return true;
   }
-
-  free(response);
-  return ok;
-}
-
-/** copy_checked() - snprintf-copy src into dst; false when it does not fit. */
-static bool copy_checked(char *dst, size_t dst_size, const char *src) {
-  int n = snprintf(dst, dst_size, "%s", src ? src : "");
-  return n >= 0 && (size_t)n < dst_size;
+  LOGE("PSN auth token exchange rejected status=%ld response_len=%u", res->http_code,
+       (unsigned)(response ? strlen(response) : 0));
+  char error_desc[160];
+  if (response && json_get_string(response, "error_description", error_desc, sizeof(error_desc)))
+    psn_auth_set_error(error_desc);
+  else
+    psn_auth_set_error("Authorization code was rejected");
+  return false;
 }
 
 PsnAuthRefreshPrep psn_auth_refresh_prepare(uint64_t now_unix, bool force, bool background,

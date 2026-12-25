@@ -49,8 +49,8 @@ void host_apply_live_tests(void) {
   session->late_packet_wait = context.config.late_packet_wait;
   session->extend_damage_reports = context.config.extend_damage_reports;
   session->resend_inputs = context.config.resend_inputs;
-  session->fast_connect =
-      context.config.fast_connect && (session->holepunch_session || !s_early_start_refused);
+  session->fast_connect = context.config.fast_connect &&
+                          (context.stream.last_route == HOST_ROUTE_PSN || !s_early_start_refused);
 }
 
 static void request_stream_stop(const char *reason);

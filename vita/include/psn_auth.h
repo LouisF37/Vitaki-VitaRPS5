@@ -24,7 +24,6 @@ const char *psn_auth_last_error(void);
 
 bool psn_auth_begin_device_login(uint64_t now_unix);
 void psn_auth_cancel_device_login(void);
-bool psn_auth_submit_authorization_response(const char *input, uint64_t now_unix);
 bool psn_auth_device_login_active(void);
 const char *psn_auth_device_verification_url(void);
 
@@ -39,7 +38,7 @@ bool psn_auth_refresh_token_if_needed(uint64_t now_unix, bool force);
 
 #define PSN_AUTH_REFRESH_URL_MAX 256
 #define PSN_AUTH_REFRESH_CRED_MAX 128
-#define PSN_AUTH_REFRESH_FORM_MAX 1400
+#define PSN_AUTH_REFRESH_FORM_MAX 1800
 
 /** Everything the refresh POST needs, copied from shared state on the main thread. */
 typedef struct {
@@ -82,6 +81,21 @@ typedef enum {
  */
 PsnAuthRefreshPrep psn_auth_refresh_prepare(uint64_t now_unix, bool force, bool background,
                                             PsnAuthRefreshRequest *req);
+
+/**
+ * The end of the phone sign-in, in the same three steps (VitaPlay 0.1.31; the exchange with Sony
+ * used to run on the UI thread and stopped the picture for up to 30 s).
+ *
+ * psn_auth_login_prepare() - Read the address or the code the player pasted and build the request.
+ * False when nothing in it can be sent; the reason is psn_auth_last_error(). Main thread only.
+ */
+bool psn_auth_login_prepare(const char *input, PsnAuthRefreshRequest *req);
+
+/** True from a successful prepare until apply, or until the sign-in is cancelled. */
+bool psn_auth_login_exchanging(void);
+
+/** Store what Sony answered to the exchange. False when it was refused. Main thread only. */
+bool psn_auth_login_apply(const PsnAuthRefreshResult *res, uint64_t now_unix);
 
 /** The network half. Thread-safe: no shared state is read or written. */
 void psn_auth_refresh_fetch(const PsnAuthRefreshRequest *req, PsnAuthRefreshResult *res);

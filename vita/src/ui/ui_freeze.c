@@ -26,6 +26,7 @@
 #include "context.h"
 #include "ui/ui_constants.h"
 #include "ui/ui_downsample.h"
+#include "ui/ui_internal.h"
 #include "ui/ui_theme.h"
 
 /** Pixels per row of vita2d's display buffers (see the file comment). */
@@ -54,6 +55,7 @@ void ui_freeze_request(void) {
   s_release_pending = false;
   if (s_state == FREEZE_IDLE)
     s_state = FREEZE_REQUESTED;
+  ui_menu_wake();
 }
 
 void ui_freeze_release(void) {

@@ -42,6 +42,23 @@ typedef void (*PsnRefreshDoneFn)(bool hosts_applied);
  */
 bool psn_background_refresh_begin(PsnRefreshOrigin origin, PsnRefreshDoneFn on_done);
 
+/** A job is running or waits to be committed. Main thread only. */
+bool psn_background_refresh_running(void);
+
+/** Called on the main thread with the outcome of a phone sign-in; not called when the player
+ *  cancelled it meanwhile. On false the reason is psn_auth_last_error(). */
+typedef void (*PsnLoginDoneFn)(bool signed_in);
+
+/**
+ * Finish the phone sign-in in the background (VitaPlay 0.1.31): send the address or the code the
+ * player pasted to Sony, store the sign-in, fetch the device list and save.
+ *
+ * @return false when nothing was sent: a job is still running (psn_background_refresh_running()),
+ *         or the text cannot be used (psn_auth_last_error()). @p on_login is not called then.
+ * Main thread only.
+ */
+bool psn_background_login_begin(const char *input, PsnLoginDoneFn on_login);
+
 /**
  * Commit the worker's result if it has finished: join the thread, apply the token, apply the
  * device list, save the config, then call the done callback. Cheap when nothing is pending. Call

@@ -97,6 +97,12 @@ static const PreloadEntry PRELOAD_LIST[] = {
     {GLYPHS "hint_select.png", 1},
     /* the Re-pair popup's lock */
     {ICONS "page_lock.png", 1},
+    /* step settings: the Controller card (VitaPlay 0.1.31: these three were read and decoded when
+     * the page opened for the first time, which stopped the menus) */
+    {ASSETS "controller_card.png", 1},
+    /* step controller_page */
+    {ASSETS "controller_front.png", 1},
+    {ASSETS "controller_back_clean.png", 1},
 };
 
 #define PRELOAD_COUNT (sizeof(PRELOAD_LIST) / sizeof(PRELOAD_LIST[0]))

@@ -583,8 +583,6 @@ void *host_input_thread_func(void *user) {
 
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
-  sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
-  sceTouchEnableTouchForce(SCE_TOUCH_PORT_BACK);
   SceTouchData touch[SCE_TOUCH_PORT_MAX_NUM];
   MappedTouchSlot mapped_touch_slots[CHIAKI_CONTROLLER_TOUCHES_MAX] = {0};
 #if VITARPS5_DEBUG_TOOLS
@@ -1073,6 +1071,11 @@ void *host_input_thread_func(void *user) {
       usleep(1000);
     }
   }
+
+  /* VitaPlay 0.1.31: the motion sensors and the rear pad used to stay on in the menus after a
+   * stream, until the app was closed. */
+  sceMotionStopSampling();
+  sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_STOP);
 
   qm_init(&qm);
   quick_menu_publish(&qm);

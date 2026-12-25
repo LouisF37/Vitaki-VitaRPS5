@@ -1,7 +1,6 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
 
-#include "message_log.h"
 #include "context.h"
 #include "config.h"
 #include "logging.h"
@@ -28,21 +27,16 @@ static char chiaki_level_char(ChiakiLogLevel lvl) {
 
 void log_cb_debugnet(ChiakiLogLevel lvl, const char *msg, void *user) {
   (void)user;
+  if (!vita_log_should_write_level(lvl))
+    return;
   RecvProbeLog recv_probe_log = recv_probe_log_begin();
   char line[800];
   /* VitaPlay: the time and level make core lines comparable with every other line of the log. */
   sceClibSnprintf(line, sizeof(line), "[CHIAKI] %ju %c %s\n",
                   (uintmax_t)sceKernelGetProcessTimeWide(), chiaki_level_char(lvl), msg);
-  if (vita_log_should_write_level(lvl)) {
-    sceClibPrintf("%s", line);
-    vita_log_submit_line(lvl, line);
-  }
+  LOG_TO_CONSOLE(line);
+  vita_log_submit_line(lvl, line);
   recv_probe_log_end(recv_probe_log, lvl);
-  if (!context.stream.is_streaming) {
-    if (context.mlog) {
-      write_message_log(context.mlog, line);
-    }
-  }
 }
 
 bool vita_chiaki_init_context() {
@@ -53,7 +47,6 @@ bool vita_chiaki_init_context() {
   if (!log_mask)
     log_mask = CHIAKI_LOG_ERROR | CHIAKI_LOG_WARNING;
   chiaki_log_init(&(context.log), log_mask, &log_cb_debugnet, NULL);
-  context.mlog = message_log_create();
 
   /* VitaPlay: what the first-launch import of the VitaRPS5 settings did (config_parse() runs
    * before the log exists, so it is reported here). */
@@ -73,10 +66,6 @@ bool vita_chiaki_init_context() {
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
-
-  // message_log_create() returns NULL on allocation failure; run without the on-screen log.
-  if (context.mlog)
-    write_message_log(context.mlog, "----- Debug log start -----");  // debug
 
   // Initialize stream finalization mutex (prevents race condition in session cleanup)
   ChiakiErrorCode err = chiaki_mutex_init(&context.stream.finalization_mutex, false);

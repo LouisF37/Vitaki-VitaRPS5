@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native (non-Vita) tests for the pure touch gesture rules: tap, long-press, swipe, swipe axis
-// lock and swipe step counting. `./tools/build.sh test` only cross-compiles for arm-vita-eabi and never
-// executes, so run these natively:
+// lock and swipe step counting. `./tools/build.sh test` only cross-compiles for arm-vita-eabi and
+// never executes, so run these natively:
 //
 //   cc -std=c99 -Wall -Wextra -I vita/include \
 //      test/ui_gesture_tests.c vita/src/ui/ui_gesture.c -o /tmp/ui_gesture_tests && \
@@ -12,6 +12,17 @@
 #include <stdio.h>
 
 #include "ui/ui_gesture.h"
+#include "ui/ui_motion.h"
+
+/* catches: a direction held in a long list never getting faster, or racing from the first step. */
+static void test_held_direction_gets_faster(void) {
+  assert(ui_repeat_interval_ms(0, 250, 100, 50, 1200) == 100);
+  assert(ui_repeat_interval_ms(250, 250, 100, 50, 1200) == 100);
+  const float mid = ui_repeat_interval_ms(725, 250, 100, 50, 1200);
+  assert(mid > 74 && mid < 76);
+  assert(ui_repeat_interval_ms(1200, 250, 100, 50, 1200) == 50);
+  assert(ui_repeat_interval_ms(9000, 250, 100, 50, 1200) == 50);
+}
 
 /* catches: a quick still touch stops being a tap, so no row can be selected by touch. */
 static void test_quick_still_touch_is_a_tap(void) {
@@ -40,8 +51,7 @@ static void test_unconsumed_long_hold_release_is_still_a_tap(void) {
 /* catches: after a long-press opened Options, lifting the finger still taps, so the row connects
  * to the console or the Options column closes the moment the finger is released. */
 static void test_consumed_touch_release_is_not_a_tap(void) {
-  UiGestureTouch t = {
-      .released = true, .held_ms = 600, .long_press_fired = true, .consumed = true};
+  UiGestureTouch t = {.released = true, .held_ms = 600, .long_press_fired = true, .consumed = true};
   assert(ui_gesture_classify(&t) == UI_GESTURE_NONE);
 }
 
@@ -93,6 +103,7 @@ static void test_diagonal_swipe_picks_exactly_one_axis(void) {
 }
 
 int main(void) {
+  test_held_direction_gets_faster();
   test_quick_still_touch_is_a_tap();
   test_hold_fires_long_press_once();
   test_unconsumed_long_hold_release_is_still_a_tap();

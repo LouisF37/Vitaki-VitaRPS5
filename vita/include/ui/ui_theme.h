@@ -189,8 +189,16 @@ typedef enum ui_face_t {
 #define UI_EASE_Y2 1.0f
 
 /* D-pad hold-repeat (SPEC 4, rule 3) */
-#define UI_REPEAT_DELAY_MS 400
+#define UI_REPEAT_DELAY_MS 250
+/** From this pace at first to the fast one after UI_REPEAT_FAST_MS of holding: 10, then 20 rows a
+ * second (VitaPlay 0.1.31; it was a steady 10 after 400 ms). */
 #define UI_REPEAT_INTERVAL_MS 100
+#define UI_REPEAT_FAST_INTERVAL_MS 50
+#define UI_REPEAT_FAST_MS 1200
+
+/* The focus ring glides to a near element instead of jumping (ui_kit_ring()). */
+#define UI_RING_GLIDE_MS 80
+#define UI_RING_GLIDE_MAX_PX 200
 
 /* Touch thresholds (UI_TOUCH_DRAG_PX, UI_LONG_PRESS_MS) live in ui_gesture.h, which has no SDK
  * dependency so the gesture rules can be tested natively. */

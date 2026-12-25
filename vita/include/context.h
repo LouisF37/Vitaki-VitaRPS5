@@ -5,62 +5,40 @@
 #include <chiaki/log.h>
 
 #include "config.h"
+#include "debug_tools.h"
 #include "discovery.h"
 #include "host.h"
 #include "logging.h"
-#include "message_log.h"
 #include "recv_probe.h"
 #include "stream_state.h"
 #include "ui.h"
-// #include "debugnet.h"
 
-#define LOGD(fmt, ...)                                                                    \
-  do {                                                                                    \
-    uint64_t timestamp = sceKernelGetProcessTimeWide();                                   \
-    RecvProbeLog recv_probe_log = recv_probe_log_begin_at(timestamp);                     \
-    char msg[800];                                                                        \
-    sceClibSnprintf(msg, sizeof(msg), "[DEBUG] %ju " fmt "\n", timestamp, ##__VA_ARGS__); \
-    sceClibPrintf("%s", msg);                                                             \
-    vita_log_submit_line(CHIAKI_LOG_DEBUG, msg);                                          \
-    recv_probe_log_end(recv_probe_log, CHIAKI_LOG_DEBUG);                                 \
-    if (!context.stream.is_streaming) {                                                   \
-      if (context.mlog) {                                                                 \
-        write_message_log(context.mlog, msg);                                             \
-      }                                                                                   \
-    }                                                                                     \
+/* VitaPlay 0.1.31: the system's debug output too, in testing builds only. Nobody reads it on a
+ * player's Vita, and it was about half of the 0.2 ms that a line costs the thread that writes it.
+ */
+#if VITARPS5_DEBUG_TOOLS
+#define LOG_TO_CONSOLE(text) sceClibPrintf("%s", (text))
+#else
+#define LOG_TO_CONSOLE(text) ((void)0)
+#endif
+
+/** One line of the log. A line that the log would not keep is not even made. */
+#define LOG_LINE(level, tag, fmt, ...)                                                        \
+  do {                                                                                        \
+    if (VITARPS5_DEBUG_TOOLS || vita_log_should_write_level(level)) {                         \
+      uint64_t timestamp = sceKernelGetProcessTimeWide();                                     \
+      RecvProbeLog recv_probe_log = recv_probe_log_begin_at(timestamp);                       \
+      char msg[800];                                                                          \
+      sceClibSnprintf(msg, sizeof(msg), "[" tag "] %ju " fmt "\n", timestamp, ##__VA_ARGS__); \
+      LOG_TO_CONSOLE(msg);                                                                    \
+      vita_log_submit_line((level), msg);                                                     \
+      recv_probe_log_end(recv_probe_log, (level));                                            \
+    }                                                                                         \
   } while (0)
-// debugNetPrintf(DEBUG, "%ju "fmt"\n", timestamp __VA_OPT__(,) __VA_ARGS__);
-#define LOGE(fmt, ...)                                                                    \
-  do {                                                                                    \
-    uint64_t timestamp = sceKernelGetProcessTimeWide();                                   \
-    RecvProbeLog recv_probe_log = recv_probe_log_begin_at(timestamp);                     \
-    char msg[800];                                                                        \
-    sceClibSnprintf(msg, sizeof(msg), "[ERROR] %ju " fmt "\n", timestamp, ##__VA_ARGS__); \
-    sceClibPrintf("%s", msg);                                                             \
-    vita_log_submit_line(CHIAKI_LOG_ERROR, msg);                                          \
-    recv_probe_log_end(recv_probe_log, CHIAKI_LOG_ERROR);                                 \
-    if (!context.stream.is_streaming) {                                                   \
-      if (context.mlog) {                                                                 \
-        write_message_log(context.mlog, msg);                                             \
-      }                                                                                   \
-    }                                                                                     \
-  } while (0)
-// debugNetPrintf(ERROR, "%ju "fmt"\n", timestamp __VA_OPT__(,) __VA_ARGS__);
-#define LOGW(fmt, ...)                                                                   \
-  do {                                                                                   \
-    uint64_t timestamp = sceKernelGetProcessTimeWide();                                  \
-    RecvProbeLog recv_probe_log = recv_probe_log_begin_at(timestamp);                    \
-    char msg[800];                                                                       \
-    sceClibSnprintf(msg, sizeof(msg), "[WARN] %ju " fmt "\n", timestamp, ##__VA_ARGS__); \
-    sceClibPrintf("%s", msg);                                                            \
-    vita_log_submit_line(CHIAKI_LOG_WARNING, msg);                                       \
-    recv_probe_log_end(recv_probe_log, CHIAKI_LOG_WARNING);                              \
-    if (!context.stream.is_streaming) {                                                  \
-      if (context.mlog) {                                                                \
-        write_message_log(context.mlog, msg);                                            \
-      }                                                                                  \
-    }                                                                                    \
-  } while (0)
+
+#define LOGD(fmt, ...) LOG_LINE(CHIAKI_LOG_DEBUG, "DEBUG", fmt, ##__VA_ARGS__)
+#define LOGE(fmt, ...) LOG_LINE(CHIAKI_LOG_ERROR, "ERROR", fmt, ##__VA_ARGS__)
+#define LOGW(fmt, ...) LOG_LINE(CHIAKI_LOG_WARNING, "WARN", fmt, ##__VA_ARGS__)
 
 typedef struct vita_chiaki_context_t {
   ChiakiLog log;
@@ -85,7 +63,6 @@ typedef struct vita_chiaki_context_t {
   /* VitaPlay 0.1.31: what did not start at launch, in the player's words, or NULL. Shown once on
    * Home. Until then the app went on, or closed, without a word. */
   const char *start_message;
-  VitaChiakiMessageLog *mlog;
 } VitaChiakiContext;
 
 /// Global context singleton

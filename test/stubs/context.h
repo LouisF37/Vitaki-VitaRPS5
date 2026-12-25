@@ -13,7 +13,6 @@ typedef struct vita_chiaki_context_t {
   struct {
     bool is_streaming;
   } stream;
-  void *mlog;
   const char *start_message;
   /* The controller maps controller.c reads (its custom preset slots). */
   struct {

@@ -20,6 +20,7 @@
 #include "ui/ui_gesture.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
+#include "ui/ui_motion.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/touch.h>
@@ -119,7 +120,13 @@ static void snapshot_dpad_repeat(UiInput *out, uint64_t now_us) {
       out->repeat |= bit;
     } else if (out->down & bit) {
       bool held_long_enough = now_us - snap_hold_start_us[i] >= UI_REPEAT_DELAY_MS * 1000ULL;
-      bool interval_elapsed = now_us - snap_last_repeat_us[i] >= UI_REPEAT_INTERVAL_MS * 1000ULL;
+      const float interval_ms = ui_repeat_interval_ms(
+          (float)(now_us - snap_hold_start_us[i]) / 1000.0f, UI_REPEAT_DELAY_MS,
+          UI_REPEAT_INTERVAL_MS, UI_REPEAT_FAST_INTERVAL_MS, UI_REPEAT_FAST_MS);
+      /* Half a refresh of slack: 50 ms are three refreshes, not four when one comes a little early.
+       */
+      bool interval_elapsed =
+          (float)(now_us - snap_last_repeat_us[i]) / 1000.0f + 8.0f >= interval_ms;
       if (held_long_enough && interval_elapsed) {
         snap_last_repeat_us[i] = now_us;
         out->repeat |= bit;

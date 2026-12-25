@@ -42,24 +42,6 @@ extern "C" {
 void ui_draw_rounded_rect(int x, int y, int width, int height, int radius, uint32_t color);
 
 /**
- * Draw a card with drop shadow
- *
- * Renders a rounded rectangle with a subtle drop shadow offset by 4 pixels.
- * Shadow uses UI_COLOR_SHADOW (semi-transparent black).
- *
- * @param x Left edge X coordinate (before shadow offset)
- * @param y Top edge Y coordinate (before shadow offset)
- * @param width Card width in pixels
- * @param height Card height in pixels
- * @param radius Corner radius in pixels
- * @param color ABGR color for the card body
- *
- * @note Shadow is drawn first, then card is drawn on top
- * @note Total visual size is (width+4, height+4) due to shadow offset
- */
-void ui_draw_card_with_shadow(int x, int y, int width, int height, int radius, uint32_t color);
-
-/**
  * Draw a filled circle
  *
  * VitaPlay 0.1.27: one GPU polygon (vita2d_draw_fill_circle), its edge smoothed by the 4x MSAA
@@ -95,23 +77,6 @@ void ui_draw_circle_f(float cx, float cy, float radius, uint32_t color);
  * @param color ABGR color value
  */
 void ui_draw_circle_outline(int cx, int cy, int radius, uint32_t color);
-
-/**
- * Draw a rectangle outline
- *
- * Draws a 1-pixel outline around the specified rectangle area.
- * Useful for borders on controller diagrams, touchpad areas, etc.
- *
- * @param x Left edge X coordinate
- * @param y Top edge Y coordinate
- * @param width Rectangle width in pixels
- * @param height Rectangle height in pixels
- * @param color ABGR color value
- *
- * @note Draws four 1-pixel lines for top, bottom, left, right edges
- * @note No fill - outline only
- */
-void ui_draw_rectangle_outline(int x, int y, int width, int height, uint32_t color);
 
 #ifdef __cplusplus
 }

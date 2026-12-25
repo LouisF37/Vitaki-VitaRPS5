@@ -77,6 +77,7 @@ static uint32_t tone_color(UiToastTone tone) {
 void ui_toast_show(const char *text, UiToastTone tone) {
   if (!text)
     return;
+  ui_menu_wake();
   const int icon_w = tone_icon(tone) ? UI_TOAST_ICON + UI_TOAST_ICON_GAP : 0;
   const int text_max_w = UI_TOAST_MAX_W - 2 * UI_TOAST_PAD - icon_w;
 

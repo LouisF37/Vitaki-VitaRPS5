@@ -7,7 +7,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include <psp2/common_dialog.h>
 #include <psp2/ime_dialog.h>
@@ -33,6 +32,7 @@ static const char TOAST_FAILED[] = "PlayStation refused that address";
 static const char CARD_STEP_1[] = "Scan the code with your phone.";
 static const char CARD_STEP_2[] = "Sign in to PlayStation.";
 static const char CARD_STEP_3[] = "Paste the address of the page you land on.";
+static const char CARD_CHECKING[] = "Checking with PlayStation. This can take a few seconds.";
 static const char CARD_REFUSED[] =
     "PlayStation refused that address. Sign in again on your phone and paste the new one.";
 
@@ -51,6 +51,8 @@ static SceWChar16 s_keyboard_text[KEYBOARD_CHARS];
 static SceWChar16 s_keyboard_title[sizeof(KEYBOARD_TITLE)];
 /** The last address was refused: the card says so until a new sign-in starts or one is accepted. */
 static bool s_refused = false;
+/** What was pasted, kept while a request to Sony that began earlier ends. */
+static char s_pasted[KEYBOARD_TEXT_MAX];
 
 bool ui_profile_login_busy(void) {
   return s_keyboard_open;
@@ -85,29 +87,40 @@ static void open_keyboard(void) {
   s_keyboard_open = true;
 }
 
-static void submit_text(const char *text) {
-  if (!text[0]) {
-    ui_toast_show(TOAST_NO_INPUT, UI_TOAST_PLAIN);
-    return;
-  }
-  if (psn_auth_submit_authorization_response(text, (uint64_t)time(NULL))) {
-    s_refused = false;
-    ui_settings_persist_config();
-    ui_toast_show(TOAST_COMPLETE, UI_TOAST_OK);
-    psn_background_refresh_begin(PSN_REFRESH_LOGIN, NULL);
-    return;
-  }
+static void show_refused(void) {
   s_refused = true;
   const char *error = psn_auth_last_error();
   LOGW("PSN login: the address was refused (%s)", error && error[0] ? error : "no detail");
   ui_toast_show(error && error[0] ? error : TOAST_FAILED, UI_TOAST_ERR);
 }
 
+/** The answer of Sony, once psn_background_refresh.c has stored and saved it. */
+static void login_done(bool signed_in) {
+  if (!signed_in) {
+    show_refused();
+    return;
+  }
+  s_refused = false;
+  ui_toast_show(TOAST_COMPLETE, UI_TOAST_OK);
+}
+
+/** VitaPlay 0.1.31: sent by the worker thread; the menus stopped until Sony answered. */
+static void submit_pasted(void) {
+  if (!s_pasted[0] || psn_background_refresh_running())
+    return;
+  if (psn_auth_device_login_active() && !psn_background_login_begin(s_pasted, login_done))
+    show_refused();
+  memset(s_pasted, 0, sizeof(s_pasted));
+}
+
 void ui_profile_login_paste(void) {
+  if (s_pasted[0] || psn_auth_login_exchanging())
+    return;
   open_keyboard();
 }
 
 void ui_profile_login_poll(void) {
+  submit_pasted();
   if (!s_keyboard_open || sceImeDialogGetStatus() != SCE_COMMON_DIALOG_STATUS_FINISHED)
     return;
   SceImeDialogResult result;
@@ -117,9 +130,10 @@ void ui_profile_login_poll(void) {
   s_keyboard_open = false;
   if (result.button != SCE_IME_DIALOG_BUTTON_ENTER)
     return;
-  char text[KEYBOARD_TEXT_MAX];
-  ui_utf16_to_utf8(s_keyboard_text, KEYBOARD_CHARS, text, sizeof(text));
-  submit_text(text);
+  ui_utf16_to_utf8(s_keyboard_text, KEYBOARD_CHARS, s_pasted, sizeof(s_pasted));
+  if (!s_pasted[0])
+    ui_toast_show(TOAST_NO_INPUT, UI_TOAST_PLAIN);
+  submit_pasted();
 }
 
 void ui_profile_login_update(void) {
@@ -142,6 +156,7 @@ void ui_profile_login_update(void) {
  * beside the steps but do not scan reliably on the Vita's screen. */
 static UiWrapped s_card_steps[3];
 static UiWrapped s_card_refused;
+static UiWrapped s_card_checking;
 static int s_card_w = 0;
 
 void ui_profile_login_draw_card(UiRect c, int x, int right) {
@@ -151,11 +166,16 @@ void ui_profile_login_draw_card(UiRect c, int x, int right) {
     for (int i = 0; i < 3; i++)
       ui_kit_wrap(texts[i], UI_FACE_T14, right - x - CARD_NUM_W, 2, &s_card_steps[i]);
     ui_kit_wrap(CARD_REFUSED, UI_FACE_T14, right - x, 3, &s_card_refused);
+    ui_kit_wrap(CARD_CHECKING, UI_FACE_T14, right - x, 3, &s_card_checking);
   }
   const int qy = c.y + 56;
   const int inset = ui_qr_panel_plate_inset();
   ui_qr_panel_draw(x - inset, qy - inset, true);
   int y = qy + ui_qr_panel_plate_px() + CARD_GAP;
+  if (s_pasted[0] || psn_auth_login_exchanging()) {
+    ui_kit_wrapped(&s_card_checking, UI_FACE_T14, x, y, CARD_LINE, UI_TEXT_2);
+    return;
+  }
   if (s_refused) {
     ui_kit_wrapped(&s_card_refused, UI_FACE_T14, x, y, CARD_LINE, UI_WARN);
     return;

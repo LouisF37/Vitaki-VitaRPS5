@@ -87,7 +87,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/video_overlay.c
     src/audio.c
     src/audio_queue.c
-    src/message_log.c
     src/logging.c
     src/slog.c
     src/legacy_import.c

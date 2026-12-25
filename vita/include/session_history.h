@@ -43,6 +43,10 @@ typedef struct {
  * Returns false when the file could not be written. */
 bool session_history_append(const char *path, const SessionRecord *r);
 
+/** session_history_changes() - How many records were added since the app started: a list in memory
+ * is up to date while this number has not changed. */
+uint32_t session_history_changes(void);
+
 /** session_history_load() - Read the newest records, newest first, at most @max. Returns how many
  * (0 when the file is missing). */
 int session_history_load(const char *path, SessionRecord *out, int max);

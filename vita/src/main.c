@@ -175,10 +175,6 @@ int main(int argc, char *argv[]) {
   config_writer_flush();
   /* Writes what the session log still holds and closes its file. */
   vita_log_module_shutdown();
-  // Controller diagram now uses procedural rendering - no textures to free
-  if (context.mlog) {
-    free(context.mlog);
-  }
 
   // Clean up finalization mutex
   chiaki_mutex_fini(&context.stream.finalization_mutex);

@@ -32,7 +32,9 @@ typedef enum {
 
 typedef enum { HOME_ZONE_MENU = 0, HOME_ZONE_CONTENT } HomeZone;
 
-#define HOME_NAV_MAX_ROWS 24
+/* The longest list: the 30 sessions of Sessions (24 until 0.1.30: the last six could not be
+ * reached). */
+#define HOME_NAV_MAX_ROWS 30
 
 /** A section's content: @rows rows, row r holding @cols[r] elements (0 = an empty row, skipped).
  * Moving into row r lands on @entry_col[r] (clamped), e.g. the selected console's card. */

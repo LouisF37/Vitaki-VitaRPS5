@@ -73,7 +73,14 @@ static int read_lines(const char *path, char (*lines)[LINE_MAX_LEN], int max, in
   return n;
 }
 
+static volatile uint32_t s_changes = 0;
+
+uint32_t session_history_changes(void) {
+  return s_changes;
+}
+
 bool session_history_append(const char *path, const SessionRecord *r) {
+  s_changes++;
   char line[LINE_MAX_LEN];
   format_line(line, sizeof(line), r);
   static char lines[TRIM_AT][LINE_MAX_LEN];

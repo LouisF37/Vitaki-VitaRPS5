@@ -108,7 +108,6 @@ typedef struct callout_t {
  * ============================================================================ */
 
 static DiagramState s_diagram;
-static bool s_diagram_ready = false;
 static vita2d_texture *s_chevron_left = NULL;
 static vita2d_texture *s_chevron_right = NULL;
 static vita2d_texture *s_dot = NULL;
@@ -238,6 +237,7 @@ static float dot_alpha(float px, float py, const void *ctx) {
 }
 
 void ui_controller_page_init(void) {
+  ui_diagram_init(&s_diagram);
   s_chevron_left = ui_chevron_bake(UI_CHEVRON_LEFT, UI_CHOICE_ARROW_ART, UI_CHOICE_ARROW_STROKE);
   s_chevron_right = ui_chevron_bake(UI_CHEVRON_RIGHT, UI_CHOICE_ARROW_ART, UI_CHOICE_ARROW_STROKE);
   s_dot = ui_bake_white(UI_CTRL_DOT, UI_CTRL_DOT, dot_alpha, NULL);
@@ -257,14 +257,6 @@ void ui_controller_page_init(void) {
     s_callouts[i].output = NO_OUTPUT;
   s_hints.count = 0;
   layout_footer_buttons();
-}
-
-/** Load the diagram textures the first time the page is drawn (as the old screen did). */
-static void ensure_diagram(void) {
-  if (s_diagram_ready)
-    return;
-  ui_diagram_init(&s_diagram);
-  s_diagram_ready = true;
 }
 
 void ui_controller_page_open(int preset) {
@@ -715,8 +707,6 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
  * ============================================================================ */
 
 UIScreenType ui_controller_page_frame(void) {
-  ensure_diagram();
-
   /* The freeze state at the start of the frame decides whether ui.c already drew the frozen copy
    * (then the page behind the popup is not drawn live); whether this frame becomes the copy is
    * known only after input, which is what opens the popup (see Home's frame). */

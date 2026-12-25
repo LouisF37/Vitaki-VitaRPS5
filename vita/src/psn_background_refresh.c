@@ -8,7 +8,8 @@
  * Who writes what, and when:
  *   main thread, before the worker starts: decides whether a token refresh is needed and copies
  *     what the network calls need (the refresh request, or a copy of the access token).
- *   worker: the OAuth refresh POST (if needed), then the device-list fetch. It writes only the
+ *   worker: the OAuth refresh POST (if needed; for a phone sign-in, the exchange of the pasted
+ *     code), then the device-list fetch. It writes only the
  *     job fields marked "worker" below, never context, g_psn_auth, context.hosts or the config.
  *   main thread, after the worker is done: joins it, then applies the token, applies the device
  *     list to the hosts, saves the config.
@@ -57,12 +58,14 @@ typedef struct {
 
   /* Set by the main thread before the worker starts, read-only for the worker. */
   bool refresh_needed;
+  bool login; /* the request is the end of a phone sign-in, not a refresh */
   PsnAuthRefreshRequest request;
   char *access_token; /* copy of the stored token, used when no refresh is needed */
   uint32_t grant_generation;
   uint64_t begin_us;
   PsnRefreshOrigin origin;
   PsnRefreshDoneFn on_done; /* main thread only; may be attached while the worker runs */
+  PsnLoginDoneFn on_login;  /* main thread only */
 
   /* Written by the worker only. */
   PsnAuthRefreshResult refresh_result;
@@ -164,6 +167,40 @@ static bool run_synchronously(PsnRefreshOrigin origin) {
   if (context.config_persist_pending)
     save_config();
   return hosts_ok;
+}
+
+bool psn_background_refresh_running(void) {
+  return s_job.running;
+}
+
+bool psn_background_login_begin(const char *input, PsnLoginDoneFn on_login) {
+  if (s_job.running)
+    return false;
+  memset(&s_job, 0, sizeof(s_job));
+  s_job.thread_id = -1;
+  if (!psn_auth_login_prepare(input, &s_job.request)) {
+    memset(&s_job.request, 0, sizeof(s_job.request));
+    return false;
+  }
+  s_job.origin = PSN_REFRESH_LOGIN;
+  s_job.login = true;
+  s_job.refresh_needed = true;
+  s_job.on_login = on_login;
+  s_job.grant_generation = psn_auth_grant_generation();
+  s_job.begin_us = now_us();
+  if (!start_worker()) {
+    /* The blocking path, as before 0.1.31. */
+    psn_auth_refresh_fetch(&s_job.request, &s_job.refresh_result);
+    const bool ok = psn_auth_login_apply(&s_job.refresh_result, (uint64_t)time(NULL));
+    job_release();
+    if (ok)
+      save_config();
+    on_login(ok);
+    return true;
+  }
+  s_job.running = true;
+  LOGD("PIPE/PSN_REFRESH begin origin=login us=%llu", (unsigned long long)s_job.begin_us);
+  return true;
 }
 
 bool psn_background_refresh_begin(PsnRefreshOrigin origin, PsnRefreshDoneFn on_done) {
@@ -274,13 +311,30 @@ void psn_background_refresh_poll(void) {
   char hosts_label[LABEL_MAX] = "not_attempted";
   bool hosts_applied = false;
 
+  /* The answer to a phone sign-in is stored first: from there on it is a job whose token is valid.
+   * One the player cancelled meanwhile is dropped below, with the devices it brought. */
+  const bool login = s_job.login;
+  const bool login_wanted =
+      login && psn_auth_login_exchanging() && s_job.grant_generation == psn_auth_grant_generation();
+  bool login_ok = false;
+  if (login_wanted) {
+    login_ok = psn_auth_login_apply(&s_job.refresh_result, now_unix);
+    s_job.grant_generation = psn_auth_grant_generation();
+    s_job.refresh_needed = false;
+    if (!login_ok)
+      token_label = "login_refused";
+  }
+
   PsnAuthCommitVerdict verdict = psn_auth_rules_background_commit_verdict(
       psn_auth_state(now_unix), s_job.grant_generation, psn_auth_grant_generation());
-  if (verdict != PSN_AUTH_COMMIT_APPLY) {
-    const bool login = verdict == PSN_AUTH_COMMIT_DROP_LOGIN_STARTED;
+  if (login && !login_ok) {
+    if (!login_wanted)
+      token_label = "login_cancelled";
+  } else if (verdict != PSN_AUTH_COMMIT_APPLY) {
+    const bool other_login = verdict == PSN_AUTH_COMMIT_DROP_LOGIN_STARTED;
     CHIAKI_LOGW(&(context.log), "PSN background refresh: result dropped, %s while it was in flight",
-                login ? "a phone login started" : "the PSN tokens were replaced or cleared");
-    token_label = login ? "dropped_login" : "dropped_grant_changed";
+                other_login ? "a phone login started" : "the PSN tokens were replaced or cleared");
+    token_label = other_login ? "dropped_login" : "dropped_grant_changed";
     snprintf(hosts_label, sizeof(hosts_label), "dropped");
   } else {
     bool token_ok = true;
@@ -316,12 +370,15 @@ void psn_background_refresh_poll(void) {
   const uint64_t worker_us = s_job.worker_us;
   const PsnRefreshOrigin origin = s_job.origin;
   PsnRefreshDoneFn on_done = s_job.on_done;
+  PsnLoginDoneFn on_login = login_wanted ? s_job.on_login : NULL;
   job_release();
   const uint64_t end_us = now_us();
   UI_WORK_NOTE("psn_commit", commit_start_us);
   LOGD("PIPE/PSN_REFRESH done origin=%s us=%llu worker_us=%llu commit_us=%llu token=%s hosts=%s",
        ORIGIN_NAMES[origin], (unsigned long long)end_us, (unsigned long long)worker_us,
        (unsigned long long)(end_us - commit_start_us), token_label, hosts_label);
+  if (on_login)
+    on_login(login_ok);
   if (on_done)
     on_done(hosts_applied);
 }
@@ -335,6 +392,16 @@ bool psn_background_refresh_begin(PsnRefreshOrigin origin, PsnRefreshDoneFn on_d
   if (on_done)
     on_done(hosts_ok);
   return true;
+}
+
+bool psn_background_refresh_running(void) {
+  return false;
+}
+
+bool psn_background_login_begin(const char *input, PsnLoginDoneFn on_login) {
+  (void)input;
+  (void)on_login;
+  return false;
 }
 
 void psn_background_refresh_poll(void) {}

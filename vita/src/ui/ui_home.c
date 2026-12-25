@@ -216,7 +216,8 @@ static int s_session_count = 0;
 static int s_sessions_first = 0;
 static SessionSummary s_summary;
 static int s_today = 0;
-static bool s_sessions_loaded = false;
+static bool s_sessions_loaded = false; /* the file was read; it is again after a stream */
+static uint32_t s_sessions_version = 0;
 
 /* Add console (the guided page, step Find) */
 static bool s_add_open = false;
@@ -266,7 +267,6 @@ void ui_home_on_enter(void) {
   ui_home_options_reset();
   s_hints.count = 0;
   s_enter_us = sceKernelGetProcessTimeWide();
-  s_sessions_loaded = false;
 }
 
 /* ============================================================================
@@ -407,11 +407,20 @@ static bool popup_open(void) {
  * Shapes and focus requests
  * ============================================================================ */
 
+static void summarize_sessions(void);
+
+/* VitaPlay 0.1.31: kept in memory. The file was read again, and each line taken apart, each time
+ * the page or Home opened, at the first picture of the animation. */
 static void load_sessions(void) {
-  if (s_sessions_loaded)
+  if (s_sessions_loaded && s_sessions_version == session_history_changes())
     return;
   s_sessions_loaded = true;
+  s_sessions_version = session_history_changes();
   s_session_count = session_history_load(VITAPLAY_SESSIONS_FILE, s_sessions, SESSIONS_MAX);
+  summarize_sessions();
+}
+
+static void summarize_sessions(void) {
   SceDateTime now;
   s_today =
       sceRtcGetCurrentClockLocalTime(&now) >= 0 ? now.year * 10000 + now.month * 100 + now.day : 0;
@@ -589,7 +598,7 @@ static void note_section_change(void) {
     s_shown_section = (int)s_nav.section;
     s_enter_us = sceKernelGetProcessTimeWide();
     if (s_nav.section == HOME_SEC_SESSIONS)
-      s_sessions_loaded = false;
+      summarize_sessions(); /* the day may have changed */
   }
 }
 

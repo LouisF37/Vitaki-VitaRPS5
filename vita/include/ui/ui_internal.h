@@ -146,6 +146,10 @@ void ui_draw_circle_outline(int cx, int cy, int radius, uint32_t color);
 
 // Animation (ui_animation.c)
 uint64_t ui_anim_now_us(void);
+
+/** ui_menu_wake() - Something is about to move on its own (a popup, a toast): draw the menus at
+ * each refresh again. A press or a touch does it by itself. */
+void ui_menu_wake(void);
 float ui_anim_elapsed_ms(uint64_t start_us);
 
 // State management (ui_state.c)

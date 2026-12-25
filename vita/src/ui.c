@@ -491,9 +491,8 @@ static void step_fonts(void) {
 
 /** step_input() - Start touch sampling and initialise the input, state and focus modules. */
 static void step_input(void) {
+  /* The front only: the menus never read the rear pad, which a stream turns on for itself. */
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
-  sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
-  sceTouchEnableTouchForce(SCE_TOUCH_PORT_FRONT);
 
   ui_input_init();
   ui_state_init();
@@ -625,6 +624,43 @@ void init_ui() {
   ui_splash_loading_done();
   while (!ui_splash_ready_to_exit())
     splash_frame(NULL);
+}
+
+// ============================================================================
+// MENUS AT REST
+// ============================================================================
+
+/* VitaPlay 0.1.31: the background moves 30 times a second (UI_BG_UPDATE_US), so when nobody has
+ * touched anything for a while every second picture of the menus is the one before, drawn again.
+ * It is left out: half the work, the same thing on the screen, and the first press is seen at the
+ * same moment as ever, since the buttons are read at each refresh all the same. */
+#define MENU_REST_AFTER_US 1500000ULL
+
+static uint64_t s_menu_awake_us = 0;
+static bool s_menu_left_out = false;
+
+void ui_menu_wake(void) {
+  s_menu_awake_us = sceKernelGetProcessTimeWide();
+}
+
+/** menu_repeats() - This picture of the menus would be the one on the screen. */
+static bool menu_repeats(UIScreenType screen) {
+  const VitaChiakiUIState *ui = &context.ui_state;
+  const bool moving = ui->button_state || ui->old_button_state || ui->touch_state_front.reportNum;
+  const uint64_t now = sceKernelGetProcessTimeWide();
+  if (moving || !s_menu_awake_us)
+    s_menu_awake_us = now;
+  /* The connecting screens turn, the splash and a popup's opening move at each refresh, a dialog of
+   * the system is drawn by us, and the Controller page may show what the Vita's sticks do. */
+  if (now - s_menu_awake_us < MENU_REST_AFTER_US || s_menu_left_out ||
+      (screen != UI_SCREEN_TYPE_MAIN && screen != UI_SCREEN_TYPE_REGISTER_HOST) ||
+      ui_splash_active() || ui_freeze_is_capturing() || ui_toast_active() ||
+      sceImeDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING) {
+    s_menu_left_out = false;
+    return false;
+  }
+  s_menu_left_out = true;
+  return true;
 }
 
 // ============================================================================
@@ -806,6 +842,11 @@ void draw_ui() {
           (context.ui_state.old_button_state & DEBUG_MENU_COMBO_MASK) != DEBUG_MENU_COMBO_MASK) {
         open_debug_menu();
       }
+    }
+
+    if (!context.stream.is_streaming && !context.stream.reconnect_overlay_active &&
+        !context.ui_state.debug_menu_active && menu_repeats(screen)) {
+      continue; /* the read of the buttons waits for the next refresh */
     }
 
     // Skip ALL rendering when streaming - match ywnico pattern

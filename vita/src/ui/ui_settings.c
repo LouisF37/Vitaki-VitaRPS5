@@ -867,9 +867,6 @@ static const char *vita_wifi_text(void) {
  * Controller (beta 3: the Controller page's presets and the Controls rows)
  * ============================================================================ */
 
-static DiagramState s_diagram;
-static bool s_diagram_ready = false;
-
 static int preset_current(void) {
   switch (context.config.controller_map_id) {
     case VITAKI_CONTROLLER_MAP_CUSTOM_2:
@@ -910,8 +907,12 @@ static UIScreenType edit_layout_open(void) {
  * Account (beta 3: the Profile page's PlayStation Network and Account ID rows)
  * ============================================================================ */
 
+/** The Vita of the Controller card (draw_controller_card()). */
+static vita2d_texture *s_card_art = NULL;
+
 static const char TOAST_PSN_REFRESHED[] = "Consoles refreshed over the Internet";
 static const char TOAST_PSN_REFRESH_FAILED[] = "Could not refresh the consoles";
+static const char TOAST_PSN_SIGNED_IN[] = "Signed in to PlayStation Network";
 static const char TOAST_PSN_SIGNED_OUT[] = "Signed out of PlayStation Network";
 static const char TOAST_PSN_LOGIN_FAILED[] = "PlayStation sign-in could not start";
 static const char TOAST_ID_REFRESHED[] = "Account ID read again from this Vita";
@@ -952,6 +953,21 @@ static const char *psn_description(void) {
          "through the Vita.";
 }
 
+static void psn_phone_login(void) {
+  if (!psn_auth_begin_device_login((uint64_t)time(NULL))) {
+    const char *error = psn_auth_last_error();
+    ui_toast_show(error && error[0] ? error : TOAST_PSN_LOGIN_FAILED, UI_TOAST_ERR);
+  }
+}
+
+/* The saved login was tried by the worker thread (VitaPlay 0.1.31: the menus stopped meanwhile). */
+static void psn_saved_login_tried(bool hosts_applied) {
+  if (psn_signed_in())
+    ui_toast_show(hosts_applied ? TOAST_PSN_REFRESHED : TOAST_PSN_SIGNED_IN, UI_TOAST_OK);
+  else
+    psn_phone_login();
+}
+
 /* Sign in: a saved login that refreshes needs nothing more; otherwise start the phone sign-in.
  * Play over the Internet is turned on first, since signing in is for it. */
 static void psn_sign_in(void) {
@@ -959,13 +975,8 @@ static void psn_sign_in(void) {
     context.config.psn_remoteplay_enabled = true;
     ui_settings_persist_config();
   }
-  const uint64_t now = (uint64_t)time(NULL);
-  if (psn_auth_refresh_token_if_needed(now, false))
-    return;
-  if (!psn_auth_begin_device_login(now)) {
-    const char *error = psn_auth_last_error();
-    ui_toast_show(error && error[0] ? error : TOAST_PSN_LOGIN_FAILED, UI_TOAST_ERR);
-  }
+  if (!psn_background_refresh_begin(PSN_REFRESH_PROFILE, psn_saved_login_tried))
+    psn_phone_login();
 }
 
 static void psn_hosts_refreshed(bool applied) {
@@ -1458,6 +1469,7 @@ static void choose_option(int i) {
  * ============================================================================ */
 
 void ui_settings_init(void) {
+  s_card_art = ui_load_png_linear(TEXTURE_PATH "controller_card.png");
   memset(s_focus, 0, sizeof(s_focus));
   memset(s_first, 0, sizeof(s_first));
   s_tab = 0;
@@ -1604,27 +1616,15 @@ static void draw_bitrate_lines(int x, int right, int y) {
  * lines thickened before the reduction (vita/res/assets/controller_card.png, 296 x 134, white on
  * transparent), and drawn pixel for pixel. Scaled down at run time it broke into dots (seen
  * on 0.1.26). The Edit layout page keeps the full-size drawing. */
-static vita2d_texture *s_card_art = NULL;
-static bool s_card_art_tried = false;
 
 static void draw_controller_card(UiRect c, int x, int right) {
   const int w = right - x;
   const int h = 168;
-  if (!s_card_art_tried) {
-    s_card_art_tried = true;
-    s_card_art = ui_load_png_linear(TEXTURE_PATH "controller_card.png");
-  }
   if (s_card_art) {
     const int tw = (int)vita2d_texture_get_width(s_card_art);
     const int th = (int)vita2d_texture_get_height(s_card_art);
     vita2d_draw_texture_tint(s_card_art, (float)(x + (w - tw) / 2),
                              (float)(c.y + 104 + (h - th) / 2), ui_layer_color(UI_TEXT_2));
-  } else {
-    if (!s_diagram_ready) {
-      ui_diagram_init(&s_diagram);
-      s_diagram_ready = true;
-    }
-    ui_diagram_render(&s_diagram, x, c.y + 104, w, h);
   }
   char line[64];
   snprintf(line, sizeof(line), "%s \xC2\xB7 edit it with Edit layout", preset_text());

@@ -68,3 +68,13 @@ static inline float ui_motion_progress(float elapsed_ms, float delay_ms, float d
  * Expands to a call that needs ui_theme.h included where it is used.
  */
 #define UI_EASE_OUT(t) ui_bezier_ease((t), UI_EASE_X1, UI_EASE_Y1, UI_EASE_X2, UI_EASE_Y2)
+
+/**
+ * ui_repeat_interval_ms() - Time between two moves of a direction held for @held_ms: @slow until
+ * @delay, then shorter and shorter, @fast from @fast_at on.
+ */
+static inline float ui_repeat_interval_ms(float held_ms, float delay, float slow, float fast,
+                                          float fast_at) {
+  const float t = ui_motion_progress(held_ms, delay, fast_at - delay);
+  return slow + (fast - slow) * t;
+}

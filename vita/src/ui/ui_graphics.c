@@ -79,21 +79,6 @@ void ui_draw_rounded_rect(int x, int y, int width, int height, int radius, uint3
   }
 }
 
-/**
- * Draw a card with drop shadow
- *
- * Renders shadow first (4px offset), then card on top for proper layering.
- */
-void ui_draw_card_with_shadow(int x, int y, int width, int height, int radius, uint32_t color) {
-  // Render shadow first (offset by UI_SHADOW_OFFSET_PX pixels)
-  uint32_t shadow_color = UI_COLOR_SHADOW;
-  ui_draw_rounded_rect(x + UI_SHADOW_OFFSET_PX, y + UI_SHADOW_OFFSET_PX, width, height, radius,
-                       shadow_color);
-
-  // Render the actual card on top
-  ui_draw_rounded_rect(x, y, width, height, radius, color);
-}
-
 /** The former disc's colour fixes, kept for every caller. */
 static uint32_t circle_colour(uint32_t color) {
   // Fix problematic color values (vita2d rendering issue workaround)
@@ -163,20 +148,4 @@ void ui_draw_circle_outline(int cx, int cy, int radius, uint32_t color) {
     vita2d_draw_line(cx + cosf(angle1) * radius, cy + sinf(angle1) * radius,
                      cx + cosf(angle2) * radius, cy + sinf(angle2) * radius, color);
   }
-}
-
-/**
- * Draw a rectangle outline
- *
- * Draws a 1-pixel outline by rendering four 1-pixel lines for each edge.
- */
-void ui_draw_rectangle_outline(int x, int y, int width, int height, uint32_t color) {
-  // Top edge
-  vita2d_draw_rectangle(x, y, width, 1, color);
-  // Bottom edge
-  vita2d_draw_rectangle(x, y + height - 1, width, 1, color);
-  // Left edge
-  vita2d_draw_rectangle(x, y, 1, height, color);
-  // Right edge
-  vita2d_draw_rectangle(x + width - 1, y, 1, height, color);
 }

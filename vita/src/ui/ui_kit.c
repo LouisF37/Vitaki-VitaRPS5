@@ -6,6 +6,7 @@
 #include "ui/ui_kit.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <vita2d.h>
@@ -13,6 +14,8 @@
 #include "ui/ui_chrome_layout.h"
 #include "ui/ui_constants.h"
 #include "ui/ui_graphics.h"
+#include "ui/ui_internal.h"
+#include "ui/ui_motion.h"
 #include "ui/ui_shapes.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
@@ -20,7 +23,40 @@
 #define RING_OUT (UI_FOCUS_RING_GAP + UI_FOCUS_RING_W)
 static const char CHEVRON[] = "\xE2\x80\xBA"; /* › */
 
+/**
+ * glide() - Where the ring is on its way to @to (VitaPlay 0.1.31). It glides for UI_RING_GLIDE_MS
+ * between elements of one list or one row, near each other; anywhere else, and after a picture
+ * without a ring, it is at once in its place. What a press does never waits for it.
+ */
+static UiRect glide(UiRect to) {
+  static UiRect s_from, s_to;
+  static uint64_t s_start_us = 0, s_drawn_us = 0;
+  const uint64_t now = ui_anim_now_us();
+  if (now == s_drawn_us)
+    return to; /* a second ring in the same picture */
+  const float t = ui_motion_progress((float)(now - s_start_us) / 1000.0f, 0, UI_RING_GLIDE_MS);
+  const float k = UI_EASE_OUT(t);
+  const UiRect at = {s_from.x + (int)((float)(s_to.x - s_from.x) * k),
+                     s_from.y + (int)((float)(s_to.y - s_from.y) * k), s_to.w, s_to.h};
+  const bool followed = now - s_drawn_us < 50000;
+  s_drawn_us = now;
+  if (to.x == s_to.x && to.y == s_to.y && to.w == s_to.w && to.h == s_to.h)
+    return t < 1.0f ? at : to;
+  const bool near = to.w == s_to.w && to.h == s_to.h && (to.x == at.x || to.y == at.y) &&
+                    abs(to.x - at.x) + abs(to.y - at.y) <= UI_RING_GLIDE_MAX_PX;
+  s_to = to;
+  if (!followed || !near) {
+    s_start_us = 0;
+    s_from = to;
+    return to;
+  }
+  s_from = at;
+  s_start_us = now;
+  return at;
+}
+
 void ui_kit_ring(UiRect r) {
+  r = glide(r);
   ui_shape9_draw(UI_SHAPE9_FOCUS,
                  (UiRect){r.x - RING_OUT, r.y - RING_OUT, r.w + 2 * RING_OUT, r.h + 2 * RING_OUT},
                  UI_HM_FOCUS_RING);
