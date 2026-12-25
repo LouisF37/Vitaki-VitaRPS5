@@ -33,36 +33,51 @@ const char *ui_label_resolution(ChiakiVideoResolutionPreset preset) {
 const char *ui_label_fps(ChiakiVideoFPSPreset preset) {
   switch (preset) {
     case CHIAKI_VIDEO_FPS_PRESET_30:
-      return "30 FPS";
+      return "30 fps";
     case CHIAKI_VIDEO_FPS_PRESET_60:
     default:
-      return "60 FPS";
+      return "60 fps";
   }
 }
 
-/* Beta 3: "Max+ · 8 Mbit/s", short enough for a 344 px row beside its label (mock-up 3). */
+/* VitaPlay 0.1.29: the bitrate itself. The names of the steps (Max+, Extreme) said nothing. */
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
   switch (mode) {
     case VITA_LATENCY_MODE_ULTRA_LOW:
-      return "Ultra Low \xC2\xB7 1.5 Mbit/s";
+      return "1.5 Mbit/s";
     case VITA_LATENCY_MODE_LOW:
-      return "Low \xC2\xB7 2.5 Mbit/s";
+      return "2.5 Mbit/s";
     case VITA_LATENCY_MODE_HIGH:
-      return "High \xC2\xB7 4.5 Mbit/s";
+      return "4.5 Mbit/s";
     case VITA_LATENCY_MODE_MAX:
-      return "Max \xC2\xB7 6 Mbit/s";
+      return "6 Mbit/s";
     case VITA_LATENCY_MODE_MAX_PLUS:
-      return "Max+ \xC2\xB7 8 Mbit/s";
+      return "8 Mbit/s";
     case VITA_LATENCY_MODE_EXTREME:
-      return "Extreme \xC2\xB7 10 Mbit/s";
+      return "10 Mbit/s";
+    case VITA_LATENCY_MODE_EXTREME_15:
+      return "15 Mbit/s";
+    case VITA_LATENCY_MODE_EXTREME_20:
+      return "20 Mbit/s";
     case VITA_LATENCY_MODE_BALANCED:
     default:
-      return "Balanced \xC2\xB7 3.5 Mbit/s";
+      return "3.5 Mbit/s";
+  }
+}
+
+const char *ui_label_display_mode(int display_mode) {
+  switch (display_mode) {
+    case VITA_DISPLAY_MODE_SMOOTH:
+      return "Smooth";
+    case VITA_DISPLAY_MODE_LOWEST:
+      return "Lowest latency";
+    default:
+      return "As VitaRPS5";
   }
 }
 
 const char *ui_label_away_bitrate(int away_bitrate, VitaChiakiLatencyMode home_mode) {
-  if (away_bitrate >= 0 && away_bitrate < VITA_LATENCY_MODE_COUNT)
+  if (away_bitrate >= 0 && away_bitrate < VITA_AWAY_BITRATE_COUNT)
     return ui_label_latency_mode((VitaChiakiLatencyMode)away_bitrate);
   /* Auto: the bitrate it gives for the current Latency Mode, e.g. "Auto · 4.5 Mbit/s". Formatted
    * into a static buffer: only the UI thread calls this, and no memory is allocated. */
@@ -122,14 +137,4 @@ const char *ui_label_theme(VitaChiakiTheme theme) {
     default:
       return "Ocean";
   }
-}
-
-const char *ui_connection_console_ip(const VitaChiakiHost *host) {
-  if (!host) {
-    return NULL;
-  }
-  /* A PSN host's hostname is its console name, not an address. */
-  const char *address =
-      host->source == VITA_HOST_SOURCE_PSN_REMOTE ? host->display_address : host->hostname;
-  return address[0] ? address : NULL;
 }

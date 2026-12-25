@@ -54,6 +54,20 @@ add_executable(${VITA_APP_NAME}.elf
     src/host_storage.c
     src/psn_auth.c
     src/json_string.c
+    src/console_book.c
+    src/host_route.c
+    src/launch_request.c
+    src/log_page.c
+    src/log_server.c
+    src/repeat_detect.c
+    src/route_plan.c
+    src/stream_alert.c
+    src/stream_keyboard.c
+    src/stream_profile.c
+    src/update_check.c
+    src/update_info.c
+    src/vita_battery.c
+    src/vita_radio.c
     src/psn_auth_rules.c
     src/latency_policy.c
     src/vita_dns.c
@@ -96,6 +110,10 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_connect_failure.c
     src/ui/ui_console_rows.c
     src/ui/ui_home.c
+    src/ui/ui_keyboard.c
+    src/ui/ui_log_share.c
+    src/ui/ui_passcode.c
+    src/ui/ui_update.c
     src/ui/ui_kit.c
     src/ui/ui_text_wrap.c
     src/ui/ui_value_labels.c
@@ -133,7 +151,6 @@ add_executable(${VITA_APP_NAME}.elf
     src/ui/ui_profile_login.c
     src/ui/ui_qr_panel.c
     src/ui/ui_utf16.c
-    src/ui/ui_filter_keyboard.c
     src/ui/ui_toast.c
     src/ui/ui_reconnecting.c
     src/ui/ui_downsample.c
@@ -344,8 +361,6 @@ if(CHIAKI_IS_VITA)
         FILE assets/symbol_ex.png assets/symbol_ex.png
         FILE assets/symbol_square.png assets/symbol_square.png
         # Navigation Icons
-        FILE assets/icon_settings.png assets/icon_settings.png
-        FILE assets/icon_play.png assets/icon_play.png
         # VitaPlay side menu icons, 24 px line icons (flat white)
         FILE assets/icons/nav_consoles.png assets/icons/nav_consoles.png
         FILE assets/icons/nav_sessions.png assets/icons/nav_sessions.png
@@ -390,6 +405,9 @@ if(CHIAKI_IS_VITA)
         FILE assets/VitaPlay_logo.png assets/VitaPlay_logo.png
         FILE assets/mark_top.png assets/mark_top.png
         FILE assets/mark_bottom.png assets/mark_bottom.png
+        FILE assets/logo_ps5.png assets/logo_ps5.png
+        FILE assets/logo_ps4.png assets/logo_ps4.png
         FILE ../assets/psn-ca-bundle.pem assets/psn-ca-bundle.pem
+        FILE ../assets/github-ca-bundle.pem assets/github-ca-bundle.pem
     )
 endif()

@@ -31,6 +31,7 @@
 #include "ui/ui_controller_diagram.h"
 #include "ui/ui_controller_page.h"
 #include "ui/ui_kit.h"
+#include "ui/ui_log_share.h"
 #include "ui/ui_profile_account.h"
 #include "ui/ui_profile_login.h"
 #include "ui/ui_qr_panel.h"
@@ -48,6 +49,7 @@
 #include "ui/ui_toast.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_top_bar.h"
+#include "ui/ui_update.h"
 #include "ui/ui_value_labels.h"
 
 /* ============================================================================
@@ -126,10 +128,48 @@ static int wrap_index(int current, int step, int count) {
   return (current + step + count) % count;
 }
 
-/* Video */
+/* Stream (VitaPlay 0.1.29: the picture settings, under one profile) */
+
+/* The player changed one of the five settings a profile holds: these values become Custom's. */
+static void keep_custom_profile(void) {
+  const StreamProfileValues now = config_profile_values(&context.config);
+  if (stream_profile_of(&now) == STREAM_PROFILE_CUSTOM) {
+    context.config.custom_profile = now;
+    context.config.custom_profile_set = true;
+  }
+  ui_settings_persist_config();
+}
+
+static int profile_current(void) {
+  const StreamProfileValues now = config_profile_values(&context.config);
+  return (int)stream_profile_of(&now);
+}
+
+static const char *profile_label(int i) {
+  return stream_profile_label((StreamProfile)i);
+}
+
+static const char *profile_text(void) {
+  return profile_label(profile_current());
+}
+
+/* A profile sets its five values; Custom brings the player's own back (as they are now when there
+ * are none yet). */
+static void profile_change(int step) {
+  const int next = (profile_current() + step + STREAM_PROFILE_COUNT) % STREAM_PROFILE_COUNT;
+  if (next == STREAM_PROFILE_CUSTOM) {
+    if (context.config.custom_profile_set)
+      config_apply_profile_values(&context.config, &context.config.custom_profile);
+  } else {
+    const StreamProfileValues values = stream_profile_values((StreamProfile)next);
+    config_apply_profile_values(&context.config, &values);
+  }
+  LOGD("SETTINGS/PROFILE %s", profile_text());
+  ui_settings_persist_config();
+}
 
 static const char FPS_LOCK_TAG[] = "1080p limit";
-static const char TOAST_FPS_LIMITED[] = "Frame rate set to 30 FPS (1080p limit)";
+static const char TOAST_FPS_LIMITED[] = "Frame rate set to 30 fps (1080p limit)";
 
 static const char *quality_text(void) {
   return ui_label_resolution(context.config.resolution);
@@ -137,7 +177,7 @@ static const char *quality_text(void) {
 
 static void quality_change(int step) {
   context.config.resolution = ui_settings_next_resolution(context.config.resolution, step);
-  ui_settings_persist_config();
+  keep_custom_profile();
   /* The stored FPS Target is left alone (it applies again below 1080p); say that the stream will
    * not use it, once, when the user lands on the preset that overrides it. */
   if (host_resolution_forces_30fps(context.config.resolution) &&
@@ -153,18 +193,18 @@ static const char *latency_text(void) {
 static void latency_change(int step) {
   context.config.latency_mode = (VitaChiakiLatencyMode)wrap_index((int)context.config.latency_mode,
                                                                   step, VITA_LATENCY_MODE_COUNT);
-  ui_settings_persist_config();
+  keep_custom_profile();
 }
 
 static const char *away_text(void) {
   return ui_label_away_bitrate(context.config.away_bitrate, context.config.latency_mode);
 }
 
-/* Auto, then every Latency Mode step from the lowest: index 0 is Auto (VITA_AWAY_BITRATE_AUTO). */
+/* Auto, then every step from the lowest: index 0 is Auto (VITA_AWAY_BITRATE_AUTO). */
 static void away_change(int step) {
-  const int index = wrap_index(context.config.away_bitrate + 1, step, VITA_LATENCY_MODE_COUNT + 1);
+  const int index = wrap_index(context.config.away_bitrate + 1, step, VITA_AWAY_BITRATE_COUNT + 1);
   context.config.away_bitrate = index - 1;
-  ui_settings_persist_config();
+  keep_custom_profile();
 }
 
 /** FPS Target is locked while the chosen resolution streams at 30 fps whatever it says. */
@@ -181,7 +221,7 @@ static void fps_change(int step) {
   context.config.fps = context.config.fps == CHIAKI_VIDEO_FPS_PRESET_30
                            ? CHIAKI_VIDEO_FPS_PRESET_60
                            : CHIAKI_VIDEO_FPS_PRESET_30;
-  ui_settings_persist_config();
+  keep_custom_profile();
 }
 
 static bool fill_screen_is_on(void) {
@@ -194,9 +234,17 @@ static void fill_screen_change(int step) {
   ui_settings_persist_config();
 }
 
-/* Pickers of the Video rows */
+/* Pickers of the Stream rows */
 static const char NOTE_NEXT_STREAM[] = "Applies to the next stream";
 static const char NOTE_AT_ONCE[] = "Applies at once";
+
+static const char *const PROFILE_DETAILS[STREAM_PROFILE_COUNT] = {
+    "Every picture, one per refresh", "The newest picture at once", "Lower bitrate, fewer freezes",
+    "Your own settings"};
+static const PickerTag PROFILE_TAGS[STREAM_PROFILE_COUNT] = {TAG_RECOMMENDED};
+static const SettingPicker PROFILE_PICKER = {STREAM_PROFILE_COUNT, profile_current,
+                                             profile_label,        PROFILE_DETAILS,
+                                             PROFILE_TAGS,         NOTE_NEXT_STREAM};
 
 static const ChiakiVideoResolutionPreset QUALITY_STEPS[] = {
     CHIAKI_VIDEO_RESOLUTION_PRESET_360p, CHIAKI_VIDEO_RESOLUTION_PRESET_540p,
@@ -224,8 +272,14 @@ static const char *latency_label(int i) {
   return ui_label_latency_mode((VitaChiakiLatencyMode)i);
 }
 static const char *const LATENCY_DETAILS[VITA_LATENCY_MODE_COUNT] = {
-    "For a weak or busy Wi-Fi",     "", "", "", "The default", "For a strong Wi-Fi",
-    "Strong Wi-Fi close to the box"};
+    [VITA_LATENCY_MODE_ULTRA_LOW] = "For a weak or busy Wi-Fi",
+    [VITA_LATENCY_MODE_BALANCED] = "The profile Weak Wi-Fi",
+    [VITA_LATENCY_MODE_MAX] = "The profile Lowest latency",
+    [VITA_LATENCY_MODE_MAX_PLUS] = "The profile Smooth",
+    [VITA_LATENCY_MODE_EXTREME] = "Strong Wi-Fi close to the box",
+    [VITA_LATENCY_MODE_EXTREME_15] = "To test: beside the box only",
+    [VITA_LATENCY_MODE_EXTREME_20] = "To test: beside the box only",
+};
 static const SettingPicker LATENCY_PICKER = {
     VITA_LATENCY_MODE_COUNT, latency_current, latency_label, LATENCY_DETAILS, NULL,
     NOTE_NEXT_STREAM};
@@ -236,11 +290,11 @@ static int away_current(void) {
 static const char *away_label(int i) {
   return ui_label_away_bitrate(i - 1, context.config.latency_mode);
 }
-static const char *const AWAY_DETAILS[VITA_LATENCY_MODE_COUNT + 1] = {
-    "Three quarters of Latency Mode", "", "", "", "", "", "", ""};
-static const PickerTag AWAY_TAGS[VITA_LATENCY_MODE_COUNT + 1] = {TAG_RECOMMENDED};
+static const char *const AWAY_DETAILS[VITA_AWAY_BITRATE_COUNT + 1] = {
+    "Three quarters of Bitrate at home"};
+static const PickerTag AWAY_TAGS[VITA_AWAY_BITRATE_COUNT + 1] = {TAG_RECOMMENDED};
 static const SettingPicker AWAY_PICKER = {
-    VITA_LATENCY_MODE_COUNT + 1,     away_current, away_label, AWAY_DETAILS, AWAY_TAGS,
+    VITA_AWAY_BITRATE_COUNT + 1,     away_current, away_label, AWAY_DETAILS, AWAY_TAGS,
     "When playing over the Internet"};
 
 static int fps_current(void) {
@@ -300,8 +354,6 @@ static void network_alerts_change(int step) {
   (void)step;
   context.config.show_network_indicator = !context.config.show_network_indicator;
   ui_settings_persist_config();
-  if (!context.config.show_network_indicator)
-    vitavideo_hide_poor_net_indicator();
 }
 
 static bool exit_hint_is_on(void) {
@@ -347,32 +399,24 @@ static void background_change(int step) {
 }
 
 static const char *display_mode_text(void) {
-  switch (context.config.display_mode) {
-    case VITA_DISPLAY_MODE_SMOOTH:
-      return "Smooth";
-    case VITA_DISPLAY_MODE_LOWEST:
-      return "Lowest Latency";
-    default:
-      return "Current";
-  }
+  return ui_label_display_mode(context.config.display_mode);
 }
 
 /* VitaPlay beta 1: the UI thread reads the mode on every stream pass, so storing it applies it. */
 static void display_mode_change(int step) {
   context.config.display_mode =
       wrap_index(context.config.display_mode, step, VITA_DISPLAY_MODE_COUNT);
-  ui_settings_persist_config();
+  keep_custom_profile();
 }
 
 static int display_mode_current(void) {
   return context.config.display_mode;
 }
 static const char *display_mode_label(int i) {
-  return i == VITA_DISPLAY_MODE_SMOOTH   ? "Smooth"
-         : i == VITA_DISPLAY_MODE_LOWEST ? "Lowest Latency"
-                                         : "Current";
+  return ui_label_display_mode(i);
 }
 static const char *const DISPLAY_MODE_DETAILS[VITA_DISPLAY_MODE_COUNT] = {
+    [VITA_DISPLAY_MODE_CURRENT] = "As the original app did",
     [VITA_DISPLAY_MODE_SMOOTH] = "Every picture, one per refresh",
     [VITA_DISPLAY_MODE_LOWEST] = "The newest picture at once",
 };
@@ -654,6 +698,56 @@ static void resend_inputs_change(int step) {
   ui_settings_persist_config();
 }
 
+/* VitaPlay 0.1.29 */
+static bool skip_repeats_is_on(void) {
+  return context.config.skip_repeats;
+}
+
+static void skip_repeats_change(int step) {
+  (void)step;
+  context.config.skip_repeats = !context.config.skip_repeats;
+  ui_settings_persist_config();
+}
+
+static bool connect_at_launch_is_on(void) {
+  return context.config.connect_at_launch;
+}
+
+static void connect_at_launch_change(int step) {
+  (void)step;
+  context.config.connect_at_launch = !context.config.connect_at_launch;
+  ui_settings_persist_config();
+}
+
+static bool console_keyboard_is_on(void) {
+  return context.config.console_keyboard;
+}
+
+static void console_keyboard_change(int step) {
+  (void)step;
+  context.config.console_keyboard = !context.config.console_keyboard;
+  ui_settings_persist_config();
+}
+
+/* How many of the options under test are on, for Advanced's Test options row. */
+static const char *tests_text(void) {
+  static char text[16];
+  const VitaChiakiConfig *c = &context.config;
+  const int on = c->late_packet_wait + c->smooth_late_draw + c->skip_repeats + c->decoder_catchup +
+                 c->extend_damage_reports + c->fast_connect + c->resend_inputs +
+                 c->console_keyboard;
+  if (on == 0)
+    return "All off";
+  snprintf(text, sizeof(text), "%d on", on);
+  return text;
+}
+
+static void open_tests(void);
+
+static const char *version_text(void) {
+  return ui_update_state_text();
+}
+
 /* VitaPlay beta 3 (streaming.md 14.1): which losses the congestion reports pass on. */
 static const char *loss_reports_text(void) {
   return ui_label_loss_reports(context.config.loss_reports);
@@ -754,8 +848,7 @@ static void read_network(void) {
   if (rssi < 0)
     snprintf(s_vita_wifi, sizeof(s_vita_wifi), "Unknown");
   else if (channel)
-    snprintf(s_vita_wifi, sizeof(s_vita_wifi), "%d %% \xC2\xB7 ch %u%s", rssi, channel,
-             channel >= 32 ? " \xC2\xB7 5 GHz" : "");
+    snprintf(s_vita_wifi, sizeof(s_vita_wifi), "%d %% \xC2\xB7 ch %u", rssi, channel);
   else
     snprintf(s_vita_wifi, sizeof(s_vita_wifi), "%d %%", rssi);
 }
@@ -852,7 +945,9 @@ static const char *psn_description(void) {
   if (psn_auth_device_login_active())
     return "Finish on your phone, then paste the address of the page you land on.";
   if (psn_signed_in())
-    return "Signed in. Your consoles can be reached over the Internet. Cross refreshes them.";
+    return context.config.psn_remoteplay_enabled
+               ? "Signed in. Your consoles can be reached over the Internet. Cross refreshes them."
+               : "Signed in. Turn Play over the Internet on to reach your consoles from afar.";
   return "Sign in once with your phone to play away from home. Your password never goes "
          "through the Vita.";
 }
@@ -929,77 +1024,76 @@ static const char *account_typed_text(void) {
 
 static const char TIP_AWAY[] = "If the picture often freezes far from home, choose one step lower.";
 
-static const SettingDef VIDEO_ROWS[] = {
-    {"Quality Preset", UI_SETTING_CHOICE,
+static const SettingDef STREAM_ROWS[] = {
+    {"Profile", UI_SETTING_CHOICE,
+     "One choice sets the five rows below. Smooth: 8 Mbit/s, every picture. Lowest latency: 6 "
+     "Mbit/s, the newest picture at once. Weak Wi-Fi: 3.5 Mbit/s. Change a row, and the profile "
+     "becomes Custom.",
+     NULL, profile_text, profile_change, .picker = &PROFILE_PICKER},
+    {"Quality", UI_SETTING_CHOICE,
      "Video resolution asked of the console. 540p is the Vita's own screen: shown pixel for "
-     "pixel, faster to decode and quicker to recover after a loss. 1080p is limited to 30 FPS.",
+     "pixel, faster to decode and quicker to recover after a loss. 1080p is limited to 30 fps.",
      NULL, quality_text, quality_change, .picker = &QUALITY_PICKER},
-    {"FPS Target", UI_SETTING_CHOICE, "Frame rate asked of the console.", NULL, fps_text,
+    {"Frame rate", UI_SETTING_CHOICE, "Frame rate asked of the console.", NULL, fps_text,
      fps_change, fps_is_locked, FPS_LOCK_TAG,
-     "Fixed at 30 FPS at 1080p. The Vita cannot decode 1080p any faster, and above about 42 FPS "
-     "the picture falls further behind. Choose 720p for 60 FPS.",
+     "Fixed at 30 fps at 1080p. The Vita cannot decode 1080p any faster, and above about 42 fps "
+     "the picture falls further behind. Choose 720p for 60 fps.",
      .picker = &FPS_PICKER},
-    {"Latency Mode", UI_SETTING_CHOICE,
-     "Bitrate on your local network. Higher looks better but needs a stronger Wi-Fi.", NULL,
-     latency_text, latency_change, .picker = &LATENCY_PICKER, .side = SIDE_BITRATE},
-    {"Away Bitrate", UI_SETTING_CHOICE,
-     "Bitrate asked of the PS5 when you play over the Internet. Auto uses three quarters of "
-     "Latency Mode.",
+    {"Bitrate at home", UI_SETTING_CHOICE,
+     "Bitrate on your home network. Higher looks better, with fewer blocks in dark or smoky "
+     "scenes, but needs a stronger Wi-Fi.",
+     NULL, latency_text, latency_change, .picker = &LATENCY_PICKER, .side = SIDE_BITRATE},
+    {"Bitrate away", UI_SETTING_CHOICE,
+     "Bitrate asked of the console when you play over the Internet. Auto uses three quarters of "
+     "Bitrate at home, 10 Mbit/s at most.",
      NULL, away_text, away_change, .picker = &AWAY_PICKER, .side = SIDE_BITRATE, .tip = TIP_AWAY},
-    {"Display Mode", UI_SETTING_CHOICE,
-     "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest Latency: the "
-     "newest picture at once. Current: as VitaRPS5 did. Also in the stream menu.",
+    {"Display", UI_SETTING_CHOICE,
+     "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest latency: the "
+     "newest picture at once. Also in the stream menu.",
      NULL, display_mode_text, display_mode_change, .picker = &DISPLAY_MODE_PICKER},
-    {"Fill Screen", UI_SETTING_TOGGLE, "Stretch the picture to fill the whole screen.",
+    {"Fill screen", UI_SETTING_TOGGLE, "Stretch the picture to fill the whole screen.",
      fill_screen_is_on, NULL, fill_screen_change},
+    {"Connect at launch", UI_SETTING_TOGGLE,
+     "Go straight to the console you played last when VitaPlay opens. Any button stays on Home. "
+     "The LiveArea's Connect button does the same once.",
+     connect_at_launch_is_on, NULL, connect_at_launch_change},
+};
+
+static const SettingDef ON_SCREEN_ROWS[] = {
     {"Statistics", UI_SETTING_CHOICE,
      "Figures over the stream. Light: pictures shown, the real delay and the bitrate. Full: also "
      "the round trip, the damaged pictures and the Wi-Fi. Also in the stream menu.",
      NULL, stats_text, stats_change, .picker = &STATS_PICKER},
-};
-
-static const SettingDef NETWORK_ROWS[] = {
-    {"Auto Discovery", UI_SETTING_TOGGLE,
-     "Find consoles on your network automatically. Takes effect the next time the app starts.",
-     auto_discovery_is_on, NULL, auto_discovery_change},
-    {"This Vita", UI_SETTING_INFO, "The Vita's address on the network it is connected to.", NULL,
-     vita_ip_text},
-    {"Wi-Fi", UI_SETTING_INFO,
-     "The Vita's Wi-Fi signal and channel. Below 50 % the picture freezes more: come closer to "
-     "the box.",
-     NULL, vita_wifi_text},
-};
-
-static const SettingDef DISPLAY_ROWS[] = {
-    {"Show Network Alerts", UI_SETTING_TOGGLE, "Show a badge when the connection becomes unstable.",
+    {"Alerts during the game", UI_SETTING_TOGGLE,
+     "Say why the picture suffers (weak Wi-Fi, slow Internet, the console late) and when the "
+     "battery is at 15 %.",
      network_alerts_is_on, NULL, network_alerts_change},
-    {"Show Stream Menu Hint", UI_SETTING_TOGGLE,
+    {"Stream menu reminder", UI_SETTING_TOGGLE,
      "Show how to open the stream menu (L + R + Start) when the stream starts.", exit_hint_is_on,
      NULL, exit_hint_change},
-    {"Show Button Hints", UI_SETTING_TOGGLE, "Show the button hints along the bottom of menus.",
+    {"Button hints", UI_SETTING_TOGGLE, "Show the button hints along the bottom of the menus.",
      button_hints_is_on, NULL, button_hints_change},
 };
 
 static const SettingDef CONTROLLER_ROWS[] = {
-    {"Button Layout", UI_SETTING_CHOICE,
+    {"Button layout", UI_SETTING_CHOICE,
      "Which of your three layouts the stream uses: buttons, and the front and rear touchpads.",
      NULL, preset_text, preset_change, .picker = &PRESET_PICKER, .side = SIDE_CONTROLLER},
-    {"Edit Layout", UI_SETTING_ACTION,
-     "Change what each button and each touch zone sends to the console, on the full controller "
-     "page.",
-     .open = edit_layout_open, .hint = "Edit", .side = SIDE_CONTROLLER},
+    {"Edit layout", UI_SETTING_ACTION,
+     "Change what each button and each touch zone sends to the console.", .open = edit_layout_open,
+     .hint = "Edit", .side = SIDE_CONTROLLER},
     {"Microphone", UI_SETTING_TOGGLE,
      "Send the Vita microphone to the console. Takes effect the next time a stream starts.",
      microphone_is_on, NULL, microphone_change},
-    {"Mic Button On Screen", UI_SETTING_TOGGLE,
+    {"Mic button on screen", UI_SETTING_TOGGLE,
      "Show a small mic button at the bottom of the stream. Tap it to mute or unmute. It stays "
      "faint until you touch it.",
      mic_button_is_on, NULL, mic_button_change, .is_disabled = mic_button_is_disabled,
      .disabled_description = "Turn Microphone on to use this. Your choice is kept."},
-    {"Motion Deadband", UI_SETTING_TOGGLE,
-     "Ignore small movements of the motion sensor. Applies from the next stream.",
+    {"Steady motion sensor", UI_SETTING_TOGGLE,
+     "Ignore the smallest movements of the motion sensor. Applies from the next stream.",
      motion_deadband_is_on, NULL, motion_deadband_change},
-    {"Circle Confirms", UI_SETTING_TOGGLE,
+    {"Circle confirms", UI_SETTING_TOGGLE,
      "Use Circle to confirm and Cross to go back, on every screen.", circle_confirm_is_on, NULL,
      circle_confirm_change},
 };
@@ -1022,16 +1116,26 @@ static const SettingDef ACCOUNT_ROWS[] = {
      .description_text = psn_description, .run = psn_row_run, .side = SIDE_PSN},
     {"Account ID", UI_SETTING_CHOICE, NULL, NULL, ui_profile_account_source_text,
      ui_profile_account_change_source, .description_text = ui_profile_account_source_description},
-    {"Typed Account ID", UI_SETTING_ACTION, NULL, NULL, account_typed_text,
+    {"Typed account ID", UI_SETTING_ACTION, NULL, NULL, account_typed_text,
      .description_text = ui_profile_account_manual_description, .visible = account_typed_visible,
      .run = ui_profile_account_edit_manual, .hint = "Type"},
-    {"Read Account ID Again", UI_SETTING_ACTION, NULL, NULL, NULL,
+    {"Read account ID again", UI_SETTING_ACTION, NULL, NULL, NULL,
      .description_text = ui_profile_account_refresh_description, .visible = account_reread_visible,
      .run = refresh_account_id, .hint = "Read"},
     {"Play over the Internet", UI_SETTING_TOGGLE,
      "Reach your consoles over the Internet with your PlayStation Network account.",
      psn_internet_is_on, NULL, psn_internet_change},
-    {"Sign Out", UI_SETTING_ACTION, "Remove the saved PlayStation Network sign-in from this Vita.",
+    {"Find consoles", UI_SETTING_TOGGLE,
+     "Look for the consoles of this network. Takes effect the next time VitaPlay opens. Off, a "
+     "console is added by its IP address.",
+     auto_discovery_is_on, NULL, auto_discovery_change},
+    {"Wi-Fi", UI_SETTING_INFO,
+     "The Vita's Wi-Fi signal and channel. Below 50\xC2\xA0% the picture freezes more: come "
+     "closer to the box.",
+     NULL, vita_wifi_text},
+    {"This Vita", UI_SETTING_INFO, "The Vita's address on the network it is connected to.", NULL,
+     vita_ip_text},
+    {"Sign out", UI_SETTING_ACTION, "Remove the saved PlayStation Network sign-in from this Vita.",
      .visible = psn_signed_in, .run = psn_sign_out, .hint = "Sign out", .confirm_twice = true},
 };
 
@@ -1044,82 +1148,108 @@ static const SettingDef APPEARANCE_ROWS[] = {
     {"Animations", UI_SETTING_TOGGLE,
      "Let the background move. Off holds it still. Nothing moves during a stream either way.",
      animation_is_on, NULL, animation_change},
-    {"Navigation Sounds", UI_SETTING_TOGGLE,
+    {"Menu sounds", UI_SETTING_TOGGLE,
      "Short, quiet sounds when you move, open and go back in the menus. Never during a stream.",
      ui_sounds_is_on, NULL, ui_sounds_change},
 };
 
 static const SettingDef ADVANCED_ROWS[] = {
-    {"Long Decode Queue", UI_SETTING_TOGGLE,
-     "Let up to 1 s of frames wait for the decoder, so the frames of a Wi-Fi freeze are not thrown "
-     "away. Applies from the next stream.",
-     long_queue_is_on, NULL, long_queue_change},
-    {"Spaced Decoder Calls", UI_SETTING_TOGGLE,
-     "Feed the decoder at least 10 ms apart unless 3 frames wait. The decoder then keeps fewer "
-     "pictures back.",
-     spaced_calls_is_on, NULL, spaced_calls_change},
-    {"Two-Step Decoder (Test)", UI_SETTING_TOGGLE,
-     "At 720p and below, take each picture out as soon as it is ready. Falls back to the usual "
-     "decoder if refused. From the next stream; restart VitaPlay after turning it off.",
-     two_step_is_on, NULL, two_step_change},
-    {"Loss Reports", UI_SETTING_CHOICE,
+    {"Motion during loss", UI_SETTING_TOGGLE,
+     "Keep the picture moving while packets are lost, with artifacts until a clean picture. Off, "
+     "it freezes instead.",
+     motion_during_loss_is_on, NULL, motion_during_loss_change},
+    {"Loss reports", UI_SETTING_CHOICE,
      "What VitaPlay tells the PS5 about lost packets. The PS5 lowers its bitrate on each report "
      "and raises it slowly; Sustained only hides short Wi-Fi accidents. Also in the stream menu.",
      NULL, loss_reports_text, loss_reports_change, .picker = &LOSS_REPORTS_PICKER},
-    {"Auto Relaunch", UI_SETTING_TOGGLE,
+    {"Auto relaunch", UI_SETTING_TOGGLE,
      "Reconnect when the PS5 has kept its bitrate under the threshold below for 60 s while the "
-     "Wi-Fi is fine (signal 50 % or more, under 0.5 % loss). At most once every 5 minutes.",
+     "Wi-Fi is fine (signal 50\xC2\xA0% or more, under 0.5\xC2\xA0% loss). At most once every 5 "
+     "minutes.",
      auto_relaunch_is_on, NULL, auto_relaunch_change},
-    {"Auto Relaunch Threshold", UI_SETTING_CHOICE,
-     "Auto Relaunch reconnects when the PS5's bitrate stays under this share of its start. "
+    {"Auto relaunch threshold", UI_SETTING_CHOICE,
+     "Auto relaunch reconnects when the PS5's bitrate stays under this share of its start. "
      "60 and 70 % relaunch sooner.",
-     NULL, relaunch_pct_text, relaunch_pct_change, .picker = &RELAUNCH_PCT_PICKER},
-    {"Heartbeat Reply", UI_SETTING_TOGGLE,
-     "Answer the PS5's heartbeats at once, so it measures the real round trip (4 ms instead of "
-     "about 100 at home). Its bitrate then holds better.",
-     heartbeat_reply_is_on, NULL, heartbeat_reply_change},
-    {"Smooth Catch-up", UI_SETTING_TOGGLE,
-     "In Smooth, drop the oldest picture when two have waited for 20 refreshes in a row, so the "
-     "picture does not stay one refresh late.",
-     smooth_catchup_is_on, NULL, smooth_catchup_change},
-    {"Faster Input", UI_SETTING_TOGGLE,
-     "Send button and stick changes 4 ms apart at least, instead of 8.", faster_input_is_on, NULL,
-     faster_input_change},
-    {"Late Packet Wait", UI_SETTING_TOGGLE,
+     NULL, relaunch_pct_text, relaunch_pct_change, .picker = &RELAUNCH_PCT_PICKER,
+     .visible = auto_relaunch_is_on},
+    {"Session log", UI_SETTING_TOGGLE,
+     "Write what happens during a session on the memory card, to find out why something went "
+     "wrong. It holds no address of yours.",
+     logging_is_on, NULL, logging_change},
+    {"Send logs to a phone", UI_SETTING_ACTION,
+     "Show a code to scan with a phone on the same Wi-Fi: its browser lists the logs, and a touch "
+     "saves one. Nothing to install.",
+     .run = ui_log_share_open, .hint = "Open"},
+    {"Check for updates", UI_SETTING_ACTION,
+     "Look on GitHub for a newer VitaPlay, download it on this Vita and say how to install it.",
+     NULL, version_text, .run = ui_update_check_now, .hint = "Check"},
+    {"Test options", UI_SETTING_ACTION,
+     "What is being measured before it becomes the default, or not: change one at a time.", NULL,
+     tests_text, .run = open_tests, .hint = "Open"},
+};
+
+/* VitaPlay 0.1.29: the options under test, and the older ones a measurement settled, on a page of
+ * their own: a player never needs them. */
+static const SettingDef TEST_ROWS[] = {
+    {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",
      late_packet_wait_is_on, NULL, late_packet_wait_change},
-    {"Extend Damage Reports", UI_SETTING_TOGGLE,
-     "With Motion During Loss, tell the PS5 again after 0.5 s that the picture is still damaged, "
-     "so it sends a clean one sooner.",
-     extend_damage_reports_is_on, NULL, extend_damage_reports_change},
-    {"Smooth Late Draw", UI_SETTING_TOGGLE,
+    {"Smooth late draw", UI_SETTING_TOGGLE,
      "In Smooth, draw each picture just before the screen refresh instead of right after the "
-     "previous one, so it does not wait behind it. About 15 ms less delay.",
+     "previous one, so it does not wait behind it. About 15 ms less delay. Needs the two-step "
+     "decoder.",
      smooth_late_draw_is_on, NULL, smooth_late_draw_change},
-    {"Decoder Catch-up", UI_SETTING_TOGGLE,
+    {"Skip repeated pictures", UI_SETTING_TOGGLE,
+     "In Smooth, a game that runs at 30 fps sends each picture twice: show it once, without "
+     "queueing its copy. Less delay in those games, but less even motion.",
+     skip_repeats_is_on, NULL, skip_repeats_change},
+    {"Decoder catch-up", UI_SETTING_TOGGLE,
      "With the two-step decoder, when the decoder stays one picture behind after a burst, skip "
      "one picture to catch up. About 8 ms less delay.",
      decoder_catchup_is_on, NULL, decoder_catchup_change},
-    {"Faster Internet Connect", UI_SETTING_TOGGLE,
-     "Over the Internet, skip searches that already failed on this network, ask first the "
-     "servers that answered, and open the stream without a 5 s wait.",
+    {"Extend damage reports", UI_SETTING_TOGGLE,
+     "With Motion during loss, tell the PS5 again after 0.5 s that the picture is still damaged, "
+     "so it sends a clean one sooner.",
+     extend_damage_reports_is_on, NULL, extend_damage_reports_change},
+    {"Faster Internet connect", UI_SETTING_TOGGLE,
+     "Through PlayStation, skip searches that already failed on this network, ask first the "
+     "servers that answered, and keep one connection to Sony for every request.",
      fast_connect_is_on, NULL, fast_connect_change},
-    {"Resend Inputs", UI_SETTING_TOGGLE,
+    {"Resend inputs", UI_SETTING_TOGGLE,
      "Send each press and release again 20, 50, 100 and 200 ms later, numbered so the PS5 "
      "applies it once. A lost release no longer leaves a button held.",
      resend_inputs_is_on, NULL, resend_inputs_change},
-    {"Frame Records", UI_SETTING_TOGGLE,
-     "Write one line per frame in the session log. Turn off to measure what the log costs.",
+    {"Keyboard for the PS5", UI_SETTING_TOGGLE,
+     "When a game or the PS5 waits for text, open the Vita's keyboard. From the next stream.",
+     console_keyboard_is_on, NULL, console_keyboard_change},
+    {"Long decode queue", UI_SETTING_TOGGLE,
+     "Let up to 1 s of pictures wait for the decoder, so those of a Wi-Fi freeze are not thrown "
+     "away. On by default. Applies from the next stream.",
+     long_queue_is_on, NULL, long_queue_change},
+    {"Spaced decoder calls", UI_SETTING_TOGGLE,
+     "Feed the decoder at least 10 ms apart unless 3 pictures wait. Off by default.",
+     spaced_calls_is_on, NULL, spaced_calls_change},
+    {"Two-step decoder", UI_SETTING_TOGGLE,
+     "At 720p and below, take each picture out as soon as it is ready. On by default. From the "
+     "next stream; restart VitaPlay after turning it off.",
+     two_step_is_on, NULL, two_step_change},
+    {"Heartbeat reply", UI_SETTING_TOGGLE,
+     "Answer the PS5's heartbeats at once, so it measures the real round trip. On by default.",
+     heartbeat_reply_is_on, NULL, heartbeat_reply_change},
+    {"Smooth catch-up", UI_SETTING_TOGGLE,
+     "In Smooth, drop the oldest picture when two have waited for 20 refreshes in a row. On by "
+     "default.",
+     smooth_catchup_is_on, NULL, smooth_catchup_change},
+    {"Faster input", UI_SETTING_TOGGLE,
+     "Send button and stick changes 4 ms apart at least, instead of 8. On by default.",
+     faster_input_is_on, NULL, faster_input_change},
+    {"Lower bitrate after a loss", UI_SETTING_TOGGLE,
+     "Limit the bitrate when the stream restarts after packet loss. On by default.",
+     clamp_restart_is_on, NULL, clamp_restart_change},
+    {"Picture by picture log", UI_SETTING_TOGGLE,
+     "Write one line per picture in the session log. On by default; off measures what it costs.",
      frame_records_is_on, NULL, frame_records_change},
-    {"Clamp Soft Restart Bitrate", UI_SETTING_TOGGLE,
-     "Limit the bitrate when the stream restarts after packet loss.", clamp_restart_is_on, NULL,
-     clamp_restart_change},
-    {"Motion During Loss", UI_SETTING_TOGGLE,
-     "Experimental. Keep motion going while packets are lost. May show visual artifacts.",
-     motion_during_loss_is_on, NULL, motion_during_loss_change},
-    {"Enable Logging", UI_SETTING_TOGGLE, "Write diagnostic logs on the Vita for troubleshooting.",
-     logging_is_on, NULL, logging_change},
 };
 
 typedef struct setting_tab_t {
@@ -1130,19 +1260,19 @@ typedef struct setting_tab_t {
 
 #define ROWS_OF(t) (t), (int)(sizeof(t) / sizeof((t)[0]))
 static const SettingTab TABS[UI_SETTINGS_TAB_COUNT] = {
-    [UI_SETTINGS_TAB_VIDEO] = {"Video", ROWS_OF(VIDEO_ROWS)},
-    [UI_SETTINGS_TAB_NETWORK] = {"Network", ROWS_OF(NETWORK_ROWS)},
-    [UI_SETTINGS_TAB_DISPLAY] = {"Display", ROWS_OF(DISPLAY_ROWS)},
-    [UI_SETTINGS_TAB_CONTROLLER] = {"Controller", ROWS_OF(CONTROLLER_ROWS)},
+    [UI_SETTINGS_TAB_STREAM] = {"Stream", ROWS_OF(STREAM_ROWS)},
+    [UI_SETTINGS_TAB_ON_SCREEN] = {"On screen", ROWS_OF(ON_SCREEN_ROWS)},
     [UI_SETTINGS_TAB_ACCOUNT] = {"Account", ROWS_OF(ACCOUNT_ROWS)},
     [UI_SETTINGS_TAB_APPEARANCE] = {"Appearance", ROWS_OF(APPEARANCE_ROWS)},
     [UI_SETTINGS_TAB_ADVANCED] = {"Advanced", ROWS_OF(ADVANCED_ROWS)},
+    [UI_SETTINGS_TAB_CONTROLLER] = {"Controller", ROWS_OF(CONTROLLER_ROWS)},
+    [UI_SETTINGS_TAB_TESTS] = {"Test options", ROWS_OF(TEST_ROWS)},
 };
 
 /* The quick settings sheet (mock-up 2): five rows of the tables above, renamed for the console. */
 static const SettingDef QUICK_ROWS[] = {
-    {"Quality", UI_SETTING_CHOICE, NULL, NULL, quality_text, quality_change,
-     .picker = &QUALITY_PICKER},
+    {"Profile", UI_SETTING_CHOICE, NULL, NULL, profile_text, profile_change,
+     .picker = &PROFILE_PICKER},
     {"Bitrate at home", UI_SETTING_CHOICE, NULL, NULL, latency_text, latency_change,
      .picker = &LATENCY_PICKER},
     {"Bitrate away", UI_SETTING_CHOICE, NULL, NULL, away_text, away_change, .picker = &AWAY_PICKER},
@@ -1162,6 +1292,8 @@ static const char HINT_CHOOSE[] = "Choose";
 static const char HINT_BACK[] = "Back";
 static const char HINT_CLOSE[] = "Close";
 static const char HINT_TABS[] = "Tabs";
+static const char HINT_ADVANCED[] = "Advanced";
+static const char HINT_STOP[] = "Stop";
 static const char HINT_SECTIONS[] = "Sections";
 static const char HINT_ALL[] = "All settings";
 static const char HINT_CANCEL_SIGNIN[] = "Cancel sign-in";
@@ -1223,6 +1355,13 @@ static bool row_is_disabled(const SettingDef *def) {
 
 static bool row_is_locked(const SettingDef *def) {
   return def->is_locked && def->is_locked();
+}
+
+/* Advanced, Test options: the page of the tests, whose Back returns to Advanced. */
+static void open_tests(void) {
+  s_tab = UI_SETTINGS_TAB_TESTS;
+  s_focus[s_tab] = 0;
+  s_first[s_tab] = 0;
 }
 
 static void build_rows(void) {
@@ -1336,7 +1475,7 @@ void ui_settings_set_page(UiSettingsPage page) {
     s_settings_tab = s_tab;
     s_tab = UI_SETTINGS_TAB_CONTROLLER;
   } else {
-    s_tab = s_settings_tab;
+    s_tab = s_settings_tab < UI_SETTINGS_BAR_TABS ? s_settings_tab : UI_SETTINGS_TAB_ADVANCED;
   }
   s_controller_page = controller;
   s_picker_open = false;
@@ -1345,7 +1484,7 @@ void ui_settings_set_page(UiSettingsPage page) {
 
 void ui_settings_open(int tab) {
   if (tab < 0 || tab >= UI_SETTINGS_TAB_COUNT)
-    tab = UI_SETTINGS_TAB_VIDEO;
+    tab = UI_SETTINGS_TAB_STREAM;
   if (tab == UI_SETTINGS_TAB_CONTROLLER) {
     ui_settings_set_page(UI_SETTINGS_PAGE_CONTROLLER);
   } else {
@@ -1368,9 +1507,10 @@ bool ui_settings_poll(void) {
  * The page: drawing
  * ============================================================================ */
 
-/* 0.1.27: six tabs in Inter 18, the side menu's size; Controller is a section of Home now. */
+/* 0.1.29: five tabs in Inter 18, the side menu's size. Controller is a section of Home, and the
+ * tests open from Advanced. */
 static bool tab_in_bar(int t) {
-  return t != UI_SETTINGS_TAB_CONTROLLER;
+  return t >= 0 && t < UI_SETTINGS_BAR_TABS;
 }
 
 static void draw_tabs(int dy, bool focused) {
@@ -1463,7 +1603,7 @@ static void draw_bitrate_lines(int x, int right, int y) {
 /* 0.1.27: the card's Vita is VitaRPS5's drawing reduced ahead of time to the card's width, its
  * lines thickened before the reduction (vita/res/assets/controller_card.png, 296 x 134, white on
  * transparent), and drawn pixel for pixel. Scaled down at run time it broke into dots (seen
- * on 0.1.26). The Edit Layout page keeps the full-size drawing. */
+ * on 0.1.26). The Edit layout page keeps the full-size drawing. */
 static vita2d_texture *s_card_art = NULL;
 static bool s_card_art_tried = false;
 
@@ -1487,7 +1627,7 @@ static void draw_controller_card(UiRect c, int x, int right) {
     ui_diagram_render(&s_diagram, x, c.y + 104, w, h);
   }
   char line[64];
-  snprintf(line, sizeof(line), "%s \xC2\xB7 edit it with Edit Layout", preset_text());
+  snprintf(line, sizeof(line), "%s \xC2\xB7 edit it with Edit layout", preset_text());
   ui_text_draw_face_centered_v(UI_FACE_T14, x, c.y + 104 + h + 12, 20, UI_TEXT_3, line);
 }
 
@@ -1507,6 +1647,10 @@ static void draw_card(int dy, bool focused) {
     return;
   const UiRect c = {UI_HM_SIDE_X, UI_HM_BODY_Y + dy, UI_HM_SIDE_W, UI_HM_SIDE_H};
   ui_kit_side_card(c);
+  if (ui_log_share_is_open()) {
+    ui_log_share_draw(c);
+    return;
+  }
   const SettingDef *def = focused_def();
   const int x = c.x + UI_HM_SIDE_PAD, right = c.x + c.w - UI_HM_SIDE_PAD;
   update_texts(def, right - x);
@@ -1560,6 +1704,10 @@ void ui_settings_page_draw(bool focused, int dy) {
     for (int t = 0; t < UI_SETTINGS_TAB_COUNT; t++)
       s_tab_hit[t] = (UiRect){0, 0, 0, 0};
     ui_kit_title(TABS[UI_SETTINGS_TAB_CONTROLLER].name, dy);
+  } else if (s_tab == UI_SETTINGS_TAB_TESTS) {
+    for (int t = 0; t < UI_SETTINGS_TAB_COUNT; t++)
+      s_tab_hit[t] = (UiRect){0, 0, 0, 0};
+    ui_kit_title("Advanced \xE2\x80\xBA Test options", dy);
   } else {
     draw_tabs(dy, focused);
   }
@@ -1741,8 +1889,7 @@ static void picker_input(const UiInput *in) {
 }
 
 static void set_tab(int tab) {
-  if (s_controller_page || tab < 0 || tab >= UI_SETTINGS_TAB_COUNT || tab == s_tab ||
-      !tab_in_bar(tab))
+  if (s_controller_page || s_tab == UI_SETTINGS_TAB_TESTS || tab == s_tab || !tab_in_bar(tab))
     return;
   s_tab = tab;
   s_armed = NULL;
@@ -1771,6 +1918,16 @@ UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next) {
   build_rows();
   if (s_picker_open) {
     picker_input(in);
+    return UI_SETTINGS_STAY;
+  }
+  /* The logs' card keeps the page until Stop, or a touch outside it. */
+  if (ui_log_share_is_open()) {
+    const UiRect card = {UI_HM_SIDE_X, UI_HM_BODY_Y, UI_HM_SIDE_W, UI_HM_SIDE_H};
+    if ((in->pressed & UI_BTN_CANCEL) ||
+        (ui_touch_tap(in) && !ui_rect_contains(card, in->touch.x, in->touch.y))) {
+      ui_sound_play(UI_SOUND_BACK);
+      ui_log_share_close();
+    }
     return UI_SETTINGS_STAY;
   }
   const SettingDef *def = focused_def();
@@ -1807,9 +1964,9 @@ UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next) {
   }
   /* L and R step through the tabs in the bar (Home handles them on the Controller page). */
   if (in->pressed & UI_BTN_L)
-    set_tab(tab_in_bar(s_tab - 1) ? s_tab - 1 : s_tab - 2);
+    set_tab(s_tab - 1);
   if (in->pressed & UI_BTN_R)
-    set_tab(tab_in_bar(s_tab + 1) ? s_tab + 1 : s_tab + 2);
+    set_tab(s_tab + 1);
   if (psn_login && (in->pressed & UI_BTN_CLEAR)) {
     psn_auth_cancel_device_login();
     return UI_SETTINGS_STAY;
@@ -1825,6 +1982,10 @@ UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next) {
   if (in->pressed & (UI_BTN_CANCEL | UI_BTN_LEFT)) {
     s_armed = NULL;
     ui_sound_play(UI_SOUND_BACK);
+    if (s_tab == UI_SETTINGS_TAB_TESTS) {
+      s_tab = UI_SETTINGS_TAB_ADVANCED;
+      return UI_SETTINGS_STAY;
+    }
     return UI_SETTINGS_BACK;
   }
   return UI_SETTINGS_STAY;
@@ -1832,6 +1993,10 @@ UiSettingsResult ui_settings_page_input(const UiInput *in, UIScreenType *next) {
 
 int ui_settings_page_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   int n = 0;
+  if (ui_log_share_is_open()) {
+    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_STOP};
+    return n;
+  }
   if (s_picker_open) {
     out[n++] = (UiHintItem){.action = UI_BTN_CONFIRM, .label = HINT_CHOOSE};
     out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
@@ -1847,6 +2012,10 @@ int ui_settings_page_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   }
   if (def && def->side == SIDE_PSN && psn_auth_device_login_active())
     out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = HINT_CANCEL_SIGNIN};
+  if (s_tab == UI_SETTINGS_TAB_TESTS) {
+    out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_ADVANCED};
+    return n;
+  }
   out[n++] = (UiHintItem){.action = UI_BTN_CANCEL, .label = HINT_BACK};
   out[n++] = (UiHintItem){.action = UI_BTN_L | UI_BTN_R,
                           .label = s_controller_page ? HINT_SECTIONS : HINT_TABS};
@@ -1958,13 +2127,12 @@ const char *ui_settings_summary(bool internet) {
   const bool fps30 = host_resolution_forces_30fps(context.config.resolution) ||
                      context.config.fps == CHIAKI_VIDEO_FPS_PRESET_30;
   const unsigned tenths = (unsigned)((kbps + 50u) / 100u);
+  char rate[16];
   if (tenths % 10u == 0)
-    snprintf(text, sizeof(text), "%s \xC2\xB7 %s fps \xC2\xB7 %u Mbit/s \xC2\xB7 %s",
-             ui_label_resolution(context.config.resolution), fps30 ? "30" : "60", tenths / 10u,
-             display_mode_text());
+    snprintf(rate, sizeof(rate), "%u", tenths / 10u);
   else
-    snprintf(text, sizeof(text), "%s \xC2\xB7 %s fps \xC2\xB7 %u.%u Mbit/s \xC2\xB7 %s",
-             ui_label_resolution(context.config.resolution), fps30 ? "30" : "60", tenths / 10u,
-             tenths % 10u, display_mode_text());
+    snprintf(rate, sizeof(rate), "%u.%u", tenths / 10u, tenths % 10u);
+  snprintf(text, sizeof(text), "%s \xC2\xB7 %s \xC2\xB7 %s fps \xC2\xB7 %s Mbit/s", profile_text(),
+           ui_label_resolution(context.config.resolution), fps30 ? "30" : "60", rate);
   return text;
 }

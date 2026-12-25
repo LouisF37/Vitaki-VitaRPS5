@@ -51,19 +51,24 @@
 #include "host_constants.h"
 #include "host_metrics.h"
 #include "host_quit.h"
+#include "host_route.h"
 #include "mic.h"
+#include "launch_request.h"
 #include "psn_auth.h"
 #include "psn_account_id.h"
 #include "psn_remote.h"
 #include "psn_background_refresh.h"
+#include "stream_keyboard.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_animation.h"
 #include "ui/ui_asset_preload.h"
 #include "ui/ui_background.h"
 #include "ui/ui_draw_stats.h"
 #include "ui/ui_freeze.h"
+#include "ui/ui_keyboard.h"
 #include "ui/ui_list_popup.h"
 #include "ui/ui_mic.h"
+#include "ui/ui_passcode.h"
 #include "ui/ui_pin.h"
 #include "ui/ui_result_popup.h"
 #include "ui/ui_input.h"
@@ -85,7 +90,6 @@
 
 // VitaRPS5 UI textures
 vita2d_texture *symbol_triangle, *symbol_circle, *symbol_ex, *symbol_square;
-vita2d_texture *icon_play, *icon_settings;
 vita2d_texture *vita_rps5_logo;
 
 // Input state (managed by ui_input.c - accessed via pointers for direct manipulation)
@@ -205,10 +209,6 @@ static void load_textures(void) {
   symbol_ex = ui_load_png_linear("app0:/assets/symbol_ex.png");
   symbol_square = ui_load_png_linear("app0:/assets/symbol_square.png");
 
-  // Load the Home category icons
-  icon_play = ui_load_png_linear("app0:/assets/icon_play.png");
-  icon_settings = ui_load_png_linear("app0:/assets/icon_settings.png");
-
   // Controller diagram textures are managed separately by the controller
   // diagram module, so load_textures() does not load them here.
 }
@@ -217,28 +217,6 @@ static void load_textures(void) {
 // LEGACY TOUCH HELPERS
 // ============================================================================
 // TODO: Move to ui_input.c in future cleanup
-
-/**
- * is_touched() - Check if a rectangular region is currently touched
- * @param x: Left edge of region
- * @param y: Top edge of region
- * @param width: Width of region
- * @param height: Height of region
- *
- * Returns true if any active touch point falls within the specified region.
- * This is a legacy helper that should be replaced with ui_input.c functions.
- *
- * Returns: true if region is touched, false otherwise
- */
-bool is_touched(int x, int y, int width, int height) {
-  SceTouchData *tdf = &(context.ui_state.touch_state_front);
-  if (!tdf) {
-    return false;
-  }
-  // TODO: Do the coordinate systems really match?
-  return tdf->report->x > x && tdf->report->x <= x + width && tdf->report->y > y &&
-         tdf->report->y <= y + height;
-}
 
 // is_point_in_circle() and is_point_in_rect() moved to ui_input.c
 
@@ -640,6 +618,9 @@ void init_ui() {
   while (more_work)
     splash_frame(&more_work);
 
+  if (context.config.connect_at_launch)
+    ui_home_request_launch_connect();
+
   s_load_done_us = sceKernelGetProcessTimeWide();
   ui_splash_loading_done();
   while (!ui_splash_ready_to_exit())
@@ -704,20 +685,36 @@ void draw_ui() {
       if (context.active_host && !connection_busy) {
         context.stream.rp_in_use_retry_pending = false;
         context.stream.rp_in_use_retry_used = true;
-        // Restore the PSN-vs-LAN choice snapshotted when the retry was armed
-        // (host_quit.c) -- host_stream() consumes and clears force_psn_holepunch
-        // on every connect attempt, so it must be re-applied here.
-        context.stream.force_psn_holepunch = context.stream.rp_in_use_retry_psn_holepunch;
-        ui_connection_begin(UI_CONNECTION_STAGE_CONNECTING);
-        if (start_connection_thread(context.active_host)) {
+        /* The route that was refused, again. */
+        host_route_repeat(context.stream.rp_in_use_retry_route);
+        ui_connection_begin(UI_CONNECTION_STAGE_CONNECTING, context.stream.rp_in_use_retry_route);
+        if (start_connection_thread(context.active_host))
           screen = UI_SCREEN_TYPE_WAKING;
-        } else {
-          /* Thread never started -- clear the flag so it cannot bleed into
-           * the next connection attempt. */
-          context.stream.force_psn_holepunch = false;
+        else
           ui_connection_cancel();
-        }
       }
+    }
+
+    /* VitaPlay 0.1.29: a session ended before its first picture and the plan has another route
+     * (host_quit.c). The Connecting screen is still up. */
+    if (context.stream.route_retry_pending && !context.stream.session_finalize_pending &&
+        !context.stream.session_init && !ui_state_connection_thread_active() &&
+        sceKernelGetProcessTimeWide() >= context.stream.route_retry_at_us) {
+      context.stream.route_retry_pending = false;
+      if (!context.active_host || !start_connection_thread(context.active_host))
+        ui_connection_cancel();
+    }
+    host_route_ui_tick();
+    ui_passcode_tick();
+    ui_keyboard_tick();
+    static bool was_streaming = false;
+    if (context.stream.is_streaming) {
+      was_streaming = true;
+      stream_keyboard_tick();
+    } else if (was_streaming) {
+      was_streaming = false;
+      stream_keyboard_stop();
+      launch_request_discard();
     }
 
     // --- Hard-fallback recovery connect (GH #272, armed by host_handle_quit_event in
@@ -734,14 +731,12 @@ void draw_ui() {
       if (!context.active_host) {
         host_recovery_abort("no active host for fallback connect");
       } else {
-        // Restores the PSN-vs-LAN choice of the connect that just ended (host_stream()
-        // consumes force_psn_holepunch every call).
-        context.stream.force_psn_holepunch = context.stream.last_connect_used_psn_holepunch;
+        // The route of the connect that just ended, again (host_stream()).
+        host_route_repeat(context.stream.last_route);
         LOGD("Restarting stream after transport/packet-loss fallback attempt %u/%u at %u kbps",
              context.stream.loss_retry_attempts, LOSS_RETRY_MAX_ATTEMPTS,
              context.stream.recovery_bitrate_kbps);
         if (!start_connection_thread(context.active_host)) {
-          context.stream.force_psn_holepunch = false;
           host_recovery_abort("could not start connection thread for fallback connect");
         }
       }
@@ -875,8 +870,10 @@ void draw_ui() {
       // Render the current screen
       if (screen_visible) {
         if (screen == UI_SCREEN_TYPE_MAIN) {
-          if (drawn_screen != UI_SCREEN_TYPE_MAIN)
+          if (drawn_screen != UI_SCREEN_TYPE_MAIN) {
+            ui_passcode_forget();
             ui_home_on_enter();
+          }
           next_screen = ui_screen_draw_main();
         } else if (screen == UI_SCREEN_TYPE_REGISTER_HOST) {
           if (drawn_screen != UI_SCREEN_TYPE_REGISTER_HOST)
@@ -958,8 +955,9 @@ void draw_ui() {
       const bool stream_vblank = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH;
       if (ui_vblank_wait_is_on() != stream_vblank)
         ui_set_vblank_wait(stream_vblank);
-      if (stream_vblank && context.config.smooth_late_draw) {
-        /* VitaPlay 0.1.28: Smooth Late Draw paces itself on the vblank (streaming.md 15.4). */
+      if (stream_vblank && context.config.smooth_late_draw && vita_video_late_draw_possible()) {
+        /* VitaPlay 0.1.28: Smooth Late Draw paces itself on the vblank (streaming.md 15.4, 16.1).
+         */
         vita_video_late_draw_pass();
       } else if (!vita_video_render_latest_frame()) {
         sceKernelDelayThread(1000);  // 1ms sleep to avoid busy-spin

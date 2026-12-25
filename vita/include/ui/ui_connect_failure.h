@@ -16,6 +16,7 @@
 #include <chiaki/session.h>
 
 #include "host.h"
+#include "route_plan.h"
 
 /** Size of the reason text: the longest status hint. */
 #define UI_CONNECT_FAILURE_REASON_LEN 96
@@ -25,6 +26,9 @@ typedef struct ui_connect_failure_t {
   VitaChiakiHost *host;  ///< identity: look it up in the console list before using it
   char name[VITA_HOST_DISPLAY_NAME_LEN];
   char reason[UI_CONNECT_FAILURE_REASON_LEN];
+  bool has_report;  ///< VitaPlay 0.1.29: every route was tried; @reason is empty then
+  bool ps5;
+  RouteReport report;  ///< what each route answered
 } UiConnectFailure;
 
 /** ui_connect_failure_init() - Create the lock and empty the slot. Call once at start-up. */
@@ -38,6 +42,10 @@ void ui_connect_failure_init(void);
  * Copies the console's display name (hostname when it has none) and the reason.
  */
 void ui_connect_failure_post(VitaChiakiHost *host, const char *reason);
+
+/** ui_connect_failure_post_report() - Every route to @host failed: hand its report to Home, which
+ * opens the failure card. Any thread. */
+void ui_connect_failure_post_report(VitaChiakiHost *host, const RouteReport *report);
 
 /** ui_connect_failure_clear() - Drop an unread failure for @host (its error hint was cleared).
  * Any thread. */

@@ -43,9 +43,22 @@ void ui_connect_failure_post(VitaChiakiHost *host, const char *reason) {
   if (!host || !reason || !reason[0] || !lock())
     return;
   s_slot.host = host;
-  snprintf(s_slot.name, sizeof(s_slot.name), "%s",
-           host->display_name[0] ? host->display_name : host->hostname);
+  snprintf(s_slot.name, sizeof(s_slot.name), "%s", host_label(host));
   snprintf(s_slot.reason, sizeof(s_slot.reason), "%s", reason);
+  s_slot.has_report = false;
+  s_pending = true;
+  unlock();
+}
+
+void ui_connect_failure_post_report(VitaChiakiHost *host, const RouteReport *report) {
+  if (!host || !report || !lock())
+    return;
+  s_slot.host = host;
+  snprintf(s_slot.name, sizeof(s_slot.name), "%s", host_label(host));
+  s_slot.reason[0] = '\0';
+  s_slot.has_report = true;
+  s_slot.ps5 = chiaki_target_is_ps5(host->target);
+  s_slot.report = *report;
   s_pending = true;
   unlock();
 }

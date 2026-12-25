@@ -49,9 +49,13 @@ void ui_state_init(void);
  * Activates the connection overlay and sets the initial stage.
  * Resets waking timers.
  *
- * @param stage Initial connection stage (e.g., UI_CONNECTION_STAGE_DISCOVERING)
+ * @param stage Initial connection stage
+ * @param route The first route that will be tried (host_route_prepare())
  */
-void ui_connection_begin(UIConnectionStage stage);
+void ui_connection_begin(UIConnectionStage stage, HostRoute route);
+
+/** ui_connection_set_route() - The worker goes on with another route. Any thread. */
+void ui_connection_set_route(HostRoute route);
 
 /**
  * Update the current connection stage
@@ -74,8 +78,8 @@ void ui_connection_complete(void);
 /**
  * Cancel the current connection flow
  *
- * Deactivates overlay, clears timers, and terminates connection thread.
- * Called when user cancels or connection fails.
+ * Deactivates the overlay and clears its timers. Never waits: the connection worker ends on its own
+ * (host_route_cancel()). Called when the user cancels or the connection fails.
  */
 void ui_connection_cancel(void);
 
@@ -93,12 +97,8 @@ bool ui_connection_is_active(void);
  */
 UIConnectionStage ui_connection_get_stage(void);
 
-/**
- * Get the flow of the current connect, decided once when it began
- *
- * @return Flow (standby, Internet or local ready); only valid if overlay is active
- */
-UiConnectingFlow ui_connection_get_flow(void);
+/** ui_connection_get_route() - The route being tried; only valid while the overlay is active. */
+HostRoute ui_connection_get_route(void);
 
 /**
  * Get the number of connects begun so far, so a screen can tell a new connect from the last one

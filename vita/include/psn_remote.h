@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "host.h"
+#include "route_plan.h"
 
 int psn_remote_prepare_connect_host(VitaChiakiHost *host
 #if CHIAKI_CAN_USE_HOLEPUNCH
@@ -55,3 +56,14 @@ const char *psn_remote_last_error(void);
  * isn't shadowed by a stale cooldown (GH #204). No-op when the holepunch
  * stack is disabled. */
 void psn_remote_reset_retry_gate(void);
+
+/** psn_remote_last_outcome() - VitaPlay 0.1.29: why psn_remote_prepare_connect_host() failed, as
+ * one of the cases of the failure card. */
+RouteOutcome psn_remote_last_outcome(void);
+
+/** psn_remote_wait_seconds() - Seconds left before Sony accepts another try, 0 when it does. */
+int psn_remote_wait_seconds(void);
+
+/** psn_remote_cancel_prepare() - End the waits of a psn_remote_prepare_connect_host() running on
+ * the connection worker, which then fails. Any thread; nothing happens when none runs. */
+void psn_remote_cancel_prepare(void);

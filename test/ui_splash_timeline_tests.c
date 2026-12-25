@@ -11,10 +11,9 @@
 
 #include "ui/ui_splash_timeline.h"
 
-/* Same numbers as the UI_SPLASH_* timeline block in ui_theme.h. */
+/* The rules hold for any numbers; these are 0.1.1's. */
 static const UiSplashTiming T = {
     .logo_in_ms = 450.0f,
-    .logo_scale0 = 0.97f,
     .min_hold_ms = 1000.0f,
     .dissolve_ms = 1020.0f,
     .ui_start_ms = 400.0f,
@@ -28,8 +27,7 @@ static void test_dissolve_start(void) {
   assert(ui_splash_dissolve_start_ms(&T, 2400.0f) == 2400.0f);
 }
 
-/* Home must not take input before D + 0.70 s, and the dissolve clock must run the #366 clock
- * backwards from its full length to 0 at D + 1.02 s. */
+/* Home must not take input before D + 0.70 s, and the dissolve ends at D + 1.02 s. */
 static void test_home_gate_and_clock(void) {
   assert(!ui_splash_timeline_home_input_enabled(&T, 0.0f));
   assert(!ui_splash_timeline_home_input_enabled(&T, 699.0f));
@@ -37,9 +35,6 @@ static void test_home_gate_and_clock(void) {
   assert(ui_splash_timeline_home_opacity(&T, 400.0f) == 0.0f);
   assert(ui_splash_timeline_home_opacity(&T, 401.0f) > 0.0f);
   assert(ui_splash_timeline_home_opacity(&T, 700.0f) == 1.0f);
-  assert(ui_splash_dissolve_clock_ms(&T, -50.0f) == 1020.0f);
-  assert(ui_splash_dissolve_clock_ms(&T, 20.0f) == 1000.0f);
-  assert(ui_splash_dissolve_clock_ms(&T, 1020.0f) == 0.0f);
   assert(!ui_splash_dissolve_done(&T, 1019.0f));
   assert(ui_splash_dissolve_done(&T, 1020.0f));
 }

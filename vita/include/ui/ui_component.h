@@ -182,9 +182,6 @@ struct vita2d_texture;
  */
 void ui_glow_init(void);
 
-/** ui_glow_texture() - The shared glow texture, or NULL if ui_glow_init() failed. */
-struct vita2d_texture *ui_glow_texture(void);
-
 /**
  * ui_glow_draw_rect() - Draw the shared glow stretched behind a rectangle (one draw).
  * @around: The rect (text box, button) the glow lights.

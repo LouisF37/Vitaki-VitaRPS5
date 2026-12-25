@@ -58,6 +58,20 @@ static bool console_target(const char *text) {
   return ip_address_parse(text, octets) && ip_address_is_console_target(octets);
 }
 
+/* catches: a home or operator address taken for one the Internet can reach, or the other way. */
+static void test_public_addresses(void) {
+  static const char *const YES[] = {"203.0.113.7", "8.8.8.8", "172.15.0.1", "172.32.0.1",
+                                    "100.63.1.1",  "100.128.0.1", "192.169.0.1", "11.0.0.1"};
+  static const char *const NO[] = {"10.0.0.1",    "172.16.0.1", "172.31.255.255", "192.168.1.1",
+                                   "169.254.1.1", "100.64.0.1", "100.127.1.1",    "127.0.0.1",
+                                   "0.0.0.0",     "224.0.0.1",  "home.example.net", ""};
+  for (size_t i = 0; i < sizeof(YES) / sizeof(YES[0]); i++)
+    assert(ip_address_is_public(YES[i]));
+  for (size_t i = 0; i < sizeof(NO) / sizeof(NO[0]); i++)
+    assert(!ip_address_is_public(NO[i]));
+  assert(!ip_address_is_public(NULL));
+}
+
 /** Addresses no console has (this network, loopback, multicast, reserved, broadcast) must be
  * refused, or the probe waits 5 s for nothing or sends a broadcast; their legal neighbours must
  * pass, or a real console on that range could not be paired. */
@@ -110,6 +124,7 @@ int main(void) {
   test_leading_zeros_are_decimal();
   test_rejects_bad_text();
   test_console_target_range();
+  test_public_addresses();
   test_failure_leaves_output_untouched();
   test_format_is_canonical();
   printf("ip_address_tests: all passed\n");

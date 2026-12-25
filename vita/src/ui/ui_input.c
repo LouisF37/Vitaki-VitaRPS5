@@ -56,19 +56,6 @@ void ui_input_init(void) {
 // Button Input Implementation
 // ============================================================================
 
-bool ui_input_btn_pressed(SceCtrlButtons btn) {
-  // Check if button is currently blocked
-  if (button_block_mask & btn)
-    return false;
-
-  // Block all input when the debug menu is active
-  if (context.ui_state.debug_menu_active)
-    return false;
-
-  // Edge detection: button is down now but wasn't down last frame
-  return (context.ui_state.button_state & btn) && !(context.ui_state.old_button_state & btn);
-}
-
 void ui_input_block_for_transition(void) {
   // Block all currently pressed buttons
   button_block_mask |= context.ui_state.button_state;
@@ -262,29 +249,9 @@ const UiInput *ui_input_snapshot(void) {
 // Hit Testing Utilities
 // ============================================================================
 
-bool ui_input_point_in_circle(float px, float py, int cx, int cy, int radius) {
-  float dx = px - (float)cx;
-  float dy = py - (float)cy;
-  return (dx * dx + dy * dy) <= (float)(radius * radius);
-}
-
-bool ui_input_point_in_rect(float px, float py, int rx, int ry, int rw, int rh) {
-  return (px >= (float)rx && px <= (float)(rx + rw) && py >= (float)ry && py <= (float)(ry + rh));
-}
-
 // ============================================================================
 // Internal Functions (used by ui.c, exposed via ui_internal.h)
 // ============================================================================
-
-/**
- * Check if a button has been newly pressed (internal alias for compatibility)
- *
- * This is the original function name used throughout ui.c.
- * Exposed via ui_internal.h for cross-module access.
- */
-bool btn_pressed(SceCtrlButtons btn) {
-  return ui_input_btn_pressed(btn);
-}
 
 /**
  * Block inputs for transition (internal alias for compatibility)
@@ -294,26 +261,6 @@ bool btn_pressed(SceCtrlButtons btn) {
  */
 void block_inputs_for_transition(void) {
   ui_input_block_for_transition();
-}
-
-/**
- * Check if a point is inside a circle (internal alias for compatibility)
- *
- * Original function name used in ui.c for wave navigation.
- * Exposed via ui_internal.h for cross-module access.
- */
-bool is_point_in_circle(float px, float py, int cx, int cy, int radius) {
-  return ui_input_point_in_circle(px, py, cx, cy, radius);
-}
-
-/**
- * Check if a point is inside a rectangle (internal alias for compatibility)
- *
- * Original function name used in ui.c for card/button hit testing.
- * Exposed via ui_internal.h for cross-module access.
- */
-bool is_point_in_rect(float px, float py, int rx, int ry, int rw, int rh) {
-  return ui_input_point_in_rect(px, py, rx, ry, rw, rh);
 }
 
 /**

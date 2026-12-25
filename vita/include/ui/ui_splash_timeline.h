@@ -15,19 +15,12 @@
 
 /** The timeline's tunables; see the UI_SPLASH_* block in ui_theme.h. */
 typedef struct {
-  float logo_in_ms;  /**< The logo fades in (and scales up) over this long from the start. */
-  float logo_scale0; /**< Logo size at the start, as a fraction of its final size. */
+  float logo_in_ms;  /**< The logo fades in over this long from the start. */
   float min_hold_ms; /**< The dissolve never starts before this much time has elapsed. */
   float dissolve_ms; /**< Length of the dissolve (the last particle is gone by then). */
   float ui_start_ms; /**< Home starts to show this long after D. */
   float ui_fade_ms;  /**< Home's fade-in length; it takes input when the fade is done. */
 } UiSplashTiming;
-
-/** ui_splash_logo_in_alpha() - Logo opacity 0..1 at @elapsed_ms (ease-out cubic, then 1). */
-float ui_splash_logo_in_alpha(const UiSplashTiming *t, float elapsed_ms);
-
-/** ui_splash_logo_in_scale() - Logo size as a fraction of its final size at @elapsed_ms. */
-float ui_splash_logo_in_scale(const UiSplashTiming *t, float elapsed_ms);
 
 /** ui_splash_dissolve_start_ms() - D for loading that finished at @loaded_ms: max(L, min hold). */
 float ui_splash_dissolve_start_ms(const UiSplashTiming *t, float loaded_ms);
@@ -42,14 +35,6 @@ float ui_splash_dissolve_start_ms(const UiSplashTiming *t, float loaded_ms);
  */
 float ui_splash_skip_dissolve_start_ms(const UiSplashTiming *t, float now_ms,
                                        float dissolve_start_ms);
-
-/**
- * ui_splash_dissolve_clock_ms() - The #366 particle clock during the dissolve.
- * @since_d_ms: Time since D (negative or zero gives the full length).
- *
- * dissolve_ms - since_d_ms, clamped to 0..dissolve_ms: runs the old assembly clock backwards.
- */
-float ui_splash_dissolve_clock_ms(const UiSplashTiming *t, float since_d_ms);
 
 /** ui_splash_dissolve_done() - True once the dissolve has run its full length. */
 bool ui_splash_dissolve_done(const UiSplashTiming *t, float since_d_ms);

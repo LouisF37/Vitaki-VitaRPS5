@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests for the in-stream menu's state machine, vita/include/quick_menu.h (VitaPlay
-// beta 1). Run with ./tools/native_tests.sh, or:
-//   cc -std=c99 -Wall -Wextra -I vita/include test/quick_menu_tests.c -o /tmp/quick_menu_tests
+// Native tests for the stream menu's state machine, vita/include/quick_menu.h (two pages since
+// VitaPlay 0.1.29). Run with ./tools/native_tests.sh.
 
 #undef NDEBUG
 #include <assert.h>
@@ -10,14 +9,21 @@
 
 #include "quick_menu.h"
 
-enum { UP = 1, DOWN = 2, CROSS = 4, CIRCLE = 8, L = 16, R = 32, START = 64, TRI = 128 };
-static const QmButtons B = {UP, DOWN, CROSS, CIRCLE, L, R, START};
+enum { UP = 1, DOWN = 2, CROSS = 4, CIRCLE = 8, L = 16, R = 32, START = 64, LEFT = 256, RIGHT = 512 };
+static const QmButtons B = {.up = UP,
+                            .down = DOWN,
+                            .left = LEFT,
+                            .right = RIGHT,
+                            .confirm = CROSS,
+                            .cancel = CIRCLE,
+                            .l = L,
+                            .r = R,
+                            .start = START};
 
 /* A press: the buttons, then released. Returns the action of the press. */
 static QmAction press(QuickMenu *m, uint32_t buttons) {
-  QmAction a = qm_buttons(m, buttons, &B);
-  QmAction b = qm_buttons(m, 0, &B);
-  assert(b == QM_ACT_NONE || b == QM_ACT_CLOSE);
+  const QmAction a = qm_buttons(m, buttons, &B);
+  assert(qm_buttons(m, 0, &B) == QM_ACT_NONE);
   return a;
 }
 
@@ -27,8 +33,15 @@ static QmAction tap(QuickMenu *m, int x, int y) {
   return qm_touch(m, 0, 0, 0);
 }
 
-static int row_y(int row) {
-  return QM_Y + QM_HEAD + row * QM_ROW_PITCH + QM_ROW_H / 2;
+static QmAction tap_item(QuickMenu *m, int item) {
+  int x, y, w, h;
+  qm_item_rect(item, &x, &y, &w, &h);
+  return tap(m, x + w / 2, y + h / 2);
+}
+
+static void open_menu(QuickMenu *m) {
+  qm_init(m);
+  assert(press(m, L | R | START) == QM_ACT_OPEN);
 }
 
 static void test_combo_opens_and_closes(void) {
@@ -51,111 +64,136 @@ static void test_combo_opens_and_closes(void) {
   assert(!qm_blocks(&m, CROSS, 0)); /* once released, the game gets buttons again */
 }
 
-static void test_navigation_and_actions(void) {
+/* Down goes through the rows of the menu and wraps; the two buttons of a row are reached with Left
+ * and Right, and leaving that row lands on the left one next time. */
+static void test_navigation(void) {
   QuickMenu m;
-  qm_init(&m);
-  qm_buttons(&m, L | R | START, &B);
-  qm_buttons(&m, 0, &B);
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_STATS);
-  assert(press(&m, CROSS) == QM_ACT_TOGGLE_STATS && m.open);
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_DISPLAY);
-  assert(press(&m, CROSS) == QM_ACT_CYCLE_DISPLAY && m.open);
-  /* Measure delay closes the menu: the test runs in the game. */
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_MEASURE);
-  assert(press(&m, CROSS) == QM_ACT_MEASURE_DELAY && !m.open);
-  qm_buttons(&m, 0, &B);
-  qm_buttons(&m, L | R | START, &B);
-  qm_buttons(&m, 0, &B);
-  assert(m.open);
-  m.selected = QM_MEASURE;
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_CYCLE_LOSS_REPORTS);
-  assert(m.open && m.selected == QM_LOSS_REPORTS);
-  assert(press(&m, DOWN) == QM_ACT_NONE && press(&m, CROSS) == QM_ACT_TOGGLE_RELAUNCH);
-  assert(m.open && m.selected == QM_RELAUNCH);
-  /* Relaunch now closes the menu at once. */
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RELAUNCH_NOW);
-  assert(press(&m, CROSS) == QM_ACT_RELAUNCH_NOW && !m.open);
-  qm_buttons(&m, 0, &B);
-  qm_buttons(&m, L | R | START, &B);
-  qm_buttons(&m, 0, &B);
-  assert(m.open);
-  /* Up from the first row wraps to the last. */
-  m.selected = QM_RESUME;
+  open_menu(&m);
+  static const int DOWNS[] = {QM_PS_BUTTON, QM_DISPLAY, QM_STATS, QM_RESTORE,
+                              QM_TESTS,     QM_QUIT,    QM_RESUME};
+  for (unsigned i = 0; i < sizeof(DOWNS) / sizeof(DOWNS[0]); i++) {
+    assert(press(&m, DOWN) == QM_ACT_NONE);
+    assert(m.selected == DOWNS[i]);
+  }
   assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_QUIT);
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RESUME);
-  /* Resume closes. */
-  assert(press(&m, CROSS) == QM_ACT_CLOSE && !m.open);
-  /* Other buttons do nothing while closed. */
-  assert(press(&m, CROSS) == QM_ACT_NONE && press(&m, TRI) == QM_ACT_NONE);
+  assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_TESTS);
+  assert(press(&m, LEFT) == QM_ACT_NONE && m.selected == QM_TESTS);
+  m.selected = QM_PS_BUTTON;
+  assert(press(&m, LEFT) == QM_ACT_NONE && m.selected == QM_PS_BUTTON);
+  assert(press(&m, RIGHT) == QM_ACT_NONE && m.selected == QM_TOUCHPAD);
+  assert(press(&m, RIGHT) == QM_ACT_NONE && m.selected == QM_TOUCHPAD);
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_DISPLAY);
+  assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_PS_BUTTON);
+}
+
+static void test_actions(void) {
+  /* The menu stays for a setting, and closes for what acts on the game. */
+  static const struct {
+    int item;
+    QmAction action;
+    bool stays;
+  } CASES[] = {
+      {QM_RESUME, QM_ACT_CLOSE, false},
+      {QM_PS_BUTTON, QM_ACT_PS_BUTTON, false},
+      {QM_TOUCHPAD, QM_ACT_TOUCHPAD, false},
+      {QM_DISPLAY, QM_ACT_CYCLE_DISPLAY, true},
+      {QM_STATS, QM_ACT_TOGGLE_STATS, true},
+      {QM_RESTORE, QM_ACT_RESTORE, false},
+      {QM_MEASURE, QM_ACT_MEASURE_DELAY, false},
+      {QM_LOSS_REPORTS, QM_ACT_CYCLE_LOSS_REPORTS, true},
+      {QM_RELAUNCH, QM_ACT_TOGGLE_RELAUNCH, true},
+      {QM_LATE_WAIT, QM_ACT_TOGGLE_LATE_WAIT, true},
+      {QM_LATE_DRAW, QM_ACT_TOGGLE_LATE_DRAW, true},
+      {QM_SKIP_REPEATS, QM_ACT_TOGGLE_SKIP, true},
+  };
+  for (unsigned i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+    QuickMenu m;
+    open_menu(&m);
+    m.selected = CASES[i].item;
+    assert(press(&m, CROSS) == CASES[i].action);
+    assert(m.open == CASES[i].stays);
+    if (m.open)
+      assert(m.selected == CASES[i].item);
+  }
+}
+
+/* Tests opens on its first row; Back and Circle return to the menu, on Tests; Circle there closes. */
+static void test_the_page_of_the_tests(void) {
+  QuickMenu m;
+  open_menu(&m);
+  m.selected = QM_TESTS;
+  assert(press(&m, CROSS) == QM_ACT_PAGE && m.open && m.selected == QM_FIRST_TEST);
+  assert(qm_page_of(m.selected) == 1);
+  assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_BACK);
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_FIRST_TEST);
+  assert(press(&m, CIRCLE) == QM_ACT_PAGE && m.open && m.selected == QM_TESTS);
+  assert(press(&m, CROSS) == QM_ACT_PAGE);
+  m.selected = QM_BACK;
+  assert(press(&m, CROSS) == QM_ACT_PAGE && m.selected == QM_TESTS);
+  assert(press(&m, CIRCLE) == QM_ACT_CLOSE && !m.open);
 }
 
 static void test_quit_needs_two_presses(void) {
   QuickMenu m;
-  qm_init(&m);
-  qm_buttons(&m, L | R | START, &B);
-  qm_buttons(&m, 0, &B);
+  open_menu(&m);
   m.selected = QM_QUIT;
-  assert(press(&m, CROSS) == QM_ACT_NONE && m.confirm_quit && m.open);
-  /* Moving away forgets the first press. */
-  assert(press(&m, UP) == QM_ACT_NONE && !m.confirm_quit);
-  assert(press(&m, DOWN) == QM_ACT_NONE);
+  assert(press(&m, CROSS) == QM_ACT_NONE && m.open && m.confirm_quit);
+  assert(press(&m, UP) == QM_ACT_NONE && !m.confirm_quit); /* moving away forgets it */
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_QUIT);
   assert(press(&m, CROSS) == QM_ACT_NONE && m.confirm_quit);
   assert(press(&m, CROSS) == QM_ACT_QUIT && !m.open);
-}
-
-static void test_cancel_closes(void) {
-  QuickMenu m;
-  qm_init(&m);
-  qm_buttons(&m, L | R | START, &B);
-  qm_buttons(&m, 0, &B);
-  assert(press(&m, CIRCLE) == QM_ACT_CLOSE && !m.open);
 }
 
 static void test_three_fingers_and_taps(void) {
   QuickMenu m;
   qm_init(&m);
-  /* One or two fingers do not open it. */
-  assert(qm_touch(&m, 1, 10, 10) == QM_ACT_NONE);
-  assert(qm_touch(&m, 2, 10, 10) == QM_ACT_NONE);
-  assert(qm_touch(&m, 3, 10, 10) == QM_ACT_OPEN && m.open);
-  /* The opening fingers are not a tap, even when they lift over a row. */
-  assert(qm_touch(&m, 1, QM_X + 10, row_y(QM_QUIT)) == QM_ACT_NONE);
+  assert(qm_touch(&m, 2, 100, 100) == QM_ACT_NONE);
+  assert(qm_touch(&m, 3, 100, 100) == QM_ACT_OPEN);
+  /* The fingers that opened it are not a tap. */
+  assert(qm_touch(&m, 1, 100, QM_ROWS_Y + 10) == QM_ACT_NONE);
   assert(qm_touch(&m, 0, 0, 0) == QM_ACT_NONE && m.open);
-  /* A tap on a row selects and runs it. */
-  assert(tap(&m, QM_X + 10, row_y(QM_STATS)) == QM_ACT_TOGGLE_STATS && m.selected == QM_STATS);
-  assert(tap(&m, QM_X + 10, row_y(QM_QUIT)) == QM_ACT_NONE && m.confirm_quit);
-  assert(tap(&m, QM_X + 10, row_y(QM_QUIT)) == QM_ACT_QUIT && !m.open);
-  /* Reopen; a tap on the panel's title does nothing; a tap outside closes. */
-  qm_touch(&m, 3, 10, 10);
-  qm_touch(&m, 0, 0, 0);
-  assert(tap(&m, QM_X + 10, QM_Y + 5) == QM_ACT_NONE && m.open);
-  assert(tap(&m, 5, 5) == QM_ACT_CLOSE && !m.open);
-  /* The game waits until the last finger is lifted. */
-  assert(!qm_blocks(&m, 0, 0));
+  assert(tap_item(&m, QM_STATS) == QM_ACT_TOGGLE_STATS && m.selected == QM_STATS);
+  assert(tap_item(&m, QM_TESTS) == QM_ACT_PAGE && qm_page_of(m.selected) == 1);
+  assert(tap_item(&m, QM_LATE_WAIT) == QM_ACT_TOGGLE_LATE_WAIT);
+  assert(tap_item(&m, QM_BACK) == QM_ACT_PAGE && m.selected == QM_TESTS);
+  assert(tap(&m, QM_X + 4, QM_Y + 4) == QM_ACT_NONE && m.open); /* the head */
+  assert(tap_item(&m, QM_TOUCHPAD) == QM_ACT_TOUCHPAD && !m.open);
+  assert(qm_touch(&m, 3, 700, 300) == QM_ACT_OPEN);
+  assert(qm_touch(&m, 0, 0, 0) == QM_ACT_NONE);
+  assert(tap(&m, 800, 300) == QM_ACT_CLOSE && !m.open); /* outside */
 }
 
-static void test_row_hit_test(void) {
-  assert(qm_row_at(QM_X - 1, row_y(0)) == -2);
-  assert(qm_row_at(QM_X + QM_W, row_y(0)) == -2);
-  assert(qm_row_at(QM_X, QM_Y) == -1);
-  assert(qm_row_at(QM_X, QM_Y + QM_H - 1) == -1);
-  for (int r = 0; r < QM_COUNT; r++) {
-    assert(qm_row_at(QM_X + 1, row_y(r)) == r);
-    /* the 8 px gap under a row is no row, so a tap between two rows runs neither */
-    assert(qm_row_at(QM_X + 1, QM_Y + QM_HEAD + r * QM_ROW_PITCH + QM_ROW_H) == -1);
+/* Every item stays inside the panel, on the grid, and no two of a page overlap. */
+static void test_layout(void) {
+  for (int a = 0; a < QM_COUNT; a++) {
+    int ax, ay, aw, ah;
+    qm_item_rect(a, &ax, &ay, &aw, &ah);
+    assert(ax >= QM_X + QM_ROW_INSET && ax + aw <= QM_X + QM_W - QM_ROW_INSET);
+    assert(ay >= QM_ROWS_Y && ay + ah <= QM_Y + QM_H - 8);
+    assert(ax % 8 == 0 && ay % 8 == 0 && aw % 8 == 0 && ah % 8 == 0);
+    assert(qm_item_at(qm_page_of(a), ax, ay) == a);
+    assert(qm_item_at(qm_page_of(a), ax + aw - 1, ay + ah - 1) == a);
+    for (int b = a + 1; b < QM_COUNT; b++) {
+      int bx, by, bw, bh;
+      if (qm_page_of(a) != qm_page_of(b))
+        continue;
+      qm_item_rect(b, &bx, &by, &bw, &bh);
+      assert(ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay);
+    }
   }
-  /* The panel fits on the screen and keeps 16 px under it (mock-up 13: 16 to 528). */
-  assert(QM_Y + QM_H == 528);
-  assert(QM_X + QM_W <= 960 && QM_Y + QM_H <= 544);
+  assert(qm_item_at(0, QM_X - 1, 200) == -2);
+  assert(qm_item_at(0, QM_X + QM_W, 200) == -2);
+  assert(qm_item_at(0, QM_X + 20, QM_Y + 10) == -1);
 }
 
 int main(void) {
   test_combo_opens_and_closes();
-  test_navigation_and_actions();
+  test_navigation();
+  test_actions();
+  test_the_page_of_the_tests();
   test_quit_needs_two_presses();
-  test_cancel_closes();
   test_three_fingers_and_taps();
-  test_row_hit_test();
+  test_layout();
   printf("quick_menu_tests: all passed\n");
   return 0;
 }

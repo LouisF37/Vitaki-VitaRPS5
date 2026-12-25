@@ -18,6 +18,9 @@
 /** ui_result_popup_init() - Load the check and warning icons. Call once at start-up. */
 void ui_result_popup_init(void);
 
+/** ui_result_popup_icon() - The icon of @tone, for a popup that is not a plain result. */
+vita2d_texture *ui_result_popup_icon(UiResultTone tone);
+
 /**
  * ui_result_popup_open() - Open @popup as a result popup.
  * @popup: The popup to open (the screen owns it).

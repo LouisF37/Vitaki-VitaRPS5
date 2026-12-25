@@ -14,6 +14,7 @@
 
 typedef enum ui_connection_stage_t {
   UI_CONNECTION_STAGE_NONE = 0,
+  UI_CONNECTION_STAGE_LOOKING, /* VitaPlay 0.1.29: asking the console at its Internet address */
   UI_CONNECTION_STAGE_WAKING,
   UI_CONNECTION_STAGE_PSN_AUTH,
   UI_CONNECTION_STAGE_PSN_FETCH_DEVICES,

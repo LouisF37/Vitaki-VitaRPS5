@@ -48,6 +48,7 @@ typedef struct chiaki_frame_processor_t
 	bool flushed; // whether we have already flushed the current frame, i.e. are only interested in stats, not data.
 	bool stats_reported; // whether packet stats for the current frame have already been reported, to avoid double-reporting.
 	ChiakiStreamStats stream_stats;
+	uint32_t duplicate_units; // VitaPlay: identical units received again since the start (monotonic)
 } ChiakiFrameProcessor;
 
 typedef enum chiaki_frame_flush_result_t {

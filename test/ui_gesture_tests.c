@@ -71,15 +71,6 @@ static void test_eight_px_move_is_still_a_tap(void) {
   assert(ui_gesture_classify(&t) == UI_GESTURE_TAP);
 }
 
-/* catches: swipe steps round away from zero or drop the sign, so a list jumps a row too far or
- * moves the wrong way. */
-static void test_swipe_steps_truncate_toward_zero(void) {
-  assert(ui_gesture_swipe_steps(63.0f, 64) == 0);
-  assert(ui_gesture_swipe_steps(64.0f, 64) == 1);
-  assert(ui_gesture_swipe_steps(-64.0f, 64) == -1);
-  assert(ui_gesture_swipe_steps(-130.0f, 64) == -2);
-}
-
 /* catches: a sideways swipe with some vertical wobble locks to the vertical axis, so the list
  * scrolls instead of the category changing. */
 static void test_mostly_horizontal_swipe_locks_horizontal(void) {
@@ -109,7 +100,6 @@ int main(void) {
   test_just_under_threshold_is_not_a_long_press();
   test_nine_px_move_is_a_swipe_never_a_tap_or_long_press();
   test_eight_px_move_is_still_a_tap();
-  test_swipe_steps_truncate_toward_zero();
   test_mostly_horizontal_swipe_locks_horizontal();
   test_mostly_vertical_swipe_locks_vertical();
   test_diagonal_swipe_picks_exactly_one_axis();

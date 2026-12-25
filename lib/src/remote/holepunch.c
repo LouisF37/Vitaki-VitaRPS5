@@ -385,10 +385,16 @@ typedef struct session_t
      * CHIAKI_RPCRYPT_KEY_SIZE (16) bytes via pointer — they are unaffected by the larger buffer. */
     uint8_t custom_data1[32];
     char ps_ip[INET6_ADDRSTRLEN];
+    /* VitaPlay 0.1.29: the console's address on the Internet, from its offer. */
+    char console_public_addr[INET6_ADDRSTRLEN];
     uint16_t ctrl_port;
     char client_local_ip[INET6_ADDRSTRLEN];
 
     CURLSH* curl_share;
+    /* VitaPlay 0.1.29, Faster Internet Connect: one handle for the session's requests to Sony, so
+     * they share one HTTPS connection (http_begin()). */
+    CURL* http_curl;
+    ChiakiMutex http_mutex;
 
     char* ws_fqdn;
     ChiakiThread ws_thread;
@@ -490,6 +496,9 @@ static NotificationType parse_notification_type(ChiakiLog *log, json_object* jso
 static ChiakiErrorCode send_prepared_offer(Session *session);
 static ChiakiErrorCode send_offer(Session *session, int req_id, Candidate *local_console_candidate, Candidate *local_candidates, Candidate *candidates_received, size_t num_candidates);
 static ChiakiErrorCode send_accept(Session *session, int req_id, Candidate *selected_candidate);
+static CURL *http_begin(Session *session);
+static void http_end(Session *session, CURL *curl);
+static void http_fini(Session *session);
 static ChiakiErrorCode http_create_session(Session *session);
 static ChiakiErrorCode http_check_session(Session *session, bool viewurl);
 static ChiakiErrorCode http_start_session(Session *session);
@@ -970,6 +979,9 @@ CHIAKI_EXPORT Session* chiaki_holepunch_session_init(
 
     session->curl_share = curl_share_init();
     assert(session->curl_share != NULL);
+    session->http_curl = NULL;
+    err = chiaki_mutex_init(&session->http_mutex, false);
+    assert(err == CHIAKI_ERR_SUCCESS);
     log_psn_remote_client_profile(session->log);
 
     chiaki_mutex_lock(&session->state_mutex);
@@ -1003,6 +1015,65 @@ CHIAKI_EXPORT void chiaki_holepunch_set_fast_connect(bool on)
 CHIAKI_EXPORT bool chiaki_holepunch_session_probe_failed(Session *session)
 {
     return session && session->probe_failed;
+}
+
+CHIAKI_EXPORT void chiaki_holepunch_session_get_console_public_addr(Session *session, char *out, size_t size)
+{
+    if(!out || !size)
+        return;
+    snprintf(out, size, "%s", session ? session->console_public_addr : "");
+}
+
+/* VitaPlay 0.1.29: the ports a player opens on the box in front of the console (docs/GUIDE.md) lead
+ * to the port the console listens on at home: its LOCAL candidate's, 9303 when seen. The address
+ * the console gives for the Internet names the port its router chose for the way out, which a box
+ * may close to us. Each public address is therefore probed on the console's own port too, and on
+ * 9303. Copies @in to @out (room for FORWARDED_PORT_CANDIDATES more) and returns the new count. */
+#define FORWARDED_PORT_CANDIDATES 2
+#define CONSOLE_USUAL_PORT 9303
+static size_t add_forwarded_ports(Session *session, const Candidate *in, size_t num_candidates, Candidate *out)
+{
+    memcpy(out, in, num_candidates * sizeof(Candidate));
+    size_t count = num_candidates;
+    uint16_t local_port = 0;
+    for(size_t i = 0; i < num_candidates && !local_port; i++)
+        if(in[i].type == CANDIDATE_TYPE_LOCAL && strchr(in[i].addr, '.'))
+            local_port = in[i].port;
+    const uint16_t ports[FORWARDED_PORT_CANDIDATES] = { local_port, CONSOLE_USUAL_PORT };
+    const Candidate *public = NULL;
+    for(size_t i = 0; i < num_candidates && !public; i++)
+        if((in[i].type == CANDIDATE_TYPE_STATIC || in[i].type == CANDIDATE_TYPE_STUN) && strchr(in[i].addr, '.'))
+            public = &in[i];
+    if(!public)
+        return count;
+    for(size_t p = 0; p < FORWARDED_PORT_CANDIDATES; p++)
+    {
+        bool listed = ports[p] == 0;
+        for(size_t i = 0; i < count && !listed; i++)
+            listed = out[i].port == ports[p] && strcmp(out[i].addr, public->addr) == 0;
+        if(listed)
+            continue;
+        out[count] = *public;
+        out[count].type = CANDIDATE_TYPE_STATIC;
+        out[count].port = ports[p];
+        count++;
+    }
+    CHIAKI_LOGI(session->log, "[NAT] %u more port(s) probed at the console's public address", (unsigned)(count - num_candidates));
+    return count;
+}
+
+/* VitaPlay 0.1.29: the console's public IPv4 address (a STATIC or STUN candidate of its offer). */
+static void keep_console_public_addr(Session *session, const Candidate *candidates, size_t num_candidates)
+{
+    for(size_t i = 0; i < num_candidates; i++)
+    {
+        const Candidate *c = &candidates[i];
+        if((c->type == CANDIDATE_TYPE_STATIC || c->type == CANDIDATE_TYPE_STUN) && strchr(c->addr, '.'))
+        {
+            snprintf(session->console_public_addr, sizeof(session->console_public_addr), "%s", c->addr);
+            return;
+        }
+    }
 }
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_upnp_discover(Session *session)
@@ -1370,7 +1441,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_start(
             session->main_should_stop = false;
             CHIAKI_LOGI(session->log, "chiaki_holepunch_session_start: canceled");
             err = CHIAKI_ERR_CANCELED;
-            return err;
+            break; /* VitaPlay 0.1.29: returned with the state mutex held */
         }
         http_check_session(session, false);
         finished = (session->state & SESSION_STATE_CONSOLE_JOINED) &&
@@ -1669,7 +1740,17 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* sessi
         CHIAKI_LOGI(session->log, "[NAT]   remote candidate[%d]: %s %s:%u", i, type_str, rc->addr, rc->port);
     }
 
-    Candidate *console_candidate_local;
+    if(console_req->num_candidates == 0)
+    {
+        CHIAKI_LOGE(session->log, "chiaki_holepunch_session_punch_holes: the console's OFFER lists no address");
+        err = CHIAKI_ERR_UNKNOWN;
+        goto cleanup;
+    }
+    keep_console_public_addr(session, console_req->candidates, console_req->num_candidates);
+
+    /* VitaPlay 0.1.29: the first candidate stands in when the console sends no local one (the
+     * pointer was read uninitialised). */
+    Candidate *console_candidate_local = &console_req->candidates[0];
     for (int i=0; i < console_req->num_candidates; i++)
     {
         Candidate *candidate = &console_req->candidates[i];
@@ -1775,7 +1856,10 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_holepunch_session_punch_hole(Session* sessi
         print_candidate(session->log, &console_req->candidates[i]);
     }
     Candidate selected_candidate;
-    err = check_candidates(session, local_candidates, console_req->candidates, console_req->num_candidates, &sock, &selected_candidate);
+    /* VitaPlay 0.1.29: also the ports a player opens on the box (add_forwarded_ports()). */
+    Candidate probed[console_req->num_candidates + FORWARDED_PORT_CANDIDATES];
+    size_t num_probed = add_forwarded_ports(session, console_req->candidates, console_req->num_candidates, probed);
+    err = check_candidates(session, local_candidates, probed, num_probed, &sock, &selected_candidate);
     if (err != CHIAKI_ERR_SUCCESS)
     {
         session->probe_failed = err != CHIAKI_ERR_CANCELED;
@@ -1998,6 +2082,7 @@ CHIAKI_EXPORT void chiaki_holepunch_session_fini(Session* session)
         free(session->session_id_header);
     if (session->online_id)
         free(session->online_id);
+    http_fini(session);
     if (session->curl_share)
         curl_share_cleanup(session->curl_share);
     if (session->ws_fqdn)
@@ -2043,6 +2128,7 @@ CHIAKI_EXPORT void chiaki_holepunch_session_discard(Session* session)
         free(session->session_id_header);
     if(session->online_id)
         free(session->online_id);
+    http_fini(session);
     if(session->curl_share)
         curl_share_cleanup(session->curl_share);
     if(session->ws_fqdn)
@@ -3749,6 +3835,41 @@ static ChiakiErrorCode send_accept(Session *session, int req_id, Candidate *sele
  * @param session The Session instance.
  * @return CHIAKI_ERR_SUCCESS on success, or an error code on failure.
 */
+/* VitaPlay 0.1.29: a request to web.np.playstation.com. With Faster Internet Connect the session
+ * keeps its handle from one request to the next: libcurl then reuses the open HTTPS connection
+ * instead of a new TCP and TLS exchange each time (about 18 requests a connection, 0.4 to 0.7 s
+ * each over a phone hotspot). curl_easy_reset() clears every option and keeps the connection. */
+static CURL *http_begin(Session *session)
+{
+    if(!g_fast_connect)
+        return curl_easy_init();
+    chiaki_mutex_lock(&session->http_mutex);
+    if(session->http_curl)
+        curl_easy_reset(session->http_curl);
+    else
+        session->http_curl = curl_easy_init();
+    if(!session->http_curl)
+        chiaki_mutex_unlock(&session->http_mutex);
+    return session->http_curl;
+}
+
+static void http_end(Session *session, CURL *curl)
+{
+    if(curl == session->http_curl)
+        chiaki_mutex_unlock(&session->http_mutex);
+    else
+        curl_easy_cleanup(curl);
+}
+
+/* The last request is over: nobody else holds the session. */
+static void http_fini(Session *session)
+{
+    if(session->http_curl)
+        curl_easy_cleanup(session->http_curl);
+    session->http_curl = NULL;
+    chiaki_mutex_fini(&session->http_mutex);
+}
+
 static ChiakiErrorCode http_create_session(Session *session)
 {
     size_t session_create_json_len = sizeof(session_create_json_fmt) + strlen(session->pushctx_id);
@@ -3763,7 +3884,7 @@ static ChiakiErrorCode http_create_session(Session *session)
         .size = 0,
     };
 
-    CURL* curl = curl_easy_init();
+    CURL* curl = http_begin(session);
     if(!curl)
     {
         CHIAKI_LOGE(session->log, "Curl could not init");
@@ -3862,7 +3983,7 @@ cleanup_json_tokener:
 cleanup:
     free(session_create_json);
     free(response_data.data);
-    curl_easy_cleanup(curl);
+    http_end(session, curl);
 
     return err;
 }
@@ -3874,7 +3995,7 @@ static ChiakiErrorCode http_check_session(Session *session, bool viewurl)
         .size = 0,
     };
 
-    CURL* curl = curl_easy_init();
+    CURL* curl = http_begin(session);
     if(!curl)
     {
         free(response_data.data);
@@ -3941,7 +4062,7 @@ cleanup_json_tokener:
     json_tokener_free(tok);
 cleanup:
     free(response_data.data);
-    curl_easy_cleanup(curl);
+    http_end(session, curl);
     return err;
 }
 
@@ -3982,7 +4103,7 @@ static ChiakiErrorCode http_start_session(Session *session)
         .size = 0,
     };
 
-    CURL *curl = curl_easy_init();
+    CURL *curl = http_begin(session);
     if(!curl)
     {
         CHIAKI_LOGE(session->log, "Curl could not init");
@@ -4043,7 +4164,7 @@ static ChiakiErrorCode http_start_session(Session *session)
     chiaki_mutex_unlock(&session->state_mutex);
 
 cleanup:
-    curl_easy_cleanup(curl);
+    http_end(session, curl);
     free(response_data.data);
 
     return err;
@@ -4084,7 +4205,7 @@ static ChiakiErrorCode http_send_session_message(Session *session, SessionMessag
         session->console_type == CHIAKI_HOLEPUNCH_CONSOLE_TYPE_PS4 ? "PS4" : "PS5"
     );
     log_text_redacted(session->log, CHIAKI_LOG_VERBOSE, "Message to send: ", msg_buf, strlen(msg_buf));
-    CURL *curl = curl_easy_init();
+    CURL *curl = http_begin(session);
     if(!curl)
     {
         CHIAKI_LOGE(session->log, "Curl could not init");
@@ -4132,7 +4253,7 @@ static ChiakiErrorCode http_send_session_message(Session *session, SessionMessag
     }
 
 cleanup:
-    curl_easy_cleanup(curl);
+    http_end(session, curl);
     return err;
 }
 
@@ -4154,7 +4275,7 @@ static ChiakiErrorCode deleteSession(Session *session)
     char url[128] = {0};
     snprintf(url, sizeof(url), delete_messsage_url_fmt, session->session_id);
 
-    CURL *curl = curl_easy_init();
+    CURL *curl = http_begin(session);
     if(!curl)
     {
         CHIAKI_LOGE(session->log, "Curl could not init");
@@ -4201,7 +4322,7 @@ static ChiakiErrorCode deleteSession(Session *session)
     }
 
 cleanup:
-    curl_easy_cleanup(curl);
+    http_end(session, curl);
     return err;
 
 }
@@ -4824,6 +4945,13 @@ static ChiakiErrorCode check_candidates(
         {
             if (CHIAKI_SOCKET_IS_INVALID(selected_sock))
             {
+                /* VitaPlay 0.1.29: Cancel during the probes, which can last 10 s. */
+                if(session->main_should_stop)
+                {
+                    session->main_should_stop = false;
+                    err = CHIAKI_ERR_CANCELED;
+                    goto cleanup_sockets;
+                }
                 if(retry_counter < SELECT_CANDIDATE_TRIES && !received_response)
                 {
                     retry_counter++;

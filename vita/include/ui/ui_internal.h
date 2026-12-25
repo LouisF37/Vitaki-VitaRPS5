@@ -37,7 +37,6 @@ typedef struct vita_chiaki_context_t VitaChiakiContext;
 extern vita2d_texture *symbol_triangle, *symbol_circle, *symbol_ex, *symbol_square;
 
 // Home category icons
-extern vita2d_texture *icon_play, *icon_settings;
 
 // Other UI textures
 extern vita2d_texture *vita_rps5_logo;
@@ -132,10 +131,7 @@ static inline int ui_get_dynamic_content_center_x(void) {
 // ============================================================================
 
 // Input handling (ui_input.c)
-bool btn_pressed(SceCtrlButtons btn);
 void block_inputs_for_transition(void);
-bool is_point_in_circle(float px, float py, int cx, int cy, int radius);
-bool is_point_in_rect(float px, float py, int rx, int ry, int rw, int rh);
 uint32_t *ui_input_get_button_block_mask_ptr(void);
 bool *ui_input_get_touch_block_active_ptr(void);
 

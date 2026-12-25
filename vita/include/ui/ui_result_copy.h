@@ -62,21 +62,15 @@ bool ui_result_copy_paired_partial(const char *name, char *body, size_t body_siz
  * @reason:    The raw reason the connection gave (SPEC 3.3); NULL or empty reads as "Connection
  *             failed".
  * @can_retry: The console is still in the list. When false Try again is not offered.
- * @can_internet: The console can also be reached over the Internet (PSN): Use Internet is offered
- *             between Close and Try again (mock-up 6).
  * @body:      Receives "<name>: <reason>", always terminated, truncated to fit.
  * @body_size: Size of @body in bytes.
- * @out:       Receives tone (ERR), title ("Could not connect") and buttons (Close, Use Internet,
- *             Try again); the right-most is the primary one.
+ * @out:       Receives tone (ERR), title ("Could not connect") and buttons (Close, Try
+ *             again); the right-most is the primary one.
  *
  * Returns false when the arguments are unusable; @body is then set to "" when it can be.
  */
-bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry,
-                                   bool can_internet, char *body, size_t body_size,
-                                   UiResultCopy *out);
-
-/** The label of the Use Internet button of ui_result_copy_connect_failed(). */
-#define UI_RESULT_BUTTON_INTERNET "Use Internet"
+bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry, char *body,
+                                   size_t body_size, UiResultCopy *out);
 
 /** Why the Enter IP address flow could not start pairing. */
 typedef enum ui_pair_ip_failure_t {

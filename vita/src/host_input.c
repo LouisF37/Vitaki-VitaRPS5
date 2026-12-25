@@ -79,6 +79,8 @@ typedef struct debug_widget_touch_t {
 #define CHIAKI_TOUCHPAD_WIDTH 1920
 #define CHIAKI_TOUCHPAD_HEIGHT 942
 #define TOUCHPAD_TAP_MOVE_THRESHOLD 24
+#define TOUCHPAD_CENTRE_X (CHIAKI_TOUCHPAD_WIDTH / 2)
+#define TOUCHPAD_CENTRE_Y (CHIAKI_TOUCHPAD_HEIGHT / 2)
 
 _Static_assert(TOUCHPAD_GESTURE_SLOTS == CHIAKI_CONTROLLER_TOUCHES_MAX,
                "gesture tracker must follow every Chiaki touch slot");
@@ -445,6 +447,33 @@ static void quick_menu_publish(const QuickMenu *m) {
   qm_pub_open = m->open;
 }
 
+/* VitaPlay 0.1.29: the PS button and the touchpad click the menu presses for the player, held this
+ * long: a tap for the console, never a long press. Input thread only. */
+#define MENU_PRESS_US (120 * 1000ULL)
+static uint32_t s_menu_press = 0; /* CHIAKI_CONTROLLER_BUTTON_PS or _TOUCHPAD, 0 for none */
+static uint64_t s_menu_press_until_us = 0;
+
+static void menu_press(uint32_t button) {
+  s_menu_press = button;
+  s_menu_press_until_us = sceKernelGetProcessTimeWide() + MENU_PRESS_US;
+}
+
+/* An idle controller, with the menu's press while it lasts. True while it does. */
+static bool menu_press_state(ChiakiControllerState *state, uint64_t now_us) {
+  chiaki_controller_state_set_idle(state);
+  if (s_menu_press == 0)
+    return false;
+  if (now_us >= s_menu_press_until_us) {
+    s_menu_press = 0;
+    return false;
+  }
+  state->buttons = s_menu_press;
+  /* The console wants a finger where it is clicked. */
+  if (s_menu_press == CHIAKI_CONTROLLER_BUTTON_TOUCHPAD)
+    chiaki_controller_state_start_touch(state, TOUCHPAD_CENTRE_X, TOUCHPAD_CENTRE_Y);
+  return true;
+}
+
 /* A setting changed from the menu: logged as an H record so the session log says from when it
  * applied, and saved once the stream ends (the UI loop saves only outside a stream). */
 static void quick_menu_note_setting(const char *name, int value) {
@@ -486,10 +515,31 @@ static void quick_menu_apply(QmAction act) {
       context.config.auto_relaunch = !context.config.auto_relaunch;
       quick_menu_note_setting("auto_relaunch", context.config.auto_relaunch ? 1 : 0);
       break;
-    case QM_ACT_RELAUNCH_NOW:
-      LOGD("MENU/RELAUNCH_NOW target_kbps=%u", context.stream.console_target_kbps);
+    case QM_ACT_TOGGLE_LATE_WAIT:
+      context.config.late_packet_wait = !context.config.late_packet_wait;
+      host_apply_live_tests();
+      quick_menu_note_setting("late_packet_wait", context.config.late_packet_wait ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_LATE_DRAW:
+      context.config.smooth_late_draw = !context.config.smooth_late_draw;
+      quick_menu_note_setting("smooth_late_draw", context.config.smooth_late_draw ? 1 : 0);
+      break;
+    case QM_ACT_TOGGLE_SKIP:
+      context.config.skip_repeats = !context.config.skip_repeats;
+      quick_menu_note_setting("skip_repeats", context.config.skip_repeats ? 1 : 0);
+      break;
+    case QM_ACT_PS_BUTTON:
+      LOGD("MENU/PRESS ps");
+      menu_press(CHIAKI_CONTROLLER_BUTTON_PS);
+      break;
+    case QM_ACT_TOUCHPAD:
+      LOGD("MENU/PRESS touchpad");
+      menu_press(CHIAKI_CONTROLLER_BUTTON_TOUCHPAD);
+      break;
+    case QM_ACT_RESTORE:
+      LOGD("MENU/RESTORE target_kbps=%u", context.stream.console_target_kbps);
       if (!host_request_stream_resync_for(HOST_START_RELAUNCH_NOW))
-        LOGW("MENU/RELAUNCH_NOW refused (no session, or a stop is already under way)");
+        LOGW("MENU/RESTORE refused (no session, or a stop is already under way)");
       break;
     case QM_ACT_MEASURE_DELAY:
       LOGD("MENU/MEASURE");
@@ -543,7 +593,6 @@ void *host_input_thread_func(void *user) {
   int TOUCH_MAX_WIDTH = 1919;
   int TOUCH_MAX_HEIGHT = 1087;
   int TOUCH_MAX_WIDTH_BY_2 = TOUCH_MAX_WIDTH / 2;
-  int TOUCH_MAX_HEIGHT_BY_2 = TOUCH_MAX_HEIGHT / 2;
   TouchpadGesture touchpad_gesture;
   touchpad_gesture_init(&touchpad_gesture);
   FrontTouchZones front_touch_zones;
@@ -585,8 +634,16 @@ void *host_input_thread_func(void *user) {
   bool qm_idle_sent = false;
   const uint32_t qm_confirm = context.config.circle_btn_confirm ? SCE_CTRL_CIRCLE : SCE_CTRL_CROSS;
   const uint32_t qm_cancel = context.config.circle_btn_confirm ? SCE_CTRL_CROSS : SCE_CTRL_CIRCLE;
-  const QmButtons qm_buttons_map = {SCE_CTRL_UP,       SCE_CTRL_DOWN,     qm_confirm,    qm_cancel,
-                                    SCE_CTRL_LTRIGGER, SCE_CTRL_RTRIGGER, SCE_CTRL_START};
+  const QmButtons qm_buttons_map = {.up = SCE_CTRL_UP,
+                                    .down = SCE_CTRL_DOWN,
+                                    .left = SCE_CTRL_LEFT,
+                                    .right = SCE_CTRL_RIGHT,
+                                    .confirm = qm_confirm,
+                                    .cancel = qm_cancel,
+                                    .l = SCE_CTRL_LTRIGGER,
+                                    .r = SCE_CTRL_RTRIGGER,
+                                    .start = SCE_CTRL_START};
+  s_menu_press = 0;
   static uint32_t controller_seq_counter = 0;
   const uint64_t INPUT_STALL_THRESHOLD_US = 300000;
   const uint64_t INPUT_STALL_LOG_INTERVAL_US = 1000000;
@@ -658,14 +715,18 @@ void *host_input_thread_func(void *user) {
         const int fx = fingers > 0 ? touch[SCE_TOUCH_PORT_FRONT].report[0].x / 2 : 0;
         const int fy = fingers > 0 ? touch[SCE_TOUCH_PORT_FRONT].report[0].y / 2 : 0;
         const uint32_t buttons = ctrl.buttons & 0x0000FFFFu;
-        QmAction act =
-            stream->session_init ? qm_buttons(&qm, buttons, &qm_buttons_map) : QM_ACT_NONE;
-        QmAction touch_act = stream->session_init ? qm_touch(&qm, fingers, fx, fy) : QM_ACT_NONE;
+        /* The Vita's keyboard is over the game: what is typed there is not for the menu. */
+        const bool keyboard = stream->keyboard_open;
+        const bool menu_on = stream->session_init && !keyboard;
+        QmAction act = menu_on ? qm_buttons(&qm, buttons, &qm_buttons_map) : QM_ACT_NONE;
+        QmAction touch_act = menu_on ? qm_touch(&qm, fingers, fx, fy) : QM_ACT_NONE;
         if (act == QM_ACT_NONE)
           act = touch_act;
         quick_menu_apply(act);
         quick_menu_publish(&qm);
-        if (qm_blocks(&qm, buttons, fingers)) {
+        if (keyboard)
+          qm.wait_release = true; /* nor is the key that closes it for the game */
+        if (qm_blocks(&qm, buttons, fingers) || keyboard || s_menu_press != 0) {
           if (!qm_idle_sent) {
             for (int slot_i = 0; slot_i < CHIAKI_CONTROLLER_TOUCHES_MAX; slot_i++) {
               mapped_touch_slots[slot_i].active = false;
@@ -675,9 +736,9 @@ void *host_input_thread_func(void *user) {
             }
             front_touch_zone_init(&front_touch_zones);
             touchpad_gesture_init(&touchpad_gesture);
-            chiaki_controller_state_set_idle(&stream->controller_state);
             qm_idle_sent = true;
           }
+          menu_press_state(&stream->controller_state, start_time_us);
           chiaki_session_set_controller_state_ts(&stream->session, &stream->controller_state,
                                                  start_time_us);
           context.stream.last_input_packet_us = sceKernelGetProcessTimeWide();

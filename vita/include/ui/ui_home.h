@@ -62,3 +62,7 @@ void ui_home_focus_pair_item(void);
  * Find) with its Enter an IP address row, focused when @ip_focused. @ip_hit receives that row.
  */
 void ui_home_draw_add_frame(int step, bool ps4, bool ip_focused, UiRect *ip_hit);
+
+/** ui_home_request_launch_connect() - VitaPlay 0.1.29: connect to the console played last as soon
+ * as Home shows (Connect at launch, or the LiveArea's Connect button). */
+void ui_home_request_launch_connect(void);

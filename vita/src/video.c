@@ -21,8 +21,10 @@
 #include "video_overlay.h"
 #include "video_geometry.h"
 #include "press_meter.h"
+#include "repeat_detect.h"
 #include "sps_probe.h"
 #include "sps_rewrite.h"
+#include "stream_keyboard.h"
 #include "decode_ring.h"
 #include "context.h"
 #include "host_input.h"
@@ -218,6 +220,39 @@ static uint32_t smooth_skipped = 0;
 static uint32_t smooth_backlog_passes = 0;
 static uint32_t smooth_catchup_drops = 0;
 
+/* VitaPlay 0.1.29, Skip repeated pictures (streaming.md 16.2): in Smooth, once two pictures or more
+ * have waited at SKIP_REPEATS_LIMIT claims in a row, the first repeat among them is not shown. The
+ * motion loses nothing, and what waits behind it is shown one refresh sooner. The receive thread
+ * writes one word per picture, its number and the answer of repeat_detect.h; the claim reads it. */
+#define SKIP_REPEATS_LIMIT 12
+#define REPEAT_RING 64u
+static RepeatDetect repeat_detect; /* receive thread */
+static volatile uint32_t repeat_ring[REPEAT_RING];
+static uint32_t smooth_repeat_passes = 0, smooth_repeats_skipped = 0;
+
+static void repeat_note(uint32_t frame_seq, uint32_t size) {
+  const bool repeat = repeat_detect_feed(&repeat_detect, frame_seq, size);
+  repeat_ring[frame_seq % REPEAT_RING] = frame_seq << 1 | (repeat ? 1u : 0u);
+}
+
+static bool picture_is_repeat(uint32_t frame_seq) {
+  return repeat_ring[frame_seq % REPEAT_RING] == (frame_seq << 1 | 1u);
+}
+
+/* UI thread, `mtx` held, two pictures or more waiting: takes the oldest repeat out. */
+static bool skip_waiting_repeat(void) {
+  for (int i = 0; i < ready_n; i++) {
+    if (!picture_is_repeat(ready_fifo[i].seq))
+      continue;
+    spare_textures[spare_n++] = ready_fifo[i].tex;
+    for (int j = i + 1; j < ready_n; j++)
+      ready_fifo[j - 1] = ready_fifo[j];
+    ready_n = ready_n - 1;
+    return true;
+  }
+  return false;
+}
+
 /* VitaPlay beta 2, real delay (streaming.md 12.8): the first-packet time of the last frames fed,
  * by frame number. The decoder hands a picture out several feeds later (2 with T12, 4 to 6
  * otherwise), so the delay must use the shown picture's own time, not the newest frame's (which
@@ -321,9 +356,13 @@ static void vblank_model_reset(void) {
  * claimed LATE_DRAW_MARGIN_US before the vblank that will show it instead of right after the
  * previous swap, so it no longer waits behind a queued swap (about 31 ms between the swap and the
  * screen in the logs of 22/12, 80 to 91 % of pictures 2 deep). A picture not ready by then is
- * drawn as soon as it is, up to LATE_DRAW_LAST_CALL_US before the vblank. */
+ * drawn as soon as it is, up to LATE_DRAW_LAST_CALL_US before the vblank.
+ *
+ * Repaired in 0.1.29 (16.1): drawing takes 4.0 to 4.4 ms (99 % of pictures), so a last call at
+ * 1.5 ms started drawings that missed their vblank; and with the usual decoder the claim waits for
+ * the decoder's lock, up to a whole decode, so the pass is taken only with the two-step one. */
 #define LATE_DRAW_MARGIN_US 7000u
-#define LATE_DRAW_LAST_CALL_US 1500u
+#define LATE_DRAW_LAST_CALL_US 5000u
 static uint32_t late_draw_passes = 0, late_draw_empty = 0;
 static uint32_t lowest_draws = 0;
 
@@ -2248,6 +2287,7 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
   bool sps_rewritten = rewrite_sps_for_decoder(buf, buf_size, sps_pre, &sps_pre_len, &sps_consumed);
 
   uint32_t frame_seq = press_meter_observe_frame(buf_size, frame_corrupt, frame_first_packet_ms);
+  repeat_note(frame_seq, (uint32_t)buf_size);
 
   size_t final_size = sps_rewritten ? sps_pre_len + (buf_size - sps_consumed) : buf_size;
   if (final_size > DECODE_SLOT_CAPACITY - DECODE_SLOT_PAD) {
@@ -2575,7 +2615,7 @@ bool vita_video_render_latest_frame(void) {
   const int display_mode = context.config.display_mode;
   if (!frame_ready_for_display && ready_n == 0) {
     present_window.misses++;
-    smooth_backlog_passes = 0;
+    smooth_backlog_passes = smooth_repeat_passes = 0;
     ui_render_in_progress = false;
     return false;
   }
@@ -2619,8 +2659,17 @@ bool vita_video_render_latest_frame(void) {
   ReadyPicture fifo_pic = {0};
   vita2d_texture *fifo_release_after_draw = NULL;
   if (ready_n == 0)
-    smooth_backlog_passes = 0;  // at most one picture waits: no backlog
+    smooth_backlog_passes = smooth_repeat_passes = 0;  // at most one picture waits: no backlog
   if (ready_n > 0) {
+    if (display_mode == VITA_DISPLAY_MODE_SMOOTH && context.config.skip_repeats) {
+      if (ready_n + (frame_ready_for_display ? 1 : 0) < 2) {
+        smooth_repeat_passes = 0;
+      } else if (++smooth_repeat_passes >= SKIP_REPEATS_LIMIT && skip_waiting_repeat()) {
+        smooth_repeat_passes = 0;
+        smooth_backlog_passes = 0;
+        smooth_repeats_skipped++;
+      }
+    }
     if (display_mode == VITA_DISPLAY_MODE_SMOOTH) {
       /* VitaPlay beta 2, Smooth Catch-up: a backlog of two that lasts SMOOTH_BACKLOG_LIMIT
        * refreshes loses its oldest picture, so Smooth stops showing everything one refresh late. */
@@ -2825,6 +2874,7 @@ bool vita_video_render_latest_frame(void) {
   /* VitaPlay (patch 4): split the GPU wait (rendering, including the 4x MSAA resolve) from the
    * swap itself for the V record. */
   uint64_t after_gpu_wait_us = sceKernelGetProcessTimeWide();
+  stream_keyboard_before_swap();
   vita2d_swap_buffers();
   UI_DRAW_STATS_SWAP("stream");
   /* VitaPlay 0.1.28: the refresh counter is read before the clock, so a vblank between the two
@@ -2955,6 +3005,10 @@ bool vita_video_render_latest_frame(void) {
   return true;
 }
 
+bool vita_video_late_draw_possible(void) {
+  return t12_active;
+}
+
 bool vita_video_late_draw_pass(void) {
   sceDisplayWaitVblankStart();
   const uint32_t vc = (uint32_t)sceDisplayGetVcount();
@@ -3077,6 +3131,10 @@ void vita_h264_start() {
   smooth_skipped = 0;
   smooth_backlog_passes = 0;
   smooth_catchup_drops = 0;
+  smooth_repeat_passes = smooth_repeats_skipped = 0;
+  repeat_detect_reset(&repeat_detect);
+  for (uint32_t i = 0; i < REPEAT_RING; i++)
+    repeat_ring[i] = 0;
   vblank_model_reset();
   late_draw_passes = late_draw_empty = 0;
   first_packet_ring_misses = 0;
@@ -3230,9 +3288,9 @@ void vita_h264_stop() {
         t12_at_once, t12_polled, t12_none, t12_stopped, t12_polls, t12_resteps, t12_restep_none);
   LOGD(
       "DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u catchup_drops=%u "
-      "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u",
+      "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u repeats_skipped=%u",
       context.config.display_mode, smooth_queued, smooth_skipped, smooth_catchup_drops,
-      first_packet_ring_misses, late_draw_passes, late_draw_empty);
+      first_packet_ring_misses, late_draw_passes, late_draw_empty, smooth_repeats_skipped);
   LOGD(
       "DECODE/QUEUE totals drops=%u overflows=%u resync_pending=%d spacing_waits=%u "
       "spacing_wait_ms=%u",
@@ -3281,18 +3339,6 @@ void vita_h264_stop() {
   vitavideo_overlay_on_stream_stop();
 }
 
-void vitavideo_show_poor_net_indicator() {
-  vitavideo_overlay_show_poor_net_indicator();
-}
-
-void vitavideo_hide_poor_net_indicator() {
-  vitavideo_overlay_hide_poor_net_indicator();
-}
-
 uint32_t vita_video_decode_queue_drops(void) {
   return decode_queue_drops;
-}
-
-int vitavideo_initialized() {
-  return video_status != NOT_INIT;
 }

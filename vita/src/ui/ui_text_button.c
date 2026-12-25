@@ -12,22 +12,6 @@
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
 
-int ui_text_button_width(const char *label) {
-  const int w = ui_text_face_width(UI_FACE_T20, label) + 2 * UI_BUTTON_PAD;
-  return w > UI_BUTTON_MIN_W ? w : UI_BUTTON_MIN_W;
-}
-
-void ui_text_button_init(UiTextButton *btn, const char *label, int x, int y) {
-  btn->label = label;
-  btn->small = false;
-  btn->focused = false;
-  btn->disabled = false;
-  btn->press_start_us = 0;
-  btn->label_w = ui_text_face_width(UI_FACE_T20, label);
-  btn->visible = (UiRect){x, y, ui_text_button_width(label), UI_BUTTON_H};
-  btn->hit = ui_rect_hit_from_visible(btn->visible, UI_TAP_MIN, UI_TAP_MIN);
-}
-
 void ui_text_button_init_small(UiTextButton *btn, const char *label, int x, int y) {
   btn->label = label;
   btn->small = true;

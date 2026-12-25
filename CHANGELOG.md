@@ -9,12 +9,82 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.29](#0129-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.29 (2026-12-25)
+
+Connecting, playing and changing settings, gone over one screen at a time, after the first evenings away from home.
+How each part works, and why: [psn.md](docs/design/psn.md#the-routes-vitaplay-0129) for the ways to a console,
+[streaming.md](docs/design/streaming.md), section 16, for the picture, [architecture.md](docs/design/architecture.md)
+for the rest.
+
+### Connecting
+
+- **One Connect button.** It looks on the home network, then goes straight to the box at home (*Direct link*), then
+  through PlayStation, then to the box once more. The direct link answers or not in under three seconds; PlayStation
+  takes up to a minute. *Options > Connect via* tries one way only.
+- **The direct link needs no typing**: the address of the home is learned from a connection through PlayStation, and
+  kept on the Vita. It is never shown on the screen nor written in the logs. It can also be typed (*Options > Direct
+  address*). It needs the PS5's ports open on the box (*Help > Open your box's ports*).
+- The way through PlayStation was made sturdier: more of the PS5's addresses are tried, and a refusal of Sony's servers
+  says how long to wait.
+- **The waiting screen** shows three steps in plain words, the way being tried, and a tip. When nothing works, a card
+  lists what was tried and what to do.
+- **PS5 passcode**: a profile protected by a code asks for its four digits. They are never written to the memory
+  card nor to the logs, and are forgotten when you come back to Consoles. Until now the connection waited for ever.
+- **Connect at launch** (*Settings > Stream*, off): straight to the last console. The app's page on the Vita has a
+  button that does it once.
+
+### During a game
+
+- **Stream menu**: clock, time played, battery and time left at the top; *PS button* and *Touchpad click*; *Restore
+  full quality* (before: *Relaunch now*); the console's name. *Measure delay*, *Loss reports* and *Auto relaunch* are
+  now in its *Tests* page.
+- **Alerts in clear words**: weak Wi-Fi, slow Internet, busy Wi-Fi, a console that is late, a lowered picture,
+  battery at 15 % and 5 %. Six seconds each, never the same twice within a minute (*Settings > On screen*).
+
+### Menus
+
+- **Profiles**: *Smooth* (540p, 60 fps, 8 Mbit/s), *Lowest latency* (6 Mbit/s, the newest picture at once), *Weak
+  Wi-Fi* (3.5 Mbit/s), *Custom*. The five settings stay below, one by one.
+- **Settings in five tabs**: *Stream*, *On screen*, *Account*, *Appearance*, *Advanced*. The options being tested are on
+  a page of their own, at the end of *Advanced*.
+- **Rename** a console, or **remove** it, in its options.
+- **Bitrate at home**: 15 and 20 Mbit/s, for a Vita close to the box. Away, 10 at most.
+- Consoles warns when the Vita's Wi-Fi power saving or Bluetooth is on: both cost pictures.
+- 60 fps on a new installation. The same names everywhere, and several explanations corrected.
+- The *PS5* and *PS4* of the tiles are drawn anew, letter by letter: the *5* is now as far from the *S* as the *S* from the *P*.
+
+### Tools
+
+- **Updates**: once a day, Consoles says when a version is out; it is downloaded and checked on the Vita, then opened
+  with VitaShell. *Settings > Advanced > Check for updates* asks at once.
+- **Send logs to a phone** (*Settings > Advanced*): scan the code, choose a log, it is saved. Nothing to install; the
+  page exists only while it is shown, and only on the same Wi-Fi.
+- Lighter logs: packets that arrive twice are counted, not written one by one. New: how busy each core of the Vita is.
+
+### To test, all off
+
+- **Smooth late draw**, repaired: it asked for the picture too late, 1.5 ms before the refresh, when drawing takes 4 ms.
+  Replayed on a recorded session: 81 to 65 ms from the network to the screen, for a few more short pauses
+  (9 a minute instead of 6). Only with the *Two-step decoder*.
+- **Skip repeated pictures**: a game at 30 fps sends each picture twice; the copy is no longer queued. In the same
+  replays, 10 to 13 ms less on top of the first, but two to two and a half times as many visible pauses.
+- **Keyboard for the PS5**: when a game waits for text, the Vita's keyboard opens.
+
+### Faults corrected
+
+- *Cancel* while connecting could freeze the app, and a cancelled attempt could still open the stream.
+- A console paired in the same launch could lose its pairing.
+- Consoles never found the last session to show.
+- Two faults in the search for a direct way, and one in the console's keyboard messages, that could close the app.
+
+VitaPlay opens about one second sooner, and some fifty unused functions are gone.
 
 ## 0.1.28 (2026-12-22)
 
@@ -29,7 +99,7 @@ Eleven points after a review of the logs, of VitaRPS5 and of chiaki-ng. The six 
 - **Extend Damage Reports**: with *Motion During Loss*, the PS5 is told again, every half second, that the
   picture is still damaged, until a clean one arrives.
 - **Smooth Late Draw**: in *Smooth*, each picture is chosen 7 ms before the screen refresh instead of waiting
-  behind the previous one. *A fault has been found since: leave it off.*
+  behind the previous one. *A fault was found later: leave it off in this version.*
 - **Decoder Catch-up**: when the decoder stays one picture behind after a burst, one picture is skipped to get
   back in step.
 - **Faster Internet Connect**: no second search for the router, the servers that answered are asked first, no

@@ -1,14 +1,13 @@
 /**
  * @file ui_connecting.c
- * @brief Connecting / Waking screen (VitaPlay redesign of 20/12/2026)
+ * @brief Connecting screen (VitaPlay 0.1.29, mock-up 03)
  *
- * Mock-up 12 (Beta 3). The console's tile on the left (PS5 or PS4 wordmark; its edge takes the
- * warning or error colour while the console says it is retrying or failing), its name and the
- * route, then the steps of the flow (done: a green check; current: the small spinner, with its
- * detail and seconds at the right; to come: a grey ring), a 4 px progress bar with a light running
- * along the part done, and a note: what the stream will be (resolution, frame rate, bitrate step,
- * display mode), or over the Internet how long the first picture takes. Circle, or a tap on its
- * hint, cancels.
+ * The console's tile on the left (its edge takes the warning or error colour while the console says
+ * it is retrying or failing), its name and the way VitaPlay takes to it, then the three steps a
+ * player reads (done: a green check; current: the small spinner, with the route and the seconds at
+ * the right; to come: a grey ring), a 4 px progress bar with a light running along the part done,
+ * and a tip to read meanwhile. Circle, or a tap on its hint, cancels. When the PS5 profile has a
+ * passcode, its card (ui_passcode.h) comes over the screen.
  */
 
 #include "ui/ui_connecting.h"
@@ -28,14 +27,14 @@
 #include "ui/ui_background.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_shapes.h"
-#include "ui/ui_value_labels.h"
 #include "ui/ui_hint_row.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
+#include "ui/ui_kit.h"
 #include "ui/ui_page_frame.h"
+#include "ui/ui_passcode.h"
 #include "ui/ui_spinner.h"
 #include "ui/ui_state.h"
-#include "ui/ui_steps.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_top_bar.h"
@@ -47,11 +46,7 @@
 static UiHintLayout s_hints;
 static const char CANCEL_LABEL[] = "Cancel";
 
-/* Per-connect state, reset when a new connect begins (ui_connection_get_serial). */
-static uint32_t s_serial;
-static bool s_serial_valid = false;
-static int s_step;
-static int s_warned_stage;
+static const char TIP_TITLE[] = "While you wait";
 
 /* Console name, ellipsized and measured once per change, never per frame. */
 static char s_name_source[NAME_MAX];
@@ -70,13 +65,6 @@ static int measure_name(const char *text, void *ctx) {
   return ui_text_face_width(UI_FACE_T28, text);
 }
 
-/** The active console's display name, or "" when it has none. */
-static const char *host_name(const VitaChiakiHost *host) {
-  if (!host)
-    return "";
-  return host->display_name[0] ? host->display_name : host->hostname;
-}
-
 /** Refresh the cached name and its width when the console changed. */
 static void update_name(const char *name) {
   if (strcmp(name, s_name_source) == 0)
@@ -86,46 +74,12 @@ static void update_name(const char *name) {
   s_name_w = ui_text_face_width(UI_FACE_T28, s_name);
 }
 
-/**
- * current_step() - The step to show for the stage the connect is at.
- *
- * A stage the flow does not list (host.c reporting PSN stages for a standby wake that goes out
- * over the Internet, say) is logged once and the screen keeps the step it had.
- */
-static int current_step(UiConnectingFlow flow) {
-  const UIConnectionStage stage = ui_connection_stage();
-  const uint32_t serial = ui_connection_get_serial();
-  if (!s_serial_valid || serial != s_serial) {
-    s_serial = serial;
-    s_serial_valid = true;
-    s_step = 0;
-    s_warned_stage = -1;
-  }
-
-  const int step = ui_connecting_flow_step(flow, stage);
-  if (step != UI_FLOW_STEP_NONE) {
-    s_step = step;
-  } else if ((int)stage != s_warned_stage) {
-    s_warned_stage = (int)stage;
-    CHIAKI_LOGW(&(context.log),
-                "Connecting screen: stage %d is not in the %s flow, keeping step %d", (int)stage,
-                ui_connecting_flow_name(flow), s_step);
-  }
-  return s_step;
-}
-
-/** Fill @out with the flow's steps; returns how many. */
-static int build_steps(UiConnectingFlow flow, UiStep out[UI_STEPS_MAX]) {
-  const int count = ui_connecting_flow_step_count(flow);
-  for (int i = 0; i < count; i++) {
-    const int stage = ui_connecting_flow_step_stage(flow, i);
-    out[i] = (UiStep){ui_connecting_flow_stage_name(stage), ui_connecting_flow_stage_detail(stage)};
-  }
-  return count;
-}
-
 static UiBgMesh s_mesh;
+/* The step shown, the route and the connection it belongs to, and since when: a new route begins
+ * the seconds again. */
 static int s_last_step = -1;
+static HostRoute s_last_route = HOST_ROUTE_AUTO;
+static uint32_t s_last_serial = 0;
 static uint64_t s_step_us = 0;
 
 /** The edge colour of the tile: warning while retrying, error on a live error, else the border. */
@@ -169,28 +123,17 @@ static void draw_step_icon(int cx, int cy, int state) {
   }
 }
 
-static const char NOTE_INTERNET[] = "Over the Internet, the first picture takes 20 to 50 s.";
-
-/* What the stream will be: "540p · 60 FPS · Max · Smooth". */
-static void footer_text(char *out, size_t size) {
-  const char *mode = context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH   ? "Smooth"
-                     : context.config.display_mode == VITA_DISPLAY_MODE_LOWEST ? "Lowest latency"
-                                                                               : "Current";
-  /* "Max · 6 Mbit/s" (ui_label_latency_mode()) */
-  const char *lat = ui_label_latency_mode(context.config.latency_mode);
-  snprintf(out, size, "%s \xC2\xB7 %s \xC2\xB7 %s \xC2\xB7 %s",
-           ui_label_resolution(context.config.resolution),
-           ui_label_fps(host_resolution_forces_30fps(context.config.resolution)
-                            ? CHIAKI_VIDEO_FPS_PRESET_30
-                            : context.config.fps),
-           lat, mode);
-}
-
-static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, int step,
-                            const UiStep *steps, int count) {
+static void draw_connecting(const VitaChiakiHost *host) {
   const uint64_t now = ui_anim_now_us();
-  if (step != s_last_step) {
+  const UIConnectionStage stage = ui_connection_stage();
+  const HostRoute route = ui_connection_get_route();
+  const uint32_t serial = ui_connection_get_serial();
+  const bool ps5 = !host || chiaki_target_is_ps5(host->target);
+  const int step = ui_connecting_step(stage);
+  if (step != s_last_step || route != s_last_route || serial != s_last_serial) {
     s_last_step = step;
+    s_last_route = route;
+    s_last_serial = serial;
     s_step_us = now;
   }
   const float t_s = (float)(now % 100000000ULL) / 1000000.0f;
@@ -200,39 +143,38 @@ static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, i
   const int x = UI_CN_TEXT_X;
   if (s_name[0])
     ui_text_draw_face_centered_v(UI_FACE_T28, x, UI_CN_NAME_Y, 32, UI_TEXT, s_name);
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_CN_NAME_Y + 40, 24, UI_TEXT_2,
-                               ui_connecting_flow_title(flow, step));
+  ui_text_draw_face_centered_v(
+      UI_FACE_T14, x, UI_CN_NAME_Y + 40, 24, UI_TEXT_2,
+      ui_connecting_route_line(route, stage == UI_CONNECTION_STAGE_WAKING));
 
   /* Rows UI_CN_STEP_PITCH apart from UI_CN_STEPS_Y, 24 high; the icon is centred in its 20 px
    * column, the title after it, and the current step's detail and seconds at the right edge. */
-  for (int i = 0; i < count; i++) {
+  for (int i = 0; i < UI_CONNECTING_STEPS; i++) {
     const int y = UI_CN_STEPS_Y + i * UI_CN_STEP_PITCH;
     const int state = i < step ? -1 : (i == step ? 0 : 1);
     draw_step_icon(x + 10, y + 12, state);
     ui_text_draw_face_centered_v(UI_FACE_T16, x + 32, y, 24, state > 0 ? UI_TEXT_3 : UI_TEXT,
-                                 steps[i].title);
+                                 ui_connecting_step_title(i, ps5));
     if (state == 0) {
       char right[64];
       const int secs = (int)((now - s_step_us) / 1000000ULL);
-      if (steps[i].detail && steps[i].detail[0])
-        snprintf(right, sizeof(right), secs >= 2 ? "%s \xC2\xB7 %d s" : "%s", steps[i].detail,
-                 secs);
+      const char *detail = ui_passcode_is_open() ? "Waiting for the passcode"
+                                                 : ui_connecting_step_detail(stage, route);
+      if (secs >= 2 && !ui_passcode_is_open())
+        snprintf(right, sizeof(right), "%s \xC2\xB7 %d s", detail, secs);
       else
-        snprintf(right, sizeof(right), secs >= 2 ? "%d s" : "", secs);
-      if (right[0]) {
-        const int w = ui_text_face_width(UI_FACE_T14, right);
-        ui_text_draw_face_centered_v(UI_FACE_T14, x + UI_CN_BAR_W - w, y, 24, UI_TEXT_3, right);
-      }
+        snprintf(right, sizeof(right), "%s", detail);
+      const int w = ui_text_face_width(UI_FACE_T14, right);
+      ui_text_draw_face_centered_v(UI_FACE_T14, x + UI_CN_BAR_W - w, y, 24, UI_TEXT_3, right);
     }
   }
 
   /* Progress: the steps done, plus a part of the current one that grows slowly towards 90 %. */
   const float in_step = 1.0f - expf(-(float)(now - s_step_us) / 1500000.0f);
-  float p = count > 0 ? ((float)step + 0.9f * in_step) / (float)count : 0.0f;
+  float p = ((float)step + 0.9f * in_step) / (float)UI_CONNECTING_STEPS;
   if (p > 1.0f)
     p = 1.0f;
-  /* Mock-up 12: 4 px, 16 px under the last row (296 with three steps), the note 16 px under it. */
-  const int bar_y = UI_CN_STEPS_Y + count * UI_CN_STEP_PITCH + 8;
+  const int bar_y = UI_CN_STEPS_Y + UI_CONNECTING_STEPS * UI_CN_STEP_PITCH + 8;
   const UiRgb acc = ui_theme_current()->accent;
   const uint8_t accent[3] = {acc.r, acc.g, acc.b};
   static const uint8_t WHITE_RGB[3] = {255, 255, 255};
@@ -243,41 +185,38 @@ static void draw_connecting(const VitaChiakiHost *host, UiConnectingFlow flow, i
     ui_bg_light_bar(&s_mesh, (float)x, (float)bar_y, UI_CN_BAR_W * p, 4.0f, phase, accent, 0.9f);
   ui_bg_mesh_draw(&s_mesh, 1.0f);
 
-  char footer[96];
-  const bool internet = flow == UI_FLOW_INTERNET || flow == UI_FLOW_INTERNET_STANDBY;
-  if (internet)
-    snprintf(footer, sizeof(footer), "%s", NOTE_INTERNET);
-  else
-    footer_text(footer, sizeof(footer));
-  ui_text_draw_face_centered_v(UI_FACE_T14, x, bar_y + 4 + 12, 20, UI_TEXT_3, footer);
+  /* The tip: one per connection. */
+  const UiRect tip = {UI_CN_TILE_X, UI_CN_TIP_Y, UI_HM_CONTENT_W, UI_CN_TIP_H};
+  ui_kit_card(tip, false);
+  ui_text_draw_face_centered_v(UI_FACE_T14, tip.x + UI_S2, tip.y + 12, 24, UI_TEXT_3, TIP_TITLE);
+  ui_text_draw_face_centered_v(UI_FACE_T16, tip.x + UI_S2, tip.y + 36, 24, UI_TEXT_2,
+                               ui_connecting_tip(serial));
 }
 
 bool ui_connecting_frame(void) {
+  /* The passcode's card takes every button while it is open. */
+  const bool passcode = ui_passcode_is_open();
   /* A tapped hint acts as that button pressed and released in one frame. */
-  UiInput in = *ui_input_snapshot();
-  const uint32_t tapped = ui_hint_row_tap(&s_hints, &in);
-  if (tapped) {
-    in.pressed |= tapped;
-    in.touch.pressed = false;
-    in.touch.released = false;
-    in.touch.down = false;
+  UiInput in = {0};
+  if (!passcode) {
+    in = *ui_input_snapshot();
+    in.pressed |= ui_hint_row_tap(&s_hints, &in);
   }
-  const bool cancel = (in.pressed & UI_BTN_CANCEL) != 0;
+  bool cancel = (in.pressed & UI_BTN_CANCEL) != 0;
 
   const VitaChiakiHost *host = context.active_host;
-  const UiConnectingFlow flow = ui_connection_get_flow();
-  const int step = current_step(flow);
-  update_name(host_name(host));
-
-  UiStep steps[UI_STEPS_MAX];
-  const int step_count = build_steps(flow, steps);
+  update_name(host ? host_label(host) : "");
 
   ui_top_bar_draw(NULL);
-  draw_connecting(host, flow, step, steps, step_count);
+  draw_connecting(host);
 
-  const UiHintItem hint = {.action = UI_BTN_CANCEL, .label = CANCEL_LABEL};
-  ui_hint_row_layout(&s_hints, &hint, 1);
-  ui_hint_row_draw(&s_hints);
-
+  if (passcode) {
+    if (ui_passcode_frame())
+      cancel = true;
+  } else {
+    const UiHintItem hint = {.action = UI_BTN_CANCEL, .label = CANCEL_LABEL};
+    ui_hint_row_layout(&s_hints, &hint, 1);
+    ui_hint_row_draw(&s_hints);
+  }
   return cancel;
 }

@@ -3,14 +3,14 @@
  * @brief VitaPlay Settings (beta 3 redesign): the tabbed page in Home's content, the value picker
  * and the quick settings sheet
  *
- * Home's Settings section shows the page beside the side menu (mock-ups 3, 4 and 11 of
- * 22/12/2026): a row of tabs at y 64 (Video, Network, Display, Controller, Account, Appearance,
- * Advanced), the focused tab's rows in a list at x 232 and the focused row's card at x 600. Every
- * row is data in the tab tables of ui_settings.c (label, kind, description, how to read the value,
- * how to change it); values save as soon as they change. A choice row opens the value picker, a
- * sheet on the right. Triangle on a console opens the quick settings sheet, five rows of the same
- * tables. Home owns the focus between its menu and this page (home_nav.h) and hands the page its
- * input while the page has it.
+ * Home's Settings section shows the page beside the side menu: a row of five tabs at y 64 (Stream,
+ * On screen, Account, Appearance, Advanced; VitaPlay 0.1.29, mock-ups 08 to 10), the focused tab's
+ * rows in a list at x 232 and the focused row's card at x 600. The options under test have a page
+ * of their own, opened from Advanced. Every row is data in the tab tables of ui_settings.c (label,
+ * kind, description, how to read the value, how to change it); values save as soon as they change.
+ * A choice row opens the value picker, a sheet on the right. Triangle on a console opens the quick
+ * settings sheet, five rows of the same tables. Home owns the focus between its menu and this page
+ * (home_nav.h) and hands the page its input while the page has it.
  */
 
 #pragma once
@@ -23,13 +23,14 @@
 
 /** The tabs, left to right. */
 typedef enum ui_settings_tab_t {
-  UI_SETTINGS_TAB_VIDEO = 0,
-  UI_SETTINGS_TAB_NETWORK,
-  UI_SETTINGS_TAB_DISPLAY,
-  UI_SETTINGS_TAB_CONTROLLER,
+  UI_SETTINGS_TAB_STREAM = 0,
+  UI_SETTINGS_TAB_ON_SCREEN,
   UI_SETTINGS_TAB_ACCOUNT,
   UI_SETTINGS_TAB_APPEARANCE,
   UI_SETTINGS_TAB_ADVANCED,
+  UI_SETTINGS_BAR_TABS,                              /* the tabs above are in the bar */
+  UI_SETTINGS_TAB_CONTROLLER = UI_SETTINGS_BAR_TABS, /* Home's Controller section */
+  UI_SETTINGS_TAB_TESTS,                             /* opened from Advanced, Test options */
   UI_SETTINGS_TAB_COUNT
 } UiSettingsTab;
 
@@ -52,7 +53,7 @@ typedef enum ui_quick_result_t {
   UI_QUICK_STAY = 0,
   UI_QUICK_CLOSE,        /**< closed: back to the console */
   UI_QUICK_CONNECT,      /**< closed with Connect */
-  UI_QUICK_ALL_SETTINGS, /**< closed: open Settings on the Video tab */
+  UI_QUICK_ALL_SETTINGS, /**< closed: open Settings on the Stream tab */
 } UiQuickResult;
 
 /** ui_settings_init() - Set up the page. Call once from init_ui(), after ui_shapes_init(). */
@@ -107,5 +108,6 @@ UiQuickResult ui_settings_quick_input(const UiInput *in);
 /** ui_settings_quick_hints() - The hint row while the sheet (or its picker) is open. */
 int ui_settings_quick_hints(UiHintItem out[UI_HINT_MAX_ITEMS]);
 
-/** ui_settings_summary() - "540p · 60 fps · 8 Mbit/s · Smooth" for Home's console card. */
+/** ui_settings_summary() - "Smooth · 540p · 60 fps · 8 Mbit/s" for Home's console card: the
+ * profile, then what it sets. */
 const char *ui_settings_summary(bool internet);

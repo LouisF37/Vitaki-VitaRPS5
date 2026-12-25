@@ -16,7 +16,8 @@ unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode);
 /**
  * latency_policy_away_kbps() - The bitrate a connection over the Internet (the PSN path) starts
  * at: the step @away_bitrate names, or with VITA_AWAY_BITRATE_AUTO (or any value outside the
- * steps) three quarters of @mode's bitrate, rounded to the nearest 100 kbps.
+ * steps) three quarters of @mode's bitrate, rounded to the nearest 100 kbps, at most 10 Mbps: the
+ * 15 and 20 Mbps steps are for the home network only.
  */
 unsigned int latency_policy_away_kbps(VitaChiakiLatencyMode mode, int away_bitrate);
 

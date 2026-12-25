@@ -22,6 +22,8 @@
 #include "host.h"
 #include "host_feedback.h"
 #include "host_input.h"
+#include "host_quit.h"
+#include "host_route.h"
 #include "ui.h"
 #include "util.h"
 #include "video.h"
@@ -35,7 +37,9 @@
 #include "ui/ui_graphics.h"
 #include "ui/ui_text.h"
 #include "ui/ui_home.h"
+#include "ui/ui_passcode.h"
 #include "ui/ui_pin.h"
+#include "ui/ui_toast.h"
 
 // ============================================================================
 // Constants (use definitions from ui_constants.h via ui_internal.h)
@@ -109,31 +113,37 @@ static void show_cooldown_hint(VitaChiakiHost *host) {
 // Console connect and re-pair (called by the Home screen, ui_home.c)
 // ============================================================================
 
+/* The wake-up signal is sent again while a console in rest mode does not come up, and the wait
+ * ends: a signal can be lost, and a console can be unplugged. */
+#define WAKE_AGAIN_US (8 * 1000 * 1000ULL)
+#define WAKE_GIVE_UP_US (75 * 1000 * 1000ULL)
+static uint64_t s_wake_start_us = 0;
+static uint64_t s_wake_sent_us = 0;
+
 /**
  * ui_screens_connect_host() - Run the Confirm flow for @host: pair, wake or connect.
  *
- * Applies the cooldown gate, resets the RP_IN_USE auto-retry, then routes to the PIN
- * screen (unregistered), the wake flow (standby) or a connection thread. Consumes
- * context.stream.force_psn_holepunch.
+ * Applies the cooldown gate, resets the RP_IN_USE auto-retry, then routes to the PIN screen
+ * (unregistered), the wake flow (in rest mode on this network) or the connection worker, which goes
+ * through the plan of host_route.h. @route: the way the player asked for, HOST_ROUTE_AUTO for
+ * Connect.
  *
  * @return the screen to show next (MAIN when nothing started)
  */
-UIScreenType ui_screens_connect_host(VitaChiakiHost *host) {
-  /* Capture and clear force_psn_holepunch so early-return paths never leak the
-   * flag into a future LAN attempt. Restored only where the connect starts: before
-   * the overlay begins on the standby-wake path (ui_screen_draw_waking() defers the
-   * actual thread start), and before start_connection_thread() otherwise. */
-  bool saved_force_psn = context.stream.force_psn_holepunch;
-  context.stream.force_psn_holepunch = false;
-
+UIScreenType ui_screens_connect_host(VitaChiakiHost *host, HostRoute route) {
   if (!host)
     return UI_SCREEN_TYPE_MAIN;
 
-  LOGD("ui_screens_connect_host: host_ptr=%p source=%d type=0x%x hostname=%s", (void *)host,
-       host->source, host->type, host->hostname[0] ? host->hostname : "<null>");
+  LOGD("ui_screens_connect_host: host_ptr=%p source=%d type=0x%x route=%s", (void *)host,
+       host->source, host->type, route_name(route));
+  if (ui_state_connection_thread_active()) {
+    /* The connection the player just cancelled is still ending. */
+    ui_toast_show("One moment: the last try is still closing", UI_TOAST_PLAIN);
+    return UI_SCREEN_TYPE_MAIN;
+  }
   context.active_host = host;
   if (takion_cooldown_gate_active()) {
-    LOGD("Ignoring connect request — network recovery cooldown active");
+    LOGD("Ignoring connect request: network recovery cooldown active");
     show_cooldown_hint(context.active_host);
     return UI_SCREEN_TYPE_MAIN;
   }
@@ -144,43 +154,33 @@ UIScreenType ui_screens_connect_host(VitaChiakiHost *host) {
   // unbounded retry loop from resetting this here.
   context.stream.rp_in_use_retry_pending = false;
   context.stream.rp_in_use_retry_used = false;
+  context.stream.route_retry_pending = false;
   context.stream.pending_start_cause = HOST_START_CONNECT;
 
-  bool discovered =
-      (context.active_host->type & DISCOVERED) && (context.active_host->discovery_state);
-  bool registered = context.active_host->type & REGISTERED;
-  bool added = context.active_host->type & MANUALLY_ADDED;
-  bool at_rest = discovered && context.active_host->discovery_state_snapshot ==
-                                   CHIAKI_DISCOVERY_HOST_STATE_STANDBY;
-
-  if (!registered)
+  if (!(host->type & REGISTERED))
     return UI_SCREEN_TYPE_REGISTER_HOST;
-  if (at_rest) {
+
+  const HostRoute first = host_route_prepare(host, route);
+  if (first == HOST_ROUTE_AUTO) {
+    host_route_post_failure(host);
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  const bool at_rest = (host->type & DISCOVERED) && host->discovery_state &&
+                       host->discovery_state_snapshot == CHIAKI_DISCOVERY_HOST_STATE_STANDBY;
+  if (at_rest && first == HOST_ROUTE_LOCAL) {
     LOGD("Waking dormant console...");
-    /* Restore the flag before the overlay begins: ui_connection_begin() decides the flow
-     * (and so the route, title and steps) from it, and ui_screen_draw_waking()'s deferred
-     * start_connection_thread() honours the user's Internet choice with it. */
-    context.stream.force_psn_holepunch = saved_force_psn;
-    ui_connection_begin(UI_CONNECTION_STAGE_WAKING);
-    if (request_host_wakeup_with_feedback(context.active_host, "cross-standby", false))
+    ui_connection_begin(UI_CONNECTION_STAGE_WAKING, first);
+    s_wake_start_us = s_wake_sent_us = sceKernelGetProcessTimeWide();
+    if (request_host_wakeup_with_feedback(host, "cross-standby", false))
       return UI_SCREEN_TYPE_WAKING;
-    /* Wake request failed: the connection will not proceed, so clear the flag again. */
-    context.stream.force_psn_holepunch = false;
     ui_connection_cancel();
     return UI_SCREEN_TYPE_MAIN;
   }
 
-  if (added) {
-    // Manual hosts may not have fresh discovery state; nudge wake before connect.
-    request_host_wakeup_with_feedback(context.active_host, "cross-manual-preconnect", true);
-  }
-
-  context.stream.force_psn_holepunch = saved_force_psn;
-  ui_connection_begin(UI_CONNECTION_STAGE_CONNECTING);
+  ui_connection_begin(
+      first == HOST_ROUTE_DIRECT ? UI_CONNECTION_STAGE_LOOKING : UI_CONNECTION_STAGE_CONNECTING,
+      first);
   if (!start_connection_thread(context.active_host)) {
-    /* Thread never started — clear the flag so it cannot bleed into the
-     * next connection attempt. */
-    context.stream.force_psn_holepunch = false;
     ui_connection_cancel();
     return UI_SCREEN_TYPE_MAIN;
   }
@@ -249,7 +249,8 @@ UIScreenType ui_screen_draw_waking(void) {
   }
 
   // If we're in the wake stage, poll discovery state until the console is ready
-  if (ui_connection_stage() == UI_CONNECTION_STAGE_WAKING && context.active_host) {
+  if (ui_connection_stage() == UI_CONNECTION_STAGE_WAKING && context.active_host &&
+      !ui_state_connection_thread_active()) {
     bool ready =
         (context.active_host->type & REGISTERED) &&
         !(context.active_host->discovery_state &&
@@ -276,6 +277,23 @@ UIScreenType ui_screen_draw_waking(void) {
     }
   }
 
+  if (ui_connection_stage() == UI_CONNECTION_STAGE_WAKING && context.active_host &&
+      s_wake_start_us != 0 && !ui_state_connection_thread_active()) {
+    const uint64_t now = sceKernelGetProcessTimeWide();
+    if (now - s_wake_start_us >= WAKE_GIVE_UP_US) {
+      LOGD("The console did not wake up; giving up");
+      s_wake_start_us = 0;
+      host_route_note(HOST_ROUTE_LOCAL, ROUTE_ASLEEP);
+      host_route_post_failure(context.active_host);
+      ui_connection_cancel();
+      return UI_SCREEN_TYPE_MAIN;
+    }
+    if (now - s_wake_sent_us >= WAKE_AGAIN_US) {
+      s_wake_sent_us = now;
+      request_host_wakeup_with_feedback(context.active_host, "still-standby", true);
+    }
+  }
+
   if (ui_connecting_frame()) {
     LOGD("Connection cancelled by user");
     host_cancel_stream_request();
@@ -295,5 +313,12 @@ UIScreenType ui_screen_draw_reconnecting(void) {
     return UI_SCREEN_TYPE_MAIN;
 
   ui_reconnecting_frame();
+  /* The PS5 can ask for its passcode again; without an answer the session never starts. */
+  if (ui_passcode_frame()) {
+    LOGD("Reconnection cancelled at the passcode");
+    host_cancel_stream_request();
+    host_recovery_abort("passcode refused by the player");
+    return UI_SCREEN_TYPE_MAIN;
+  }
   return UI_SCREEN_TYPE_RECONNECTING;
 }

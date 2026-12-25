@@ -125,7 +125,7 @@ static void build_banner(const char *reason, int slot_w) {
   snprintf(s_banner.text, sizeof(s_banner.text), "%s%s%s", BANNER_PREFIX, shortened, BANNER_SUFFIX);
   snprintf(s_banner.reason, sizeof(s_banner.reason), "%s", reason);
   s_banner.slot_w = slot_w;
-  s_banner.pill_w = ui_pill_width(UI_PILL_WARN, s_banner.text);
+  s_banner.pill_w = ui_pill_width(s_banner.text);
   s_banner.valid = true;
 }
 
@@ -186,6 +186,6 @@ void ui_top_bar_draw(const char *banner_reason) {
   if (!s_banner.valid || s_banner.slot_w != slot_w || strcmp(s_banner.reason, banner_reason) != 0)
     build_banner(banner_reason, slot_w);
 
-  ui_pill_draw(UI_PILL_WARN, slot_x + (slot_w - s_banner.pill_w) / 2,
-               UI_TOP_Y + (UI_TOPBAR_H - UI_PILL_H) / 2, s_banner.pill_w, s_banner.text);
+  ui_pill_draw(slot_x + (slot_w - s_banner.pill_w) / 2, UI_TOP_Y + (UI_TOPBAR_H - UI_PILL_H) / 2,
+               s_banner.pill_w, s_banner.text);
 }

@@ -1,3 +1,23 @@
+# VitaPlay 0.1.29 (25/12/2026)
+
+This section overrides everything below it. Thirteen mock-ups were shown as full-size images before the build; the screens were then drawn on a PC by the app's own code and compared with them.
+
+- **One card per console** wherever it can be reached. Large card: name, status and route ("Ready · Home network", "Ready · Over the Internet"), then what the next connection uses, "Smooth · 540p · 60 fps · 8 Mbit/s", with Triangle Change, then the last session, or the route that worked last on this Wi-Fi. One button, *Connect*; the way is chosen by the app. Without any way (not here, not signed in, no address): *Sign in to PSN*.
+- **Notice** at the right of the title row (y 68, 24 high, amber dot): Wi-Fi power saving, Bluetooth, or a new version. One at a time.
+- **Options** (Square): Connect via, Direct address (Not set, Learned, Typed), Rename, Change icon, Pair again, Remove this console (red, with a confirmation). Six rows in view.
+- **Connecting**: the tile and the name; the way being tried in a sentence; three steps (Finding your PS5, Opening the link, Starting the picture) with a check, a turning ring or an empty circle, the route's name at the right of the step under way; a bar; a tip card at y 376. *Cancel* answers at once.
+- **Failure card** (544 wide): a title that says what happened, a table of the ways tried and their outcome (rows of 32), one piece of advice, then Close, Connect via, Try again.
+- **Passcode card**: four boxes, dots instead of digits, the number pad or the directional buttons; Cancel ends the connection.
+- **Stream menu** (24, 16): the console's name and the clock, then time played and battery; Resume; PS button and Touchpad click side by side; Display; Statistics; Restore full quality; Tests; Quit stream in red, apart. *Tests* is a second page: Measure delay, Loss reports, Auto relaunch, Late packet wait, Smooth late draw, Skip repeated pictures, Back.
+- **Alerts over the game**: a pill at (24, 472), 40 high: an amber dot, the cause, what to do.
+- **Settings**: five tabs. *Stream* (Profile, Quality, Frame rate, Bitrate at home, Bitrate away, Display, Fill screen, Connect at launch), *On screen* (Statistics, Alerts during the game, Stream menu reminder, Button hints), *Account* (PlayStation Network, Account ID, Play over the Internet, Find consoles, Wi-Fi, This Vita, Sign out), *Appearance*, *Advanced* (Motion during loss, Loss reports, Auto relaunch, Session log, Send logs to a phone, Check for updates, Test options). *Test options* is a page of its own, titled "Advanced › Test options"; Circle goes back to Advanced.
+- **Profile picker**: four rows with a line of explanation; the steps of a bitrate that a profile uses say so.
+- **Send logs to a phone**: the side card holds the QR code (the largest whole number of pixels a module that fits 216 px), the address to type, two steps and a status line.
+- **Updates**: a popup of the usual kind, in four states (ready, what's new, downloading, downloaded).
+- **PS5 and PS4 tiles**: pictures made ahead by `tools/dev/console_logo.py` from Poppins: the three letters have the same height and foot; 3 px between P and S, 4 px between S and the figure, whose round side needs one more to look the same.
+- **Names**: one name for one thing, everywhere: *Quality*, *Frame rate*, *Bitrate at home*, *Bitrate away*, *Display*, *Statistics*, *Mbit/s*, *Test options*; only the first word takes a capital.
+- **Start-up**: 0.7 s, then 0.3 s to Home.
+
 # VitaPlay 0.1.27 (after 0.1.26 was seen on a Vita, 22/12/2026)
 
 This section overrides everything below it. The changes come from photos of 0.1.26 on a real Vita.

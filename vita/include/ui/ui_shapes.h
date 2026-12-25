@@ -23,6 +23,7 @@ typedef enum ui_shape3_t {
   UI_SHAPE3_PILL_48_OUTLINE, /**< 1 px outline of the 48 px pill (text button border) */
   UI_SHAPE3_PILL_32,         /**< pill, pill caps */
   UI_SHAPE3_PILL_32_OUTLINE, /**< 1 px outline of the 32 px pill (warn pill) */
+  UI_SHAPE3_PILL_40,         /**< an alert over the game (0.1.29), pill caps */
   UI_SHAPE3_PILL_24,         /**< toggle track, pill caps */
   UI_SHAPE3_RING_58,         /**< beta 3: the 2 px focus ring 3 px outside a 48 px pill button */
   UI_SHAPE3_COUNT

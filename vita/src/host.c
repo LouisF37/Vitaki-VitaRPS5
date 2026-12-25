@@ -8,6 +8,8 @@
 #include "host_lifecycle.h"
 #include "host_callbacks.h"
 #include "host_quit.h"
+#include "host_route.h"
+#include "ip_address.h"
 #include "host_constants.h"
 #include "latency_policy.h"
 #include "config_internal.h"
@@ -43,7 +45,6 @@ void host_apply_live_tests(void) {
 
 static void request_stream_stop(const char *reason);
 
-#define HINT_DURATION_LINK_WAIT_US (3 * 1000 * 1000ULL)
 // Credential mismatch requires user action (re-pair), so keep the hint visible
 // longer than transient link-wait messages.
 #define HINT_DURATION_CREDENTIAL_US (7 * 1000 * 1000ULL)
@@ -53,16 +54,6 @@ static bool host_mac_is_zero(const uint8_t mac[6]) {
     return true;
   for (int i = 0; i < 6; i++) {
     if (mac[i] != 0)
-      return false;
-  }
-  return true;
-}
-
-static bool host_psn_uid_is_zero(const uint8_t uid[32]) {
-  if (!uid)
-    return true;
-  for (int i = 0; i < 32; i++) {
-    if (uid[i] != 0)
       return false;
   }
   return true;
@@ -186,6 +177,9 @@ static void request_stream_stop(const char *reason) {
 }
 
 void host_cancel_stream_request(void) {
+  host_route_cancel();
+  context.stream.route_retry_pending = false;
+  context.stream.passcode_wanted = false;
   request_stream_stop("user cancel");
 }
 
@@ -248,44 +242,40 @@ uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn
   return home;
 }
 
-int host_stream(VitaChiakiHost *host) {
-  LOGD("Preparing to start host_stream");
-  /* Check both the host's own source field and the one-shot flag set by the UI
-   * when the user explicitly chose "Internet" in the connect popup.  The flag
-   * is cleared immediately so it cannot bleed into a subsequent call. */
-  bool psn_remote =
-      (host && host->source == VITA_HOST_SOURCE_PSN_REMOTE) || context.stream.force_psn_holepunch;
-  // Durable copy for a later RP_IN_USE auto-retry (host_quit.c) to snapshot from --
-  // force_psn_holepunch itself is cleared on the very next line, so by the time
-  // host_quit.c runs after this attempt's quit event, only this copy still reflects
-  // whether the user's most recent connect choice targeted PSN/Internet.
-  context.stream.last_connect_used_psn_holepunch = psn_remote;
-  context.stream.force_psn_holepunch = false;
-  /* VitaPlay beta 3: why this stream starts, for the session log and the Sessions page. The next
-   * one is a plain Connect unless the quit handler schedules a relaunch or a reconnect. */
-  context.stream.stream_start_cause = context.stream.pending_start_cause;
-  context.stream.pending_start_cause = HOST_START_CONNECT;
+/* What stream_on_route() leaves behind. */
+typedef enum stream_start_t {
+  STREAM_START_OK = 0,  /* the session thread runs: the rest comes from its events */
+  STREAM_START_ROUTE,   /* this route failed: another one may work */
+  STREAM_START_REFUSED, /* no route can work now; the reason is posted */
+} StreamStart;
+
+/* Start a session over @route. @address: the console's address for the local and direct routes. */
+static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const char *address) {
+  const bool psn_remote = route == HOST_ROUTE_PSN;
+  const bool internet = route_is_internet(route) || (address && ip_address_is_public(address));
+  /* A relaunch, a recovery and a retry take the same route again (host_quit.c, ui.c). */
+  context.stream.last_route = route;
+  context.stream.route_noted = false;
   context.stream.psn_selected_addr[0] = '\0';
-  LOGD("host_stream target: host_ptr=%p source=%d type=0x%x hostname=%s psn_remote=%d uid_zero=%d",
-       (void *)host, host ? host->source : -1, host ? host->type : 0,
-       (host && host->hostname[0]) ? host->hostname : "<null>", psn_remote,
-       (host && psn_remote) ? host_psn_uid_is_zero(host->psn_device_uid) : 0);
-  if (!host || (!psn_remote && !host->hostname[0])) {
-    return 1;
-  }
+  if (address)
+    snprintf(context.stream.route_address, sizeof(context.stream.route_address), "%s", address);
+  LOGD("ROUTE/START route=%s host_ptr=%p source=%d type=0x%x", route_name(route), (void *)host,
+       host->source, host->type);
+  if (!psn_remote && (!address || !address[0]))
+    return STREAM_START_ROUTE;
   if (!host_try_hydrate_registered_state_from_config(host)) {
     LOGE("Missing credentials for host %s; cannot start stream",
          host->hostname[0] ? host->hostname : "<null>");
-    host_set_hint(host, "Missing console credentials. Re-pair may be required.", true,
+    host_set_hint(host, "This console must be paired again: Options, Pair again.", true,
                   HINT_DURATION_CREDENTIAL_US);
-    return 1;
+    return STREAM_START_REFUSED;
   }
   if (!host->registered_state) {
     LOGE("host_stream: registered_state unexpectedly NULL after successful hydrate for host %s",
          host->hostname[0] ? host->hostname : "<null>");
-    host_set_hint(host, "Missing console credentials. Re-pair may be required.", true,
+    host_set_hint(host, "This console must be paired again: Options, Pair again.", true,
                   HINT_DURATION_CREDENTIAL_US);
-    return 1;
+    return STREAM_START_REFUSED;
   }
   /* Local copies of the registration credentials: host->registered_state is discovery/PSN-
    * refresh owned and can be freed and replaced (host_free(), copy_host()) by other code
@@ -309,13 +299,13 @@ int host_stream(VitaChiakiHost *host) {
   }
   if (context.stream.session_init) {
     LOGD("Stream already initialized; ignoring duplicate start request");
-    return 1;
+    return STREAM_START_REFUSED;
   }
   bool discovery_was_running = context.discovery_enabled;
   context.discovery_resume_after_stream = false;
   host_set_hint(host, NULL, false, 0);
 
-  int result = 1;
+  StreamStart result = STREAM_START_ROUTE;
   bool resume_inputs = context.stream.inputs_resume_pending;
   // GH #272: a hard-fallback connect. Cancelling it clears recovery_active (see below).
   bool recovery_connect = context.stream.recovery_active;
@@ -347,11 +337,12 @@ int host_stream(VitaChiakiHost *host) {
     } else {
       LOGD("Stream start blocked for %llu ms to let console recover", remaining_ms);
     }
+    result = STREAM_START_REFUSED;
     goto cleanup;
   }
 
   ChiakiConnectVideoProfile profile = {};
-  uint32_t home_kbps = host_default_video_profile(&profile, psn_remote);
+  uint32_t home_kbps = host_default_video_profile(&profile, internet);
   LOGD("Bitrate policy: latency_mode=%s (%u kbps @ %ux%u)",
        serialize_latency_mode(context.config.latency_mode), home_kbps ? home_kbps : profile.bitrate,
        profile.width, profile.height);
@@ -359,7 +350,7 @@ int host_stream(VitaChiakiHost *host) {
     LOGD("1080p fps override: resolution=1080p fps_setting=%u requested_fps=%u",
          (unsigned)context.config.fps, profile.max_fps);
   if (home_kbps)
-    LOGD("PSN path: away_bitrate=%s, %u kbps (home %u kbps)",
+    LOGD("Internet: away_bitrate=%s, %u kbps (home %u kbps)",
          serialize_away_bitrate(context.config.away_bitrate), profile.bitrate, home_kbps);
   if (context.stream.recovery_active) {
     LOGD("Recovery reconnect attempt %u/%u (cause: %s): latency-mode bitrate, no recovery override",
@@ -371,34 +362,23 @@ int host_stream(VitaChiakiHost *host) {
 #endif
   if (psn_remote) {
     ui_connection_set_stage(UI_CONNECTION_STAGE_PSN_AUTH);
-    if (!psn_auth_enabled()) {
-      LOGE("PSN internet remote play is disabled in settings");
-      host_set_hint(host, "Enable PSN internet mode in settings.", true,
-                    HINT_DURATION_CREDENTIAL_US);
-      goto cleanup;
-    }
-    if (!psn_auth_has_tokens()) {
-      LOGE("Missing PSN OAuth tokens for internet remote play");
-      host_set_hint(host, "PSN login required for internet remote play.", true,
-                    HINT_DURATION_CREDENTIAL_US);
-      goto cleanup;
-    }
     uint64_t now_unix = (uint64_t)time(NULL);
-    if (!psn_auth_token_is_valid(now_unix) && !psn_auth_refresh_token_if_needed(now_unix, false)) {
-      LOGE("PSN OAuth token expired and refresh failed for internet remote play");
-      host_set_hint(host, "PSN session expired. Re-authenticate in Profile.", true,
-                    HINT_DURATION_CREDENTIAL_US);
+    if (!psn_auth_enabled() || !psn_auth_has_tokens() ||
+        (!psn_auth_token_is_valid(now_unix) &&
+         !psn_auth_refresh_token_if_needed(now_unix, false))) {
+      LOGE("Internet remote play: not signed in, or the sign-in could not be renewed");
+      host_route_note(route, ROUTE_NOT_SIGNED_IN);
       goto cleanup;
     }
     ui_connection_set_stage(UI_CONNECTION_STAGE_PSN_CREATE_SESSION);
 #if CHIAKI_CAN_USE_HOLEPUNCH
     if (psn_remote_prepare_connect_host(host, &holepunch_session) != 0) {
-      host_set_hint(host, psn_remote_last_error(), true, HINT_DURATION_CREDENTIAL_US);
+      LOGE("Internet remote play: %s", psn_remote_last_error());
+      host_route_note(route, psn_remote_last_outcome());
       goto cleanup;
     }
 #else
-    host_set_hint(host, "PSN internet remote play stack is unavailable in this build.", true,
-                  HINT_DURATION_CREDENTIAL_US);
+    host_route_note(route, ROUTE_PSN_FAILED);
     goto cleanup;
 #endif
     ui_connection_set_stage(UI_CONNECTION_STAGE_PSN_PUNCH_CTRL);
@@ -406,24 +386,19 @@ int host_stream(VitaChiakiHost *host) {
     ui_connection_set_stage(UI_CONNECTION_STAGE_CONNECTING);
   }
 
-  /* Local copy of the connect address: host->hostname is a snapshot the discovery thread may
-   * snprintf-overwrite in place at any time, and chiaki_connect_info.host must stay stable
-   * for chiaki_session_init()'s synchronous getaddrinfo() call below (it copies the address
-   * into its own session-owned buffer before returning, so connect_addr only needs to survive
-   * that one call -- this local's scope covers it). */
+  /* chiaki_connect_info.host must stay as it is for chiaki_session_init()'s synchronous
+   * getaddrinfo() call below, which copies the address into the session; host->hostname can be
+   * rewritten in place by the discovery thread at any time, so it is copied. */
   char connect_addr[VITA_HOST_HOSTNAME_LEN];
-#if CHIAKI_CAN_USE_HOLEPUNCH
   snprintf(connect_addr, sizeof(connect_addr), "%s",
-           (psn_remote && context.stream.psn_selected_addr[0]) ? context.stream.psn_selected_addr
-                                                               : host->hostname);
-#else
-  snprintf(connect_addr, sizeof(connect_addr), "%s", host->hostname);
-#endif
+           psn_remote ? (context.stream.psn_selected_addr[0] ? context.stream.psn_selected_addr
+                                                             : host->hostname)
+                      : address);
   ChiakiConnectInfo chiaki_connect_info = {};
   chiaki_connect_info.host = connect_addr;
   if (!chiaki_connect_info.host[0]) {
     LOGE("host_stream: resolved host address is empty (psn_remote=%d)", psn_remote);
-    host_set_hint(host, "Could not determine host address.", true, HINT_DURATION_CREDENTIAL_US);
+    host_route_note(route, psn_remote ? ROUTE_PSN_FAILED : ROUTE_NO_ANSWER);
 #if CHIAKI_CAN_USE_HOLEPUNCH
     if (holepunch_session)
       chiaki_holepunch_session_fini(holepunch_session);
@@ -435,11 +410,13 @@ int host_stream(VitaChiakiHost *host) {
   chiaki_connect_info.send_actual_start_bitrate = context.config.send_actual_start_bitrate;
   chiaki_connect_info.submit_on_missing_ref = context.config.submit_on_missing_ref;
   chiaki_connect_info.ps5 = chiaki_target_is_ps5(host->target);
+  chiaki_connect_info.enable_keyboard = context.config.console_keyboard;
 #if CHIAKI_CAN_USE_HOLEPUNCH
   if (psn_remote) {
     const char *account_id_b64 = config_psn_account_id_in_use(&context.config, NULL);
     if (!account_id_b64 || !account_id_b64[0]) {
       LOGE("Missing PSN account id for internet remote play");
+      host_route_note(route, ROUTE_NOT_SIGNED_IN);
       if (holepunch_session)
         chiaki_holepunch_session_fini(holepunch_session);
       goto cleanup;
@@ -452,6 +429,7 @@ int host_stream(VitaChiakiHost *host) {
     if (decode_err != CHIAKI_ERR_SUCCESS || account_id_size != CHIAKI_PSN_ACCOUNT_ID_SIZE) {
       LOGE("Failed to decode PSN account id for internet remote play: %s",
            chiaki_error_string(decode_err));
+      host_route_note(route, ROUTE_NOT_SIGNED_IN);
       if (holepunch_session)
         chiaki_holepunch_session_fini(holepunch_session);
       goto cleanup;
@@ -480,9 +458,10 @@ int host_stream(VitaChiakiHost *host) {
   if (err != CHIAKI_ERR_SUCCESS) {
     if (err == CHIAKI_ERR_PARSE_ADDR) {
       LOGE("Error during stream setup: console address unresolved; keeping discovery active");
-      host_set_hint(host, "Waiting for console network link...", false, HINT_DURATION_LINK_WAIT_US);
+      host_route_note(route, ROUTE_NO_ANSWER);
     } else {
       LOGE("Error during stream setup: %s", chiaki_error_string(err));
+      host_route_note(route, ROUTE_NO_ANSWER);
     }
     goto cleanup;
   }
@@ -540,6 +519,9 @@ int host_stream(VitaChiakiHost *host) {
   if (err != 0) {
     LOGE("Error during video start: %d (0x%08x), profile=%ux%u@%u", err, (unsigned int)err,
          profile.width, profile.height, profile.max_fps);
+    host_set_hint(host, "The picture decoder did not start. Close VitaPlay and open it again.",
+                  true, HINT_DURATION_CREDENTIAL_US);
+    result = STREAM_START_REFUSED;
     goto cleanup;
   }
   vita_h264_start();
@@ -547,11 +529,12 @@ int host_stream(VitaChiakiHost *host) {
   context.stream.session_start_us = sceKernelGetProcessTimeWide();
   context.stream.first_decode_frame_count = 0;
   context.stream.video_first_frame_logged = false;
-  LOGD("PIPE/STREAM_START path=%s bitrate_kbps=%u res=%ux%u fps=%u", psn_remote ? "psn" : "lan",
+  LOGD("PIPE/STREAM_START path=%s bitrate_kbps=%u res=%ux%u fps=%u", route_name(route),
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[768];
+    char rec[896];
+    const StreamProfileValues values = config_profile_values(&context.config);
     int n = sceClibSnprintf(
         rec, sizeof(rec),
         "H|%ju|kind=stream_start|gen=%u|path=%s|console=%s|res=%ux%u|fps=%u|bitrate_kbps=%u|"
@@ -561,11 +544,10 @@ int host_stream(VitaChiakiHost *host) {
         "frame_records=%d|clamp_soft_restart=%d|heartbeat_reply=%d|"
         "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s|"
         "late_wait=%d|extend_reports=%d|late_draw=%d|decoder_catchup=%d|fast_connect=%d|"
-        "resend_inputs=%d\n",
+        "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
-        psn_remote ? "psn" : "lan", chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width,
-        profile.height, profile.max_fps, profile.bitrate,
-        serialize_latency_mode(context.config.latency_mode),
+        route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
+        profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
         serialize_away_bitrate(context.config.away_bitrate),
         context.config.send_actual_start_bitrate ? 1 : 0,
         context.config.submit_on_missing_ref ? 1 : 0, context.config.show_latency ? 1 : 0,
@@ -579,7 +561,9 @@ int host_stream(VitaChiakiHost *host) {
         host_start_cause_name(context.stream.stream_start_cause),
         context.config.late_packet_wait ? 1 : 0, context.config.extend_damage_reports ? 1 : 0,
         context.config.smooth_late_draw ? 1 : 0, context.config.decoder_catchup ? 1 : 0,
-        context.config.fast_connect ? 1 : 0, context.config.resend_inputs ? 1 : 0);
+        context.config.fast_connect ? 1 : 0, context.config.resend_inputs ? 1 : 0,
+        context.config.skip_repeats ? 1 : 0, stream_profile_label(stream_profile_of(&values)),
+        context.config.console_keyboard ? 1 : 0);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
@@ -606,6 +590,11 @@ int host_stream(VitaChiakiHost *host) {
     LOGD("Fallback connect cancelled by user before session start");
     goto cleanup;
   }
+  /* VitaPlay 0.1.29: the same for a Cancel that came while the console was being looked for. */
+  if (host_route_cancelled()) {
+    LOGD("Connection cancelled by user before session start");
+    goto cleanup;
+  }
 
   err = chiaki_session_start(&context.stream.session);
   if (err != CHIAKI_ERR_SUCCESS) {
@@ -619,10 +608,10 @@ int host_stream(VitaChiakiHost *host) {
     LOGE("Failed to create input thread");
   }
 
-  result = 0;
+  result = STREAM_START_OK;
 
 cleanup:
-  if (result != 0) {
+  if (result != STREAM_START_OK) {
     if (context.stream.recovery_active)
       host_recovery_abort("fallback connect failed to start");
     context.stream.inputs_resume_pending = false;
@@ -640,10 +629,72 @@ cleanup:
     context.stream.teardown_in_progress = false;
     context.stream.session_finalize_pending = false;
     host_resume_discovery_if_needed();
-    ui_connection_cancel();
   } else if (resume_inputs) {
     context.stream.inputs_ready = true;
     context.stream.inputs_resume_pending = false;
   }
   return result;
+}
+
+/* Find the console over @route and start a session. */
+static StreamStart try_route(VitaChiakiHost *host, HostRoute route, bool found_here) {
+  char address[VITA_HOST_HOSTNAME_LEN] = "";
+  RouteOutcome outcome = ROUTE_NOT_TRIED;
+  ui_connection_set_route(route);
+  switch (route) {
+    case HOST_ROUTE_LOCAL:
+      ui_connection_set_stage(UI_CONNECTION_STAGE_CONNECTING);
+      if (found_here)
+        snprintf(address, sizeof(address), "%s", host->hostname);
+      else
+        outcome = host_route_open_saved(host, address, sizeof(address));
+      break;
+    case HOST_ROUTE_DIRECT:
+      ui_connection_set_stage(UI_CONNECTION_STAGE_LOOKING);
+      outcome = host_route_open_direct(host, address, sizeof(address));
+      break;
+    default:
+      break;
+  }
+  if (host_route_cancelled())
+    return STREAM_START_ROUTE;
+  if (outcome != ROUTE_NOT_TRIED) {
+    host_route_note(route, outcome);
+    return STREAM_START_ROUTE;
+  }
+  return stream_on_route(host, route, route == HOST_ROUTE_PSN ? NULL : address);
+}
+
+int host_stream(VitaChiakiHost *host) {
+  LOGD("Preparing to start host_stream");
+  /* VitaPlay beta 3: why this stream starts, for the session log and the Sessions page. The next
+   * one is a plain Connect unless the quit handler schedules a relaunch or a reconnect. */
+  context.stream.stream_start_cause = context.stream.pending_start_cause;
+  context.stream.pending_start_cause = HOST_START_CONNECT;
+  if (!host) {
+    ui_connection_cancel();
+    return 1;
+  }
+  const bool found_here = (host->type & DISCOVERED) && host->discovery_state;
+  const bool recovery = context.stream.recovery_active;
+  /* A reconnection goes back to the address that worked, without looking for the console again. */
+  if (recovery && context.stream.last_route != HOST_ROUTE_PSN && context.stream.route_address[0]) {
+    char address[sizeof(context.stream.route_address)];
+    snprintf(address, sizeof(address), "%s", context.stream.route_address);
+    const StreamStart start = stream_on_route(host, context.stream.last_route, address);
+    if (start != STREAM_START_OK)
+      ui_connection_cancel();
+    return start == STREAM_START_OK ? 0 : 1;
+  }
+  StreamStart start = STREAM_START_ROUTE;
+  HostRoute route;
+  while (start == STREAM_START_ROUTE && !host_route_cancelled() &&
+         (route = host_route_next()) != HOST_ROUTE_AUTO)
+    start = try_route(host, route, found_here);
+  if (start == STREAM_START_OK)
+    return 0;
+  ui_connection_cancel();
+  if (start == STREAM_START_ROUTE && !host_route_cancelled() && !recovery)
+    host_route_post_failure(host);
+  return 1;
 }

@@ -74,6 +74,30 @@ static bool host_update_registered_state_from_event(VitaChiakiHost *host,
   return true;
 }
 
+/* VitaPlay 0.1.29: the record the registered table keeps for @host. A console found on the network
+ * belongs to the discovery thread, which empties its record 5 s after the console is switched off:
+ * kept in the table, that record took the pairing with it, and the next save of the config lost it.
+ * The table then holds its own copy. A console found by its address (discovery_probe.c) is in no
+ * list and goes in as it is. NULL when out of memory. */
+static VitaChiakiHost *table_record(VitaChiakiHost *host) {
+  bool listed = false;
+  for (int i = 0; i < MAX_CONTEXT_HOSTS && !listed; i++)
+    listed = context.hosts[i] == host;
+  if (!listed)
+    return host;
+  VitaChiakiHost *record = calloc(1, sizeof(*record));
+  if (!record)
+    return NULL;
+  copy_host(record, host, true);
+  if (!record->registered_state) {
+    free(record);
+    return NULL;
+  }
+  record->type = REGISTERED;
+  record->source = VITA_HOST_SOURCE_LOCAL_DISCOVERY;
+  return record;
+}
+
 /* Stores a successful registration on the active host and persists the config.
  * Returns true only when the host is in the registered-host table and the config file was
  * written, because only then does the pairing survive a restart. The host is marked REGISTERED
@@ -89,13 +113,18 @@ static bool store_registration(const ChiakiRegistEvent *event) {
   if (!host_update_registered_state_from_event(host, event->registered_host))
     return false;
 
+  VitaChiakiHost *record = table_record(host);
+  if (!record) {
+    LOGE("Out of memory while storing the registration of \"%s\".", name);
+    return false;
+  }
   bool in_table = false;
   for (int rhost_idx = 0; rhost_idx < context.config.num_registered_hosts; rhost_idx++) {
     VitaChiakiHost *rhost = context.config.registered_hosts[rhost_idx];
     if (!rhost)
       continue;
     if (mac_addrs_match(&(rhost->server_mac), &(host->server_mac))) {
-      context.config.registered_hosts[rhost_idx] = host;
+      context.config.registered_hosts[rhost_idx] = record;
       in_table = true;
       break;
     }
@@ -106,7 +135,7 @@ static bool store_registration(const ChiakiRegistEvent *event) {
       LOGE("Max registered hosts reached; could not store the registration of \"%s\".", name);
       return false;
     }
-    context.config.registered_hosts[context.config.num_registered_hosts++] = host;
+    context.config.registered_hosts[context.config.num_registered_hosts++] = record;
   }
 
   if (!config_serialize(&context.config)) {
@@ -297,43 +326,43 @@ int host_register(VitaChiakiHost *host, int pin) {
   return 0;
 }
 
-int host_wakeup(VitaChiakiHost *host) {
-  if (!host) {
-    LOGE("Missing host. Cannot send wakeup signal.");
+int host_wake_address(VitaChiakiHost *host, const char *address) {
+  if (!host || !address || !address[0]) {
+    LOGE("Missing host or address. Cannot send wakeup signal.");
     return 1;
   }
-  if (!host->hostname[0]) {
-    LOGE("Missing hostname. Cannot send wakeup signal.");
-    return 1;
-  }
-  if (!host->registered_state) {
-    LOGE("Missing registered host state for %s. Cannot send wakeup signal.", host->hostname);
-    return 1;
-  }
-  if (!host->registered_state->rp_regist_key[0]) {
-    LOGE("Missing registration credential for %s. Cannot send wakeup signal.", host->hostname);
+  if (!host->registered_state || !host->registered_state->rp_regist_key[0]) {
+    LOGE("Missing pairing keys. Cannot send wakeup signal.");
     return 1;
   }
 
   char *parse_end = NULL;
   uint64_t credential = (uint64_t)strtoull(host->registered_state->rp_regist_key, &parse_end, 16);
   if (parse_end == host->registered_state->rp_regist_key || *parse_end != '\0') {
-    LOGE("Invalid wake credential format for %s", host->hostname);
+    LOGE("Invalid wake credential format");
     return 1;
   }
 
   bool is_ps5 = chiaki_target_is_ps5(host->target);
-  LOGD("Attempting wake signal to %s (target=%s, discovery_enabled=%d)", host->hostname,
+  LOGD("Attempting wake signal to %s (target=%s, discovery_enabled=%d)", address,
        is_ps5 ? "PS5" : "PS4", context.discovery_enabled ? 1 : 0);
 
   ChiakiErrorCode wake_err = chiaki_discovery_wakeup(
-      &context.log, context.discovery_enabled ? &context.discovery.discovery : NULL, host->hostname,
+      &context.log, context.discovery_enabled ? &context.discovery.discovery : NULL, address,
       credential, is_ps5);
   if (wake_err != CHIAKI_ERR_SUCCESS) {
-    LOGE("Wake signal failed for %s: %s", host->hostname, chiaki_error_string(wake_err));
+    LOGE("Wake signal failed for %s: %s", address, chiaki_error_string(wake_err));
     return 1;
   }
 
-  LOGD("Wake signal sent successfully to %s", host->hostname);
+  LOGD("Wake signal sent successfully to %s", address);
   return 0;
+}
+
+int host_wakeup(VitaChiakiHost *host) {
+  if (!host) {
+    LOGE("Missing host. Cannot send wakeup signal.");
+    return 1;
+  }
+  return host_wake_address(host, host->hostname);
 }

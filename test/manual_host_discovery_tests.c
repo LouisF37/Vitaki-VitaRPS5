@@ -42,6 +42,7 @@ static uint64_t fake_now_us = NOW_US;
 
 uint64_t sceKernelGetProcessTimeWide(void) { return fake_now_us; }
 void ui_cards_mark_dirty(void) {}
+bool ui_state_connection_thread_active(void) { return false; }
 bool host_in_active_use(const VitaChiakiHost *host) {
   (void)host;
   return false;
@@ -218,7 +219,45 @@ static void test_lost_console_brings_manual_card_back(void) {
   assert(card == manual);
 }
 
+/** Remove this console (VitaPlay 0.1.29): nothing of it stays, in the list or in what is saved; the
+ * other console is untouched; and one still seen on the network stays listed, unpaired, so that it
+ * can be paired again. */
+static void test_remove_console(void) {
+  reset_context();
+  add_manual_host(TYPED_ADDRESS);
+  const uint8_t *mac = context.config.manual_hosts[0]->server_mac;
+  uint8_t removed[6];
+  memcpy(removed, mac, sizeof(removed));
+  VitaChiakiHost *other = calloc(1, sizeof(*other));
+  assert(other);
+  other->type = REGISTERED;
+  other->server_mac[5] = 9;
+  other->registered_state = calloc(1, sizeof(ChiakiRegisteredHost));
+  snprintf(other->display_name, sizeof(other->display_name), "Other");
+  context.config.registered_hosts[context.config.num_registered_hosts++] = other;
+  console_book_set_name(&context.config.console_book, removed, "Living room");
+  console_book_set_name(&context.config.console_book, other->server_mac, "Bedroom");
+  assert(strcmp(host_label(context.config.manual_hosts[0]), "Living room") == 0);
+  assert(strcmp(host_label(other), "Bedroom") == 0);
+
+  ChiakiDiscoveryHost discovered = make_discovery_host(DISCOVERED_ADDRESS);
+  save_discovered_host(&discovered);
+  VitaChiakiHost *card = NULL;
+  assert(count_cards_for_console(&card) == 1);
+
+  assert(host_remove_console(card));
+  assert(context.config.num_manual_hosts == 0 && context.config.num_registered_hosts == 1);
+  assert(context.config.registered_hosts[0] == other);
+  assert(!console_book_get(&context.config.console_book, removed));
+  assert(strcmp(host_label(other), "Bedroom") == 0);
+  card = NULL;
+  assert(count_cards_for_console(&card) == 1);
+  assert(!(card->type & REGISTERED) && !card->registered_state);
+  assert(!host_remove_console(NULL));
+}
+
 int main(void) {
+  test_remove_console();
   test_discovery_without_address_keeps_typed_address();
   test_discovery_at_other_address_keeps_typed_address();
   test_lost_console_brings_manual_card_back();

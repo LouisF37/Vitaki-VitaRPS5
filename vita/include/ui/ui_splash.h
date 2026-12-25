@@ -93,9 +93,6 @@ float ui_splash_home_opacity(void);
  */
 bool ui_splash_home_input_enabled(void);
 
-/** ui_splash_start_us() - Process time (microseconds) at which ui_splash_start() ran. */
-uint64_t ui_splash_start_us(void);
-
 /** ui_splash_frames_drawn() - Frames drawn by ui_splash_draw() and ui_splash_draw_exit(). */
 uint32_t ui_splash_frames_drawn(void);
 

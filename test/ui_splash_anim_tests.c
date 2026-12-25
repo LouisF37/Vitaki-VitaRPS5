@@ -15,11 +15,11 @@
 static void test_order(void) {
   SplashFrame f = splash_anim_at(0.0f, -1.0f);
   assert(f.trace == 0.0f && f.fill == 0.0f && f.word == 0.0f && f.bar == 0.0f && f.fly == 0.0f);
-  f = splash_anim_at(600.0f, -1.0f);
+  f = splash_anim_at(200.0f, -1.0f);
   assert(f.trace > 0.4f && f.trace < 0.6f && f.fill == 0.0f && f.outline == 1.0f);
-  f = splash_anim_at(1000.0f, -1.0f);
+  f = splash_anim_at(430.0f, -1.0f);
   assert(f.trace == 1.0f && f.fill == 1.0f && f.outline == 0.0f && f.wave == 0.0f);
-  f = splash_anim_at(1300.0f, -1.0f);
+  f = splash_anim_at(600.0f, -1.0f);
   assert(f.wave == 1.0f && f.word > 0.0f && f.word < 1.0f && f.word_rise > 0.0f);
   f = splash_anim_at(SPLASH_ANIM_INTRO_MS, -1.0f);
   assert(f.word == 1.0f && f.word_rise == 0.0f && f.bar == 0.0f);
@@ -32,7 +32,7 @@ static void test_order(void) {
 static void test_flight_and_skip(void) {
   SplashFrame f = splash_anim_at(2500.0f, SPLASH_ANIM_FLY_MS);
   assert(fabsf(f.fly - 1.0f) < 1e-5f && f.word == 0.0f && f.bar == 0.0f);
-  f = splash_anim_at(400.0f, 10.0f); /* skipped early */
+  f = splash_anim_at(200.0f, 10.0f); /* skipped early */
   assert(f.trace == 1.0f && f.fill == 1.0f && f.wave == 1.0f && f.outline == 0.0f);
   assert(f.fly > 0.0f && f.fly < 0.2f);
 }

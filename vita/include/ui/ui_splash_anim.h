@@ -6,7 +6,8 @@
  * accent glow, then filled, the accent ribbon sweeps across it from the left, "VitaPlay" rises in
  * under it, and a thin light bar runs under the word while the app loads. When loading is done
  * (or a button skips), the mark flies to its place in the top bar while Home fades in. Nothing of
- * VitaRPS5's particle splash is left. Times in milliseconds; tested in
+ * VitaRPS5's particle splash is left. 0.1.29 plays it in 0.7 s instead of 1.6: loading ends before
+ * the animation did, so Home waited about a second for nothing. Times in milliseconds; tested in
  * test/ui_splash_anim_tests.c.
  */
 #pragma once
@@ -27,9 +28,9 @@ typedef struct {
 } SplashFrame;
 
 /** When the intro has played and the mark may fly (the earliest end of the hold). */
-#define SPLASH_ANIM_INTRO_MS 1600.0f
+#define SPLASH_ANIM_INTRO_MS 700.0f
 /** How long the flight to the top bar takes (Home fades in over the same time). */
-#define SPLASH_ANIM_FLY_MS 450.0f
+#define SPLASH_ANIM_FLY_MS 300.0f
 
 /**
  * splash_anim_at() - The frame @since_start_ms after the splash started; @since_fly_ms is the time

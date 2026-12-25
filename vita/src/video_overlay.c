@@ -2,12 +2,17 @@
 
 #include "context.h"
 #include "debug_tools.h"
+#include "host.h"
 #include "host_input.h"
 #include "quick_menu.h"
+#include "route_plan.h"
+#include "stream_alert.h"
 #include "ui.h"
 #include "ui/ui_component.h"
 #include "ui/ui_hint_row.h"
+#include "ui/ui_chrome_layout.h"
 #include "ui/ui_draw_stats.h"
+#include "ui/ui_kit.h"
 #include "ui/ui_mic.h"
 #include "ui/ui_pill.h"
 #include "ui/ui_shapes.h"
@@ -16,6 +21,7 @@
 #include "ui/ui_text.h"
 #include "ui/ui_value_labels.h"
 #include "video.h"
+#include "vita_battery.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,6 +29,7 @@
 #include <string.h>
 
 #include <psp2/kernel/processmgr.h>
+#include <psp2/rtc.h>
 #include <vita2d.h>
 
 enum {
@@ -30,44 +37,78 @@ enum {
   SCREEN_HEIGHT = 544,
 };
 
-static bool poor_net_active = false;
 static uint64_t stream_exit_hint_start_us = 0;
 
-#define POOR_NET_TEXT "Network Unstable"
+/* ============================================================================
+ * The alerts (stream_alert.h; VitaPlay 0.1.29, mock-up 06)
+ * ============================================================================ */
 
-/** Width of the Network Unstable pill; measured once on first use, 0 until then. */
-static int poor_net_width = 0;
+#define ALERT_X 24
+#define ALERT_Y 472
+#define ALERT_H UI_SHAPE_H_ALERT
+#define ALERT_PAD 16
+#define ALERT_GAP 12
 
-/** Alert length used when the stream has not set one (the Network Alerts default, 5 s). */
-#define POOR_NET_DEFAULT_DURATION_US (5 * 1000 * 1000ULL)
+static StreamAlerts alerts;
+static uint64_t alerts_tick_us = 0;
+static int alert_title_w = 0;
+static int alert_text_w = 0;
 
-/**
- * Draw the Network Unstable pill (C19 unstable, SPEC 3.5) at the bottom right while the alert
- * deadline is in the future. It fades linearly over the alert duration through the layer
- * opacity (restored to 1 before returning), on top of the pill's own pulse.
- */
-static void draw_indicators(void) {
-  if (!poor_net_active)
+static bool menu_is_open(void) {
+  int selected = 0;
+  bool confirm_quit = false;
+  return host_input_quick_menu(&selected, &confirm_quit);
+}
+
+/* Once a second: what is true now, and the alert it calls for. Its widths are measured once. */
+static void alerts_update(uint64_t now_us) {
+  if (alerts_tick_us != 0 && now_us - alerts_tick_us < 1000000ULL)
     return;
-
-  uint64_t now_us = sceKernelGetProcessTimeWide();
-  if (!context.stream.loss_alert_until_us || now_us >= context.stream.loss_alert_until_us) {
-    poor_net_active = false;
+  alerts_tick_us = now_us;
+  const VitaBattery battery = vita_battery_read();
+  const StreamAlertFacts facts = {
+      .network = context.config.show_network_indicator,
+      .losing = now_us < context.stream.loss_alert_until_us,
+      .internet = route_is_internet(context.stream.last_route),
+      .quality_drop = now_us < context.stream.quality_drop_until_us,
+      .wifi_percent = (int)context.stream.wifi_rssi,
+      .incoming_fps = (int)context.stream.measured_incoming_fps,
+      .target_fps = (int)(context.stream.target_fps ? context.stream.target_fps
+                                                    : context.stream.negotiated_fps),
+      .battery_percent = battery.percent,
+      .battery_minutes = battery.minutes_left,
+      .charging = battery.charging,
+  };
+  const StreamAlert before = alerts.shown;
+  const StreamAlert now = stream_alerts_tick(&alerts, &facts, now_us / 1000ULL);
+  if (now == STREAM_ALERT_NONE || now == before)
     return;
-  }
+  alert_title_w = ui_text_face_width(UI_FACE_T16, alerts.title);
+  alert_text_w = ui_text_face_width(UI_FACE_T14, alerts.text);
+  LOGD("ALERT/SHOWN kind=%d wifi=%d fps=%d battery=%d", (int)now, facts.wifi_percent,
+       facts.incoming_fps, facts.battery_percent);
+}
 
-  uint64_t duration = context.stream.loss_alert_duration_us ? context.stream.loss_alert_duration_us
-                                                            : POOR_NET_DEFAULT_DURATION_US;
-  float opacity = (float)(context.stream.loss_alert_until_us - now_us) / (float)duration;
-  if (opacity > 1.0f)
-    opacity = 1.0f;
-
-  if (poor_net_width == 0)
-    poor_net_width = ui_pill_width(UI_PILL_UNSTABLE, POOR_NET_TEXT);
-
-  ui_layer_set_alpha(opacity);
-  ui_pill_draw(UI_PILL_UNSTABLE, SCREEN_WIDTH - UI_STREAM_OVERLAY_MARGIN - poor_net_width,
-               SCREEN_HEIGHT - UI_STREAM_OVERLAY_MARGIN - UI_PILL_H, poor_net_width, POOR_NET_TEXT);
+/* The pill at the bottom left; it fades over its last half second. The menu covers its place. */
+static void draw_alert(void) {
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  alerts_update(now_us);
+  const uint64_t now_ms = now_us / 1000ULL;
+  if (alerts.shown == STREAM_ALERT_NONE || now_ms >= alerts.until_ms || menu_is_open())
+    return;
+  const uint64_t left = alerts.until_ms - now_ms;
+  ui_layer_set_alpha(left < 500 ? (float)left / 500.0f : 1.0f);
+  const int w =
+      ALERT_PAD + 8 + ALERT_GAP + alert_title_w + ALERT_GAP + alert_text_w + ALERT_PAD + 4;
+  ui_shape3_draw(UI_SHAPE3_PILL_40, ALERT_X, ALERT_Y, w, UI_OVERLAY_FILL);
+  const bool battery =
+      alerts.shown == STREAM_ALERT_BATTERY_LOW || alerts.shown == STREAM_ALERT_BATTERY_EMPTY;
+  int x = ALERT_X + ALERT_PAD;
+  ui_kit_dot(x + 4, ALERT_Y + ALERT_H / 2, battery ? UI_ERR : UI_WARN);
+  x += 8 + ALERT_GAP;
+  ui_text_draw_face_centered_v(UI_FACE_T16, x, ALERT_Y, ALERT_H, UI_TEXT, alerts.title);
+  x += alert_title_w + ALERT_GAP;
+  ui_text_draw_face_centered_v(UI_FACE_T14, x, ALERT_Y, ALERT_H, UI_TEXT_3, alerts.text);
   ui_layer_set_alpha(1.0f);
 }
 
@@ -149,7 +190,7 @@ static void draw_stream_hints(void) {
  * channel), for the ratchet tests. */
 static const char *const stats_labels[UI_STATS_ROWS] = {"Shown",   "Real delay", "Round trip",
                                                         "Bitrate", "Damaged",    "Wi-Fi"};
-static const char *const stats_title = "Stream Stats";
+static const char *const stats_title = "Statistics";
 /* VitaPlay 0.1.27: Statistics Light shows these rows only (pictures shown, the delay on the Vita,
  * the bitrate) and no title: fewer figures over the game. */
 static const int stats_light_rows[] = {0, 1, 3};
@@ -264,151 +305,178 @@ static void draw_stream_stats_panel(void) {
   }
 }
 
-/* VitaPlay beta 1: the stream menu (quick_menu.h), drawn from the copy the input thread
- * publishes. Beta 3 layout (mock-up 13-stream-menu): the console's name and the live figures in
- * the head, eight rows of 48 px every 56 px, values right-aligned before a chevron. Values are
- * short fixed strings; the live line is formatted at most once a second. */
-static const char *quick_menu_label(int row, bool confirm_quit) {
-  switch (row) {
+/* ============================================================================
+ * The stream menu (quick_menu.h; VitaPlay 0.1.29, mock-up 05), drawn from the copy the input thread
+ * publishes
+ * ============================================================================ */
+
+static const char *quick_menu_label(int item, bool confirm_quit) {
+  switch (item) {
     case QM_RESUME:
       return "Resume";
-    case QM_STATS:
-      return "Statistics";
+    case QM_PS_BUTTON:
+      return "PS button";
+    case QM_TOUCHPAD:
+      return "Touchpad click";
     case QM_DISPLAY:
       return "Display";
+    case QM_STATS:
+      return "Statistics";
+    case QM_RESTORE:
+      return "Restore full quality";
+    case QM_TESTS:
+      return "Tests";
+    case QM_QUIT:
+      return confirm_quit ? "Press again to quit" : "Quit stream";
     case QM_MEASURE:
       return "Measure delay";
     case QM_LOSS_REPORTS:
       return "Loss reports";
     case QM_RELAUNCH:
       return "Auto relaunch";
-    case QM_RELAUNCH_NOW:
-      return "Relaunch now";
-    case QM_QUIT:
-      return confirm_quit ? "Press again to quit" : "Quit stream";
+    case QM_LATE_WAIT:
+      return "Late packet wait";
+    case QM_LATE_DRAW:
+      return "Smooth late draw";
+    case QM_SKIP_REPEATS:
+      return "Skip repeated pictures";
+    case QM_BACK:
+      return "Back";
     default:
       return "";
   }
 }
 
-static const char *quick_menu_value(int row) {
-  switch (row) {
+static const char *on_off(bool on) {
+  return on ? "On" : "Off";
+}
+
+/* The value at the right of an item; "" for a chevron alone, NULL for nothing. */
+static const char *quick_menu_value(int item) {
+  switch (item) {
     case QM_STATS:
       return ui_label_stats(vita_stats_view(&context.config));
     case QM_DISPLAY:
-      if (context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH)
-        return "Smooth";
-      if (context.config.display_mode == VITA_DISPLAY_MODE_LOWEST)
-        return "Lowest latency";
-      return "Current";
+      return ui_label_display_mode(context.config.display_mode);
     case QM_LOSS_REPORTS:
       return ui_label_loss_reports(context.config.loss_reports);
     case QM_RELAUNCH:
-      return context.config.auto_relaunch ? "On" : "Off";
+      return on_off(context.config.auto_relaunch);
+    case QM_LATE_WAIT:
+      return on_off(context.config.late_packet_wait);
+    case QM_LATE_DRAW:
+      return on_off(context.config.smooth_late_draw);
+    case QM_SKIP_REPEATS:
+      return on_off(context.config.skip_repeats);
     case QM_MEASURE:
-      return vita_video_press_measure_running() ? "Running" : NULL;
+      return vita_video_press_measure_running() ? "Running" : "";
+    case QM_RESTORE:
+    case QM_TESTS:
+      return "";
     default:
       return NULL;
   }
 }
 
-/* The head's live line, "Delay 51 ms · 7.8 Mbit/s · Round trip 4 ms", rebuilt once a second. */
+/* The head: formatted once a second, never per frame. */
 static struct {
   uint64_t built_us;
-  char text[80];
-} qm_live;
+  char name[64];
+  char clock[8];
+  char played[32];
+  char battery[40];
+} qm_head;
 
-static const char *quick_menu_live_line(uint64_t now_us) {
-  if (qm_live.built_us != 0 && now_us - qm_live.built_us < UI_STATS_REBUILD_US)
-    return qm_live.text;
-  qm_live.built_us = now_us;
-  char delay[16], rtt[16];
-  ui_stream_stats_delay(context.stream.latency_p50_ms, delay, sizeof(delay));
-  ui_stream_stats_round_trip(context.stream.net_rtt_us, rtt, sizeof(rtt));
-  const uint32_t t = (context.stream.console_target_kbps + 50u) / 100u;
-  if (t > 0)
-    snprintf(qm_live.text, sizeof(qm_live.text),
-             "Delay %s \xC2\xB7 %u.%u Mbit/s \xC2\xB7 Round trip %s", delay, (unsigned)(t / 10u),
-             (unsigned)(t % 10u), rtt);
-  else
-    snprintf(qm_live.text, sizeof(qm_live.text), "Delay %s \xC2\xB7 Round trip %s", delay, rtt);
-  return qm_live.text;
+/* Since when the player is in this game: a relaunch or a recovery does not start it again. */
+static uint64_t played_since_us = 0;
+static bool new_stream = false;
+
+static int measure_t20(const char *text, void *ctx) {
+  (void)ctx;
+  return ui_text_face_width(UI_FACE_T20, text);
 }
 
-#define QM_TEXT_X (QM_X + QM_ROW_INSET + 16)
-#define QM_ROW_X (QM_X + QM_ROW_INSET)
-#define QM_ROW_W (QM_W - 2 * QM_ROW_INSET)
-#define QM_VALUE_RIGHT (QM_ROW_X + QM_ROW_W - 16)
+#define QM_IN_X (QM_X + QM_ROW_INSET)
+#define QM_IN_RIGHT (QM_X + QM_W - QM_ROW_INSET)
+
+static void quick_menu_head(uint64_t now_us) {
+  if (qm_head.built_us != 0 && now_us - qm_head.built_us < UI_STATS_REBUILD_US)
+    return;
+  qm_head.built_us = now_us;
+  SceDateTime time;
+  if (sceRtcGetCurrentClockLocalTime(&time) >= 0)
+    snprintf(qm_head.clock, sizeof(qm_head.clock), "%02u:%02u", (unsigned)time.hour % 24u,
+             (unsigned)time.minute % 60u);
+  const int clock_w = ui_text_face_width(UI_FACE_T20, qm_head.clock);
+  ui_ellipsize_to_fit(context.active_host ? host_label(context.active_host) : "Stream",
+                      QM_IN_RIGHT - QM_IN_X - clock_w - 16, measure_t20, NULL, qm_head.name,
+                      sizeof(qm_head.name));
+  char span[16];
+  vita_battery_duration(played_since_us ? (int)((now_us - played_since_us) / 60000000ULL) : 0, span,
+                        sizeof(span));
+  snprintf(qm_head.played, sizeof(qm_head.played), "Played %s", span);
+  const VitaBattery battery = vita_battery_read();
+  if (battery.percent < 0) {
+    qm_head.battery[0] = '\0';
+  } else if (battery.minutes_left > 0) {
+    vita_battery_duration(battery.minutes_left, span, sizeof(span));
+    snprintf(qm_head.battery, sizeof(qm_head.battery), "Battery %d %% \xC2\xB7 %s", battery.percent,
+             span);
+  } else {
+    snprintf(qm_head.battery, sizeof(qm_head.battery),
+             battery.charging ? "Battery %d %% \xC2\xB7 charging" : "Battery %d %%",
+             battery.percent);
+  }
+}
+
+static void draw_menu_right(UiFace face, int y, int h, uint32_t colour, const char *text) {
+  ui_text_draw_face_centered_v(face, QM_IN_RIGHT - ui_text_face_width(face, text), y, h, colour,
+                               text);
+}
 
 static void draw_quick_menu(void) {
   int selected = 0;
   bool confirm_quit = false;
   if (!host_input_quick_menu(&selected, &confirm_quit))
     return;
-  UiRect panel = {QM_X, QM_Y, QM_W, QM_H};
+  quick_menu_head(sceKernelGetProcessTimeWide());
+  const UiRect panel = {QM_X, QM_Y, QM_W, QM_H};
   ui_shape9_draw(UI_SHAPE9_LG, panel, UI_ST_PICK_FILL);
   ui_shape9_draw(UI_SHAPE9_LG_BORDER, panel, UI_HM_CARD_BORDER);
-  const char *console = context.active_host && context.active_host->hostname[0]
-                            ? context.active_host->hostname
-                            : "Stream";
-  ui_text_draw_face_centered_v(UI_FACE_T20, QM_TEXT_X - 16, QM_Y + 8, 28, UI_TEXT, console);
-  ui_text_draw_face_centered_v(UI_FACE_T14, QM_TEXT_X - 16, QM_Y + 32, 16, UI_TEXT_3,
-                               quick_menu_live_line(sceKernelGetProcessTimeWide()));
-  const int chevron_w = ui_text_face_width(UI_FACE_T16, ">");
-  for (int row = 0; row < QM_COUNT; row++) {
-    const int y = QM_Y + QM_HEAD + row * QM_ROW_PITCH;
-    const bool focus = row == selected;
-    UiRect r = {QM_ROW_X, y, QM_ROW_W, QM_ROW_H};
-    ui_shape9_draw(UI_SHAPE9_LG, r, focus ? UI_HM_CARD_FOCUS_FILL : UI_HM_CARD_FILL);
-    ui_shape9_draw(UI_SHAPE9_LG_BORDER, r, UI_HM_CARD_BORDER);
-    if (focus) {
-      const int g = UI_FOCUS_RING_GAP + UI_FOCUS_RING_W;
-      ui_shape9_draw(UI_SHAPE9_FOCUS, (UiRect){r.x - g, r.y - g, r.w + 2 * g, r.h + 2 * g},
-                     UI_HM_FOCUS_RING);
+  const int page = qm_page_of(selected);
+  ui_text_draw_face_centered_v(UI_FACE_T20, QM_IN_X, QM_Y + 12, 28, UI_TEXT,
+                               page ? "Tests" : qm_head.name);
+  draw_menu_right(UI_FACE_T20, QM_Y + 12, 28, UI_TEXT, qm_head.clock);
+  ui_text_draw_face_centered_v(UI_FACE_T14, QM_IN_X, QM_Y + 42, 24, UI_TEXT_3,
+                               page ? "One change at a time" : qm_head.played);
+  if (qm_head.battery[0] && !page)
+    draw_menu_right(UI_FACE_T14, QM_Y + 42, 24, UI_TEXT_3, qm_head.battery);
+
+  for (int item = 0; item < QM_COUNT; item++) {
+    if (qm_page_of(item) != page)
+      continue;
+    UiRect r;
+    qm_item_rect(item, &r.x, &r.y, &r.w, &r.h);
+    const bool focus = item == selected;
+    ui_kit_card(r, focus);
+    const char *label = quick_menu_label(item, confirm_quit);
+    const uint32_t colour = item == QM_QUIT ? (confirm_quit ? UI_WARN : UI_ERR) : UI_TEXT;
+    if (item == QM_PS_BUTTON || item == QM_TOUCHPAD) {
+      const int w = ui_text_face_width(UI_FACE_T16, label);
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + (r.w - w) / 2, r.y, r.h, colour, label);
+      continue;
     }
-    const unsigned int label_colour = (row == QM_QUIT && confirm_quit) ? UI_WARN
-                                      : row == QM_QUIT                 ? UI_ERR
-                                      : focus                          ? UI_TEXT
-                                                                       : UI_TEXT_2;
-    ui_text_draw_face_centered_v(UI_FACE_T16, QM_TEXT_X, y, QM_ROW_H, label_colour,
-                                 quick_menu_label(row, confirm_quit));
-    const char *value = quick_menu_value(row);
-    if (value) {
-      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_RIGHT - chevron_w, y, QM_ROW_H, UI_TEXT_3,
-                                   ">");
-      const int w = ui_text_face_width(UI_FACE_T16, value);
-      ui_text_draw_face_centered_v(UI_FACE_T16, QM_VALUE_RIGHT - chevron_w - 8 - w, y, QM_ROW_H,
-                                   UI_TEXT_2, value);
-    }
+    ui_text_draw_face_centered_v(UI_FACE_T16, r.x + 16, r.y, r.h, colour, label);
+    const char *value = quick_menu_value(item);
+    if (!value)
+      continue;
+    const int right = r.x + r.w - 16;
+    const int chevron_w = ui_kit_chevron(right, r.y, r.h, UI_TEXT_3);
+    if (value[0])
+      ui_text_draw_face_centered_v(UI_FACE_T16,
+                                   right - chevron_w - 8 - ui_text_face_width(UI_FACE_T16, value),
+                                   r.y, r.h, UI_TEXT_2, value);
   }
-}
-
-/* VitaPlay beta 3: "Picture quality dropped" (host_metrics.c, at most once a stream, Auto relaunch
- * off). A plain pill at the bottom left for 8 s, fading out over its last second; hidden while the
- * stream menu is open, which offers Relaunch now itself. */
-static UiPillPart quality_drop_parts[] = {
-    {.text = "Picture quality dropped \xC2\xB7 Stream menu: Relaunch now"},
-};
-static int quality_drop_width = 0;
-
-static void draw_quality_drop(void) {
-  const uint64_t until = context.stream.quality_drop_until_us;
-  if (!until)
-    return;
-  const uint64_t now_us = sceKernelGetProcessTimeWide();
-  if (now_us >= until)
-    return;
-  int selected = 0;
-  bool confirm_quit = false;
-  if (host_input_quick_menu(&selected, &confirm_quit))
-    return;
-  if (quality_drop_width == 0)
-    quality_drop_width = ui_pill_plain_layout(quality_drop_parts, 1);
-  const uint64_t left = until - now_us;
-  ui_layer_set_alpha(left < 1000000ull ? (float)left / 1000000.0f : 1.0f);
-  ui_pill_plain_draw(UI_STREAM_OVERLAY_MARGIN, SCREEN_HEIGHT - UI_STREAM_OVERLAY_MARGIN - UI_PILL_H,
-                     quality_drop_width, quality_drop_parts, 1);
-  ui_layer_set_alpha(1.0f);
 }
 
 /* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2): a panel at the top centre
@@ -436,7 +504,8 @@ static void press_measure_text(const PressMeasure *pm) {
                (unsigned)PRESS_MEASURE_TARGET);
       snprintf(pm_text.line[1], sizeof(pm_text.line[1]),
                "In a PS5 menu, press left or right about once a second.");
-      snprintf(pm_text.line[2], sizeof(pm_text.line[2]), "To stop: stream menu, Measure delay.");
+      snprintf(pm_text.line[2], sizeof(pm_text.line[2]),
+               "To stop: stream menu, Tests, Measure delay.");
       break;
     case PRESS_MEASURE_DONE: {
       snprintf(pm_text.line[0], sizeof(pm_text.line[0]), "Press to picture: %u ms",
@@ -471,9 +540,7 @@ static void draw_press_measure(void) {
   const PressMeasure *pm = vita_video_press_measure_update(sceKernelGetProcessTimeWide());
   if (pm->state == PRESS_MEASURE_IDLE)
     return;
-  int selected = 0;
-  bool confirm_quit = false;
-  if (host_input_quick_menu(&selected, &confirm_quit))
+  if (menu_is_open())
     return;
   press_measure_text(pm);
   const int x = (SCREEN_WIDTH - PM_PANEL_W) / 2;
@@ -492,10 +559,16 @@ static void draw_press_measure(void) {
 
 void vitavideo_overlay_render(void) {
   UI_DRAW_STATS_FRAME_BEGIN();
+  if (new_stream) {
+    new_stream = false;
+    if (played_since_us == 0 || context.stream.stream_start_cause == HOST_START_CONNECT) {
+      played_since_us = sceKernelGetProcessTimeWide();
+      stream_alerts_reset(&alerts);
+    }
+  }
   draw_stream_hints();
   draw_stream_stats_panel();
-  draw_indicators();
-  draw_quality_drop();
+  draw_alert();
   draw_press_measure();
   draw_quick_menu();
   ui_mic_draw();
@@ -506,6 +579,8 @@ void vitavideo_overlay_render(void) {
 }
 
 void vitavideo_overlay_on_stream_start(void) {
+  new_stream = true;
+  qm_head.built_us = 0;
   stream_exit_hint_start_us = 0;
   ui_mic_on_stream_start();
   memset(&stats_cache, 0, sizeof(stats_cache));
@@ -518,19 +593,4 @@ void vitavideo_overlay_on_stream_stop(void) {
   stream_exit_hint_start_us = 0;
   ui_mic_on_stream_stop();
   memset(&stats_cache, 0, sizeof(stats_cache));
-}
-
-void vitavideo_overlay_show_poor_net_indicator(void) {
-  if (!context.config.show_network_indicator)
-    return;
-  uint64_t now_us = sceKernelGetProcessTimeWide();
-  if (now_us - context.stream.net_unstable_last_activated_us < 500000ULL)
-    return;
-  context.stream.net_unstable_last_activated_us = now_us;
-  LOGD("PIPE/NET_UNSTABLE activated");
-  poor_net_active = true;
-}
-
-void vitavideo_overlay_hide_poor_net_indicator(void) {
-  poor_net_active = false;
 }

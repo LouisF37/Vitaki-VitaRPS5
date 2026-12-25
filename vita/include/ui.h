@@ -41,9 +41,10 @@ typedef enum psn_registry_read_t {
 /** ui_psn_registry_read() - The outcome of the last registry read (at launch or on refresh). */
 PsnRegistryRead ui_psn_registry_read(void);
 
+#include "route_plan.h"
 #include "ui/ui_connection_stage.h"
 
-void ui_connection_begin(UIConnectionStage stage);
+void ui_connection_begin(UIConnectionStage stage, HostRoute route);
 void ui_connection_set_stage(UIConnectionStage stage);
 void ui_connection_complete(void);
 void ui_connection_cancel(void);

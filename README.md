@@ -27,7 +27,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 
 | | |
 |---|---|
-| **To play** | [0.1.28](../../releases/tag/vitaplay-v0.1.28), the newest beta. Leave *Smooth Late Draw* off |
+| **To play** | [0.1.29](../../releases/tag/vitaplay-v0.1.29), the newest beta |
 | **To follow the project** | [the journey](docs/HISTORY.md): why each version was made, what it brought, what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -37,13 +37,13 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 <div align="center">
   <img src="docs/screenshots/consoles.png" alt="Home: the console one press away, then all the consoles" width="48%"/>
   <img src="docs/screenshots/stream-menu.png" alt="The stream menu over the game, with the light statistics" width="48%"/>
-  <img src="docs/screenshots/quick-settings.png" alt="Quick settings: quality, bitrate, display and statistics before connecting" width="48%"/>
+  <img src="docs/screenshots/quick-settings.png" alt="Quick settings: profile, bitrate, display and statistics before connecting" width="48%"/>
   <img src="docs/screenshots/sessions.png" alt="Sessions: the delay, the bitrate and the freezes of each stream" width="48%"/>
   <img src="docs/screenshots/settings.png" alt="Settings: each value explained, the recommended one marked" width="48%"/>
-  <img src="docs/screenshots/add-pair.png" alt="Adding a console in three steps" width="48%"/>
+  <img src="docs/screenshots/connecting.png" alt="Connecting: three steps, and the way being tried" width="48%"/>
 </div>
 
-<sub>Version 0.1.28, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+<sub>Version 0.1.29, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
 made up, and the landscape stands for a game.</sub>
 
 ## What it changes
@@ -63,17 +63,21 @@ which is what VitaRPS5 does.</sub>
 
 ## Features
 
-- **Three displays**: *Smooth*, every picture, one per refresh of the screen; *Lowest Latency*, the newest one at
-  once; *Current*, as VitaRPS5.
+- **One Connect button, at home and away**: the home network, a direct link to your box, then PlayStation. It says which
+  way it takes, and what to do when none works.
+- **Profiles**: *Smooth*, *Lowest latency*, *Weak Wi-Fi*, or your own settings.
+- **Three displays**: *Smooth*, every picture, one per refresh of the screen; *Lowest latency*, the newest one at
+  once; *As VitaRPS5*.
 - **Built for the Vita's Wi-Fi**: the pictures that a freeze delivers all together are decoded, not thrown away,
   and motion goes on during a loss.
 - **A bitrate that lasts**: VitaPlay answers the PS5's questions at once, so that it no longer believes the
   network slow.
-- **A stream menu** over the game: statistics, display, delay test, relaunch, quit. With the buttons or three
-  fingers.
+- **A stream menu** over the game: PS button, touchpad click, clock, battery, statistics, display, quit. With the buttons
+  or three fingers. Alerts say in plain words what goes wrong.
 - **Measures**: pictures shown, real delay, round trip, damaged pictures, Wi-Fi; the time from a press to its
   picture; a history of the sessions.
-- **At home and away**, with a bitrate for each.
+- **Updates and logs without a computer**: a new version downloads on the Vita, and a phone gets the logs by scanning a
+  code.
 - **One interface**: the same buttons everywhere, everything also by touch, five colour themes.
 - **All that VitaRPS5 brings**: L2, R2, L3 and R3, three layouts, motion, microphone,
   wake-up from rest mode, play over the Internet with a PSN account.
@@ -97,8 +101,7 @@ settings of VitaRPS5, if it is there: consoles, pairing and PSN sign-in follow. 
 1. On the PS5: *Settings > System > Remote Play > Link Device*. It shows a code. On a PS4: *Settings > Remote Play
    Connection Settings > Add Device*.
 2. On the Vita: *Add console*, choose yours, type the code.
-3. In *Settings*, set *FPS Target* to 60 FPS: it starts at 30.
-4. Press ✕ on *Connect*.
+3. Press ✕ on *Connect*.
 
 ## Controls
 
@@ -118,7 +121,7 @@ settings of VitaRPS5, if it is there: consoles, pairing and PSN sign-in follow. 
 | Front screen · rear pad | touchpad · L2 on the left, R2 on the right |
 | **L + □** · **R + ○** | L3 · R3 |
 
-The touch surfaces, L3 and R3 can be changed in *Controller > Edit Layout*.
+The touch surfaces, L3 and R3 can be changed in *Controller > Edit layout*.
 
 Every setting, playing away and what to do when something is wrong: **[docs/GUIDE.md](docs/GUIDE.md)**, en
 français : **[docs/GUIDE-FR.md](docs/GUIDE-FR.md)**.
@@ -134,7 +137,7 @@ Building it, and publishing a version: [docs/BUILDING.md](docs/BUILDING.md), [do
 ## Privacy
 
 VitaPlay talks to your console and, to play over the Internet, to PlayStation Network and to public STUN servers,
-which tell the Vita its own address. It sends nothing to its authors. Its logs stay on the Vita, and public
+which tell the Vita its own address. Once a day it asks GitHub whether a version is out. It sends nothing to its authors. Its logs stay on the Vita, and public
 Internet addresses are replaced with labels before they are written. The files of
 this repository are checked for private details at every build
 ([tools/dev/private_check.py](tools/dev/private_check.py)).

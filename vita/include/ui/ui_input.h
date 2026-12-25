@@ -44,19 +44,6 @@ void ui_input_init(void);
 // ============================================================================
 
 /**
- * Check if a button has been newly pressed this frame
- *
- * Returns true only on the first frame a button is pressed (edge detection).
- * Automatically filters out:
- * - Buttons blocked by transition blocking
- * - Input when error popup or debug menu is active
- *
- * @param btn Button(s) to check (can use bitwise OR for multiple buttons)
- * @return true if button was just pressed, false otherwise
- */
-bool ui_input_btn_pressed(SceCtrlButtons btn);
-
-/**
  * Block currently pressed buttons for screen transitions
  *
  * Prevents accidental button presses from carrying over into the next screen.
@@ -110,32 +97,3 @@ const UiInput *ui_input_snapshot(void);
 // ============================================================================
 // Hit Testing Utilities
 // ============================================================================
-
-/**
- * Check if a point is inside a rectangle
- *
- * Used for button/card collision detection.
- *
- * @param px Point X coordinate
- * @param py Point Y coordinate
- * @param rx Rectangle left edge
- * @param ry Rectangle top edge
- * @param rw Rectangle width
- * @param rh Rectangle height
- * @return true if point is inside rectangle (inclusive)
- */
-bool ui_input_point_in_rect(float px, float py, int rx, int ry, int rw, int rh);
-
-/**
- * Check if a point is inside a circle
- *
- * Used for wave navigation icon hit detection.
- *
- * @param px Point X coordinate
- * @param py Point Y coordinate
- * @param cx Circle center X
- * @param cy Circle center Y
- * @param radius Circle radius
- * @return true if point is inside circle
- */
-bool ui_input_point_in_circle(float px, float py, int cx, int cy, int radius);

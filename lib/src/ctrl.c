@@ -1026,28 +1026,47 @@ static void ctrl_message_received_login(ChiakiCtrl *ctrl, uint8_t *payload, size
 	}
 }
 
+/* VitaPlay 0.1.29: the lengths come from the console; one that does not match its message is logged
+ * and dropped, where upstream asserts (and a release build reads past the message). Returns the text
+ * as a new string, or NULL when there is none. */
+static bool ctrl_keyboard_text(ChiakiCtrl *ctrl, const uint8_t *payload, size_t payload_size,
+	size_t header_size, uint32_t text_length, char **out)
+{
+	*out = NULL;
+	if(text_length > payload_size - header_size)
+	{
+		CHIAKI_LOGE(ctrl->session->log, "Ctrl keyboard message of %u bytes announces a text of %u",
+			(unsigned)payload_size, (unsigned)text_length);
+		return false;
+	}
+	if(text_length == 0)
+		return true;
+	char *text = malloc((size_t)text_length + 1);
+	if(!text)
+		return false;
+	memcpy(text, payload + header_size, text_length);
+	text[text_length] = '\0';
+	*out = text;
+	return true;
+}
+
 static void ctrl_message_received_keyboard_open(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
 {
-	assert(payload_size >= sizeof(CtrlKeyboardOpenMessage));
-
-	CtrlKeyboardOpenMessage *msg = (CtrlKeyboardOpenMessage *)payload;
-	msg->text_length = ntohl(msg->text_length);
-	assert(payload_size == sizeof(CtrlKeyboardOpenMessage) + msg->text_length);
-
-	uint8_t *buffer = msg->text_length > 0 ? malloc((size_t)msg->text_length + 1) : NULL;
-	if(buffer)
+	if(payload_size < sizeof(CtrlKeyboardOpenMessage))
 	{
-		buffer[msg->text_length] = '\0';
-		memcpy(buffer, payload + sizeof(CtrlKeyboardOpenMessage), msg->text_length);
+		CHIAKI_LOGE(ctrl->session->log, "Ctrl keyboard open message is too short");
+		return;
 	}
+	CtrlKeyboardOpenMessage *msg = (CtrlKeyboardOpenMessage *)payload;
+	char *text;
+	if(!ctrl_keyboard_text(ctrl, payload, payload_size, sizeof(*msg), ntohl(msg->text_length), &text))
+		return;
 
-	ChiakiEvent keyboard_event;
+	ChiakiEvent keyboard_event = { 0 };
 	keyboard_event.type = CHIAKI_EVENT_KEYBOARD_OPEN;
-	keyboard_event.keyboard.text_str = (const char *)buffer;
+	keyboard_event.keyboard.text_str = text;
 	chiaki_session_send_event(ctrl->session, &keyboard_event);
-
-	if(buffer)
-		free(buffer);
+	free(text);
 }
 
 static void ctrl_message_received_keyboard_close(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
@@ -1063,26 +1082,21 @@ static void ctrl_message_received_keyboard_close(ChiakiCtrl *ctrl, uint8_t *payl
 
 static void ctrl_message_received_keyboard_text_change(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)
 {
-	assert(payload_size >= sizeof(CtrlKeyboardTextResponseMessage));
-
-	CtrlKeyboardTextResponseMessage *msg = (CtrlKeyboardTextResponseMessage *)payload;
-	msg->text_length1 = ntohl(msg->text_length1);
-	assert(payload_size == sizeof(CtrlKeyboardTextResponseMessage) + msg->text_length1);
-
-	uint8_t *buffer = msg->text_length1 > 0 ? malloc((size_t)msg->text_length1 + 1) : NULL;
-	if(buffer)
+	if(payload_size < sizeof(CtrlKeyboardTextResponseMessage))
 	{
-		buffer[msg->text_length1] = '\0';
-		memcpy(buffer, payload + sizeof(CtrlKeyboardTextResponseMessage), msg->text_length1);
+		CHIAKI_LOGE(ctrl->session->log, "Ctrl keyboard text message is too short");
+		return;
 	}
+	CtrlKeyboardTextResponseMessage *msg = (CtrlKeyboardTextResponseMessage *)payload;
+	char *text;
+	if(!ctrl_keyboard_text(ctrl, payload, payload_size, sizeof(*msg), ntohl(msg->text_length1), &text))
+		return;
 
-	ChiakiEvent keyboard_event;
+	ChiakiEvent keyboard_event = { 0 };
 	keyboard_event.type = CHIAKI_EVENT_KEYBOARD_TEXT_CHANGE;
-	keyboard_event.keyboard.text_str = (const char *)buffer;
+	keyboard_event.keyboard.text_str = text;
 	chiaki_session_send_event(ctrl->session, &keyboard_event);
-
-	if(buffer)
-		free(buffer);
+	free(text);
 }
 
 typedef struct ctrl_response_t

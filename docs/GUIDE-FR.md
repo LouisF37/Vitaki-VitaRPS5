@@ -1,13 +1,13 @@
 # Le guide de VitaPlay
 
 VitaPlay affiche sur la PS Vita les jeux d'une PS5 ou d'une PS4, à la maison ou, pour une PS5, par Internet. Ce guide
-décrit la version **0.1.28** (22 décembre 2026). La version installée s'affiche dans *Help > About*. L'appli est en
+décrit la version **0.1.29** (25 décembre 2026). La version installée s'affiche dans *Help > About*. L'appli est en
 anglais pour l'instant : le guide garde les noms qu'elle affiche.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md)
 
 - [Installer](#installer) · [Premier lancement](#premier-lancement) · [Les boutons](#les-boutons) · [Les sections](#les-sections)
-- [Pendant le jeu](#pendant-le-jeu) · [Réglages](#réglages) · [Jouer loin de chez soi](#jouer-loin-de-chez-soi)
+- [Se connecter](#se-connecter) · [Pendant le jeu](#pendant-le-jeu) · [Réglages](#réglages) · [Jouer loin de chez soi](#jouer-loin-de-chez-soi)
 - [Quand ça ne va pas](#quand-ça-ne-va-pas) · [Mesurer et comparer](#mesurer-et-comparer) · [Les fichiers sur la Vita](#les-fichiers-sur-la-vita)
 
 ## Installer
@@ -19,6 +19,10 @@ In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQ
 VitaPlay a sa propre bulle et son propre dossier (`ux0:data/VitaPlay`) : il s'installe à côté de VitaRPS5 sans y
 toucher. Au premier lancement, il copie les réglages de VitaRPS5 s'ils existent. Une nouvelle version s'installe
 par-dessus l'ancienne : consoles, réglages et parties restent.
+
+**Les versions suivantes** s'annoncent toutes seules : une fois par jour, *Consoles* dit quand il y en a une, et *Download*
+la range dans `ux0:download/`. Fermez VitaPlay, ouvrez VitaShell, allez dans ce dossier et appuyez sur ✕ sur le fichier.
+Pour regarder tout de suite : *Settings > Advanced > Check for updates*.
 
 ## Premier lancement
 
@@ -49,16 +53,29 @@ Les mêmes sur tous les écrans, et rappelés en bas :
 | □ | les options de la console |
 | L, R | changer de section, ou d'onglet dans Settings |
 
-Tout se fait aussi au doigt. *Controller > Circle Confirms* échange ✕ et ○.
+Tout se fait aussi au doigt. *Controller > Circle confirms* échange ✕ et ○.
 
 ## Les sections
 
-**Consoles.** La grande carte est la console que *Connect* lance, ou réveille. Dessous, toutes vos consoles. Une
-console absente de ce réseau garde sa carte, avec ce qu'il faut faire pour la joindre. △ ouvre *Quick settings* :
-qualité, les deux débits, affichage et statistiques, sans quitter l'accueil. □ ouvre les options de la console :
-l'appairer de nouveau, changer son icône.
+**Consoles.** La grande carte est la console que *Connect* lance, ou réveille, à la maison comme ailleurs. Dessous, toutes
+vos consoles. △ ouvre *Quick settings* : profil, les deux débits, affichage et statistiques, sans quitter cette page.
 
 ![Consoles](screenshots/consoles.png)
+
+□ ouvre les options de la console :
+
+| Option | |
+|---|---|
+| Connect via | un seul chemin, pour cette connexion : réseau de la maison, lien direct ou PlayStation |
+| Direct address | l'adresse Internet de chez vous : apprise toute seule, ou saisie. Elle n'est jamais affichée |
+| Rename, Change icon | son nom et son icône sur cette Vita |
+| Pair again | l'appairer de nouveau, quand elle refuse la connexion |
+| Remove this console | l'oublier, avec son appairage |
+
+![Les options d'une console](screenshots/console-options.png)
+
+Un avis en haut dit quand *l'économie d'énergie du Wi-Fi* ou le *Bluetooth* est activé dans les paramètres de la Vita :
+coupez les deux pour jouer.
 
 **Sessions.** Une ligne pour chaque partie de trente secondes ou plus. Les deux chiffres de droite sont le débit visé
 par la PS5, au début et à la fin : si le second est bien plus bas, l'image s'est dégradée en route.
@@ -66,7 +83,20 @@ par la PS5, au début et à la fin : si le second est bien plus bas, l'image s'e
 ![Sessions](screenshots/sessions.png)
 
 **Controller**, **Settings** et **Help** : les deux premiers sont décrits plus bas ; le troisième tient l'essentiel en
-six sujets.
+quelques sujets.
+
+## Se connecter
+
+*Connect* cherche la console sur votre réseau, puis va tout droit à votre box, puis passe par PlayStation. La page dit quel
+chemin est essayé. ○ abandonne tout de suite.
+
+![La connexion](screenshots/connecting.png)
+
+- Quand rien ne marche, une carte donne les chemins essayés, ce que chacun a répondu, et quoi faire.
+- Si le profil de la PS5 a un **code secret**, ses quatre chiffres sont demandés. Ils ne sont jamais écrits sur la Vita, et
+  sont oubliés au retour à *Consoles*.
+- *Settings > Stream > Connect at launch* va droit à la dernière console à l'ouverture de VitaPlay ; n'importe quel bouton
+  l'arrête. La page de VitaPlay sur la Vita a un bouton *Connect to my console* qui le fait une fois.
 
 ## Pendant le jeu
 
@@ -83,16 +113,23 @@ six sujets.
 
 | Menu en jeu | |
 |---|---|
+| *(en haut)* | l'heure, le temps joué, la batterie et ce qu'il en reste |
 | Resume | revenir au jeu |
+| PS button · Touchpad click | la touche PS et le clic du pavé tactile |
+| Display | *Smooth* (fluide), *Lowest latency* (délai minimal), *As VitaRPS5* (comme VitaRPS5) |
 | Statistics | *Off*, *Light* (léger), *Full* (complet) |
-| Display | *Smooth* (fluide), *Lowest latency* (délai minimal), *Current* (comme VitaRPS5) |
-| Measure delay | dans un menu de la PS5, appuyez à gauche ou à droite environ une fois par seconde : après vingt appuis, le temps entre un appui et son image, et la part de la Vita |
-| Loss reports | ce que la PS5 apprend des paquets perdus ([Réglages](#réglages)) |
-| Auto relaunch | se reconnecter tout seul quand le débit s'est effondré |
-| Relaunch now | se reconnecter tout de suite, en pleine qualité ; le jeu continue |
+| Restore full quality | se reconnecter tout de suite, en plein débit, quand l'image est devenue floue ; le jeu continue |
+| Tests | *Measure delay* (plus bas) et les options en test, à comparer sans quitter le jeu |
 | Quit stream | deux appuis |
 
 Le jeu ne reçoit rien tant que le menu est ouvert.
+
+**Les alertes.** Une ligne en bas à gauche dit ce qui ne va pas et quoi faire : Wi-Fi faible, Internet lent, Wi-Fi encombré,
+console en retard, image dégradée, batterie basse. *Settings > On screen > Alerts during the game* les coupe, sauf celles de
+la batterie.
+
+**Measure delay.** Dans un menu de la PS5, appuyez à gauche ou à droite environ une fois par seconde : après vingt appuis,
+vous avez le temps entre un appui et son image, et la part de la Vita.
 
 **Lire les statistiques.** *Shown* : les images affichées par seconde. *Real delay* : du premier paquet de l'image
 jusqu'à l'écran, sur la Vita seulement. *Bitrate* : le débit reçu, puis celui que vise la PS5. *Round trip* :
@@ -103,60 +140,77 @@ canal.
 
 ## Réglages
 
-Commencez par les valeurs marquées *Recommended*. Ce qui compte le plus :
+**Stream** tient ce qui compte le plus. Commencez par un **profil** : un seul choix règle les cinq réglages dessous.
+
+| Profil | Image | Débit à la maison | Affichage |
+|---|---|---|---|
+| **Smooth** (conseillé) | 540p, 60 images/s | 8 Mbit/s | chaque image, une par rafraîchissement |
+| Lowest latency | 540p, 60 images/s | 6 Mbit/s | la plus récente, tout de suite |
+| Weak Wi-Fi | 540p, 60 images/s | 3,5 Mbit/s | comme *Smooth* |
+| Custom | les vôtres | le vôtre | le vôtre |
+
+![Settings](screenshots/settings.png)
 
 | Réglage | Conseil |
 |---|---|
-| Quality Preset | **540p** : l'écran même de la Vita, plus rapide à décoder et plus vite remis d'une perte |
-| FPS Target | **60 FPS** (30 au départ) |
-| Latency Mode | le débit à la maison. *Max* (6 Mbit/s) pour commencer ; *Max+* (8) ou *Extreme* (10) près de la box |
-| Away Bitrate | *Auto*, trois quarts de celui de la maison ; un cran plus bas si l'image se fige |
-| Display Mode | **Smooth** pour la fluidité, *Lowest Latency* pour le délai le plus court |
-| Statistics | *Light* pour surveiller sans remplir l'écran |
+| Quality | **540p** : l'écran même de la Vita, plus rapide à décoder et plus vite remis d'une perte |
+| Frame rate | **60 fps** |
+| Bitrate at home | jusqu'à 10 Mbit/s près de la box ; 15 et 20 sont là pour essayer. Baissez si l'image se fige |
+| Bitrate away | *Auto*, trois quarts de celui de la maison, 10 au plus |
+| Display | **Smooth** pour la fluidité, *Lowest latency* pour le délai le plus court |
 
-**Controller.** Trois dispositions ; *Edit Layout* choisit ce qu'envoie chaque bouton et chaque zone tactile.
-*Microphone* et *Motion Deadband* sont désactivés par défaut.
+**On screen** : les statistiques, les alertes, les rappels. **Account** : la connexion PSN et le Wi-Fi de la Vita.
+**Appearance** : le fond, l'un des cinq thèmes de couleur, les animations, les sons des menus.
 
-**Appearance.** Le fond, l'un des cinq thèmes de couleur, les animations, les sons des menus.
+**Controller**, dans le menu : trois dispositions ; *Edit layout* choisit ce qu'envoie chaque bouton et chaque zone tactile.
+*Microphone* et *Steady motion sensor* sont désactivés par défaut.
 
-**Advanced** regroupe les options en test. Les valeurs par défaut viennent des mesures ; n'en changez qu'une à la fois.
+**Advanced** tient ce que la plupart des joueurs laissent tel quel :
 
 | Option | Par défaut | Effet |
 |---|---|---|
-| Long Decode Queue | activé | les images d'un gel du Wi-Fi sont décodées, pas jetées |
-| Two-Step Decoder | activé | chaque image sort du décodeur dès qu'elle est prête |
-| Heartbeat Reply | activé | la PS5 mesure le vrai aller-retour, et son débit tient |
-| Smooth Catch-up | activé | *Smooth* ne reste pas en retard d'un rafraîchissement |
-| Faster Input | activé | boutons et sticks partent plus tôt |
-| Motion During Loss | activé | le mouvement continue pendant qu'une image est incomplète, avec quelques défauts |
-| Loss Reports | All | *Sustained only* cache à la PS5 les petits accidents du Wi-Fi |
-| Auto Relaunch | désactivé | se reconnecte quand le débit est resté bas une minute |
-| Late Packet Wait | désactivé, test | attend jusqu'à 16 ms les derniers morceaux d'une image |
-| Extend Damage Reports | désactivé, test | redemande une image propre |
-| Decoder Catch-up | désactivé, test | rattrape une image après une rafale |
-| Faster Internet Connect | désactivé, test | moins d'attentes avant un stream par Internet |
-| Resend Inputs | désactivé, test | un appui ou un relâchement perdu est renvoyé |
-| Smooth Late Draw | désactivé | a un défaut connu : laissez-le désactivé |
+| Motion during loss | activé | le mouvement continue pendant qu'une image est incomplète, avec quelques défauts |
+| Loss reports | All | ce que la PS5 apprend des paquets perdus. *Sustained only* lui cache les petits accidents du Wi-Fi |
+| Auto relaunch | désactivé | se reconnecte quand le débit est resté bas une minute |
+| Session log | activé dans les bêtas | de quoi comprendre ce qui n'a pas marché |
+| Send logs to a phone | | voir [Mesurer et comparer](#mesurer-et-comparer) |
+| Test options | | les options en cours de mesure : n'en changez qu'une à la fois |
+
+**Test options.** Celles qui sont activées ont réussi leur test. Les autres peuvent aider, ou pas :
+
+| Option | Par défaut | Effet |
+|---|---|---|
+| Late packet wait | désactivé | attend jusqu'à 16 ms les derniers morceaux d'une image |
+| Smooth late draw | désactivé | dans *Smooth*, environ 15 ms de délai en moins |
+| Skip repeated pictures | désactivé | dans *Smooth*, moins de délai dans les jeux à 30 images/s, avec un mouvement moins régulier |
+| Decoder catch-up | désactivé | rattrape une image après une rafale |
+| Extend damage reports | désactivé | redemande une image propre |
+| Faster Internet connect | désactivé | moins d'attentes sur le chemin de PlayStation |
+| Resend inputs | désactivé | un appui ou un relâchement perdu est renvoyé |
+| Keyboard for the PS5 | désactivé | le clavier de la Vita s'ouvre quand la PS5 attend du texte |
+| Spaced decoder calls | désactivé | laisse souffler le décodeur entre deux images |
+| Long decode queue, Two-step decoder, Heartbeat reply, Smooth catch-up, Faster input, Lower bitrate after a loss | activé | ce qui rend le jeu fluide et rapide : laissez-les activés |
 
 ## Jouer loin de chez soi
 
-Pour une PS5 seulement, déjà appairée à la maison.
+Pour une console déjà appairée à la maison. Par PlayStation, une PS5 seulement.
 
 **Avant de partir**
 
 1. Sur la PS5 : le mode repos avec *Rester connecté à Internet* et *Activer la mise sous tension de la PS5 depuis le
    réseau*, comme au [premier lancement](#premier-lancement). Ne l'éteignez pas complètement.
 2. Sur la Vita, *Settings > Account > PlayStation Network* : scannez le code avec un téléphone, connectez-vous, copiez
-   toute l'adresse de la page d'arrivée, puis ✕ pour la coller.
-3. Activez *Play over the Internet* sur la même page.
+   toute l'adresse de la page d'arrivée, puis ✕ pour la coller. *Play over the Internet* s'active tout seul.
+3. Si vous pouvez, ouvrez les ports de votre box, comme plus bas : la connexion prend alors quelques secondes au lieu d'une
+   minute au plus, et marche sur plus de réseaux.
 
-![Une console absente de ce réseau](screenshots/away.png)
+**Sur place**, appuyez sur *Connect*, comme à la maison.
 
-**Sur place**, la console affiche *Internet* : appuyez sur *Connect*. La première image met jusqu'à une minute.
+![Loin de chez soi](screenshots/away.png)
 
-**« This network blocks the direct link to your PS5 ».** La Vita et la PS5 cherchent un passage direct entre elles, et
-certains réseaux ne le permettent pas. Un autre Wi-Fi ou un partage de connexion marche souvent. Sinon, ouvrir les
-ports de la lecture à distance sur la box **de la maison** leur donne ce passage :
+**Les deux chemins.** *Par PlayStation*, la Vita et la PS5 cherchent un passage entre elles ; certains réseaux ne le
+permettent pas, et VitaPlay dit alors *This Wi-Fi blocks the way to your PS5*. Un partage de connexion marche souvent. Le
+*lien direct* va tout droit à votre box : il lui faut les ports de la lecture à distance ouverts **à la maison**.
 
 | Protocole | Ports | Vers |
 |---|---|---|
@@ -166,7 +220,11 @@ ports de la lecture à distance sur la box **de la maison** leur donne ce passag
 - Donnez d'abord à la PS5 une adresse locale fixe dans la box, sinon les règles ne viseront plus rien après un
   redémarrage.
 - Une PS5 a deux adresses, l'une par câble et l'autre en Wi-Fi : prenez celle par laquelle elle est vraiment connectée.
-- Ces règles laissent Internet atteindre le service de lecture à distance de la PS5, qui ne lance un jeu
+- VitaPlay apprend l'adresse de chez vous à la première connexion par PlayStation. Si vous la connaissez, ou si elle a un
+  nom, saisissez-la dans *Options > Direct address*. Beaucoup de box changent d'adresse après un redémarrage : la connexion
+  suivante par PlayStation apprend la nouvelle.
+- Pour une PS4 : UDP 987, 9296 et 9297, TCP 9295, et son adresse saisie à la main.
+- Ces règles laissent Internet atteindre le service de lecture à distance de la console, qui ne lance un jeu
   que pour un appareil appairé. Retirez-les quand vous n'en avez plus besoin.
 
 ## Quand ça ne va pas
@@ -174,10 +232,10 @@ ports de la lecture à distance sur la box **de la maison** leur donne ce passag
 | Ce que vous voyez | Quoi faire |
 |---|---|
 | La console n'est pas trouvée | même réseau, PS5 allumée ou en mode repos, lecture à distance activée ; sinon *Enter an IP address* |
-| Appairage refusé, CE-110032-7 | la Vita et la PS5 n'ont pas le même compte PSN ; *Settings > Account > Read Account ID Again* |
-| L'image se fige | approchez-vous de la box : sous 50 % de signal (*Settings > Network*), les gels sont fréquents. Bluetooth coupé, économie d'énergie du Wi-Fi désactivée dans les paramètres de la Vita |
-| L'image s'est dégradée avec le temps | menu en jeu, *Relaunch now* |
-| L'image est en retard | *Lowest Latency*, 540p, et *Measure delay* pour savoir quel côté est lent |
+| Appairage refusé, CE-110032-7 | la Vita et la PS5 n'ont pas le même compte PSN ; *Settings > Account > Read account ID again* |
+| L'image se fige | approchez-vous de la box : sous 50 % de signal (*Settings > Account > Wi-Fi*), les gels sont fréquents. Profil *Weak Wi-Fi*. Bluetooth coupé, économie d'énergie du Wi-Fi désactivée dans les paramètres de la Vita |
+| L'image s'est dégradée avec le temps | menu en jeu, *Restore full quality* |
+| L'image est en retard | profil *Lowest latency*, et *Measure delay* pour savoir quel côté est lent |
 | De petits carrés dans les scènes sombres | un débit plus haut si le Wi-Fi le permet |
 | Repartir de zéro | supprimez `ux0:data/VitaPlay/chiaki.toml` (il faudra appairer de nouveau) |
 
@@ -189,13 +247,17 @@ Pour savoir si un réglage change quelque chose, jouez trois fois **dix minutes 
 avec, puis sans. Changez un seul réglage à la fois, depuis le menu en jeu ou *Settings > Advanced*, sans fermer
 VitaPlay : un seul journal contient alors tout le test.
 
-Les journaux sont dans `ux0:data/VitaPlay/logs`. Pour les récupérer, ouvrez VitaShell, appuyez sur Select, et tapez
-l'adresse affichée (`ftp://…:1337`) dans un logiciel FTP sur un ordinateur ou un téléphone du même Wi-Fi.
+Pour récupérer les journaux, *Settings > Advanced > Send logs to a phone* : scannez le code avec un téléphone du même
+Wi-Fi, touchez un journal, il est enregistré. La page n'existe que tant que la Vita la montre.
+
+![Envoyer les journaux](screenshots/logs.png)
+
+Ils sont aussi dans `ux0:data/VitaPlay/logs`, par le FTP de VitaShell (Select) ou par câble USB.
 
 ## Les fichiers sur la Vita
 
 | Dans `ux0:data/VitaPlay/` | |
 |---|---|
-| `chiaki.toml` | les réglages, les consoles appairées et la connexion PSN : **ne le partagez jamais** |
+| `chiaki.toml` | les réglages, les consoles appairées, l'adresse de chez vous et la connexion PSN : **ne le partagez jamais** |
 | `sessions.txt` | l'historique des parties |
 | `logs/` | un journal par lancement ; les adresses Internet publiques sont masquées |

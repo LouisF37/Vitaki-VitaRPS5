@@ -43,9 +43,6 @@
 
 void vita_h264_start();
 void vita_h264_stop();
-void vitavideo_show_poor_net_indicator();
-void vitavideo_hide_poor_net_indicator();
-int vitavideo_initialized();
 
 int vita_h264_setup(int width, int height);
 void vita_h264_cleanup();
@@ -54,9 +51,11 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
 bool vita_video_render_latest_frame(void);
 /* VitaPlay 0.1.28, Smooth Late Draw (docs/design/streaming.md 15.4): one UI pass in Smooth with the
  * setting on. Waits for the next vblank, then for the claim point LATE_DRAW_MARGIN_US before the
- * one after, and draws the oldest waiting picture (polling every 1 ms until 1.5 ms before that
- * vblank). Returns whether a picture was drawn. UI thread. */
+ * one after, and draws the oldest waiting picture (polling every 1 ms until 5 ms before that
+ * vblank). Returns whether a picture was drawn. UI thread. Only while
+ * vita_video_late_draw_possible(): with the usual decoder the claim can wait for a whole decode. */
 bool vita_video_late_draw_pass(void);
+bool vita_video_late_draw_possible(void);
 
 /* PIPE/PRESENT (#416, docs/design/streaming.md section 9.10): what the UI thread's presentation
  * passes did in one window. Counts buffer swaps, not what the panel displayed. */

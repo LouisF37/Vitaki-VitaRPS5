@@ -39,7 +39,7 @@
 #include "ui/ui_top_bar.h"
 
 /* Copy (SPEC section 5) */
-static const char TITLE[] = "Edit Layout";
+static const char TITLE[] = "Edit layout";
 static const char TITLE_FRONT[] = "Front Touch";
 static const char TITLE_REAR[] = "Rear Touch";
 static const char SIDE_LEFT[] = "Left";

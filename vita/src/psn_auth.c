@@ -63,7 +63,6 @@ typedef struct {
   PsnAuthState state;
   char last_error[192];
   char device_code[256];
-  char user_code[64];
   char verification_url[AUTH_VERIFICATION_URL_MAX];
   uint64_t device_code_expires_at_unix;
   uint64_t next_poll_unix;
@@ -598,7 +597,6 @@ static bool json_get_uint64(const char *json, const char *key, uint64_t *out) {
 
 static void clear_device_flow_fields(void) {
   g_psn_auth.device_code[0] = '\0';
-  g_psn_auth.user_code[0] = '\0';
   g_psn_auth.verification_url[0] = '\0';
   g_psn_auth.device_code_expires_at_unix = 0;
   g_psn_auth.next_poll_unix = 0;
@@ -735,33 +733,8 @@ const char *psn_auth_last_error(void) {
   return g_psn_auth.last_error;
 }
 
-const char *psn_auth_state_label_for(PsnAuthState state, uint64_t now_unix) {
-  if (state == PSN_AUTH_STATE_DISABLED)
-    return "Disabled";
-  if (state == PSN_AUTH_STATE_TOKEN_VALID)
-    return "Authenticated";
-  if (state == PSN_AUTH_STATE_TOKEN_REFRESHING)
-    return "Refreshing token";
-  if (state == PSN_AUTH_STATE_DEVICE_LOGIN_PENDING || state == PSN_AUTH_STATE_DEVICE_LOGIN_POLLING)
-    return "Awaiting browser sign-in";
-  if (state == PSN_AUTH_STATE_ERROR && has_text(g_psn_auth.last_error))
-    return g_psn_auth.last_error;
-  if (psn_auth_has_tokens() && !psn_auth_token_is_valid(now_unix))
-    return "Token expired";
-  return "Not authenticated";
-}
-
-const char *psn_auth_state_label(void) {
-  uint64_t now_unix = (uint64_t)time(NULL);
-  return psn_auth_state_label_for(psn_auth_state(now_unix), now_unix);
-}
-
 bool psn_auth_device_login_active(void) {
   return psn_auth_rules_login_in_progress(g_psn_auth.state);
-}
-
-const char *psn_auth_device_user_code(void) {
-  return g_psn_auth.user_code;
 }
 
 const char *psn_auth_device_verification_url(void) {
@@ -864,16 +837,10 @@ bool psn_auth_begin_device_login(uint64_t now_unix) {
     return false;
   }
   LOGD("PSN auth authorize URL: %s", g_psn_auth.verification_url);
-  snprintf(g_psn_auth.user_code, sizeof(g_psn_auth.user_code), "%s", "Paste redirect URL/code");
   g_psn_auth.device_code_expires_at_unix = now_unix + (10 * 60);
   g_psn_auth.state = PSN_AUTH_STATE_DEVICE_LOGIN_PENDING;
   psn_auth_clear_error();
   return true;
-}
-
-bool psn_auth_poll_device_login(uint64_t now_unix) {
-  (void)now_unix;
-  return false;
 }
 
 static void trim_ascii_whitespace(const char **start, const char **end) {

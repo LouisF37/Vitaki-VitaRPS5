@@ -1,0 +1,574 @@
+[
+ {
+  "version": "0.1.1",
+  "date": "2026-12-13",
+  "stage": "foundations",
+  "status": "broken",
+  "title": {
+   "en": "An app of its own",
+   "fr": "Une appli à part"
+  },
+  "why": {
+   "en": "Improving VitaRPS5 without risk means keeping it intact on the same Vita: to compare the two, and to go back at any time. And nothing can be improved without measuring it first.",
+   "fr": "Améliorer VitaRPS5 sans risque, c'est le garder intact sur la même Vita : pour comparer les deux, et pour revenir en arrière à tout moment. Et rien ne s'améliore sans mesure."
+  },
+  "brought": {
+   "en": "VitaPlay installs next to the official VitaRPS5 and copies its settings once, so consoles, pairing and PSN sign-in carry over. A full log of each launch, public Internet addresses masked. Every change is built and tested automatically.",
+   "fr": "VitaPlay s'installe à côté du VitaRPS5 officiel et copie ses réglages une fois : consoles, appairage et connexion PSN suivent. Un journal complet à chaque lancement, adresses Internet publiques masquées. Chaque changement est compilé et testé automatiquement."
+  },
+  "showed": {
+   "en": "The new log crashes the app about a second after connecting to the console. Fixed in 0.1.3: do not install this one.",
+   "fr": "Le nouveau journal fait planter l'appli environ une seconde après la connexion à la console. Corrigé dans la 0.1.3 : ne pas installer celle-ci."
+  }
+ },
+ {
+  "version": "0.1.2",
+  "date": "2026-12-13",
+  "stage": "foundations",
+  "status": "broken",
+  "title": {
+   "en": "The documents of the project",
+   "fr": "Les documents du projet"
+  },
+  "why": {
+   "en": "Several weeks of work start here: the rules, the format of the log and the way to build have to be written down from the first day.",
+   "fr": "Plusieurs semaines de travail commencent ici : les règles, le format du journal et la façon de compiler doivent être écrits dès le premier jour."
+  },
+  "brought": {
+   "en": "The same app as 0.1.1, with the design documents brought up to date.",
+   "fr": "La même appli que la 0.1.1, avec les documents de conception mis à jour."
+  },
+  "showed": {
+   "en": "Two crashes on the first try: one from a line of the new log, one inherited from VitaRPS5 when the console refuses to show its screen. Do not install this one.",
+   "fr": "Deux plantages au premier essai : l'un dû à une ligne du nouveau journal, l'autre hérité de VitaRPS5 quand la console refuse de montrer son écran. Ne pas installer celle-ci."
+  }
+ },
+ {
+  "version": "0.1.3",
+  "date": "2026-12-14",
+  "stage": "foundations",
+  "status": "step",
+  "title": {
+   "en": "The two crashes, fixed",
+   "fr": "Les deux plantages, corrigés"
+  },
+  "why": {
+   "en": "The Vita's C library does not know some number formats that work everywhere else: the tests on a PC could not see it.",
+   "fr": "La bibliothèque C de la Vita ignore certains formats de nombres qui marchent partout ailleurs : les tests sur PC ne pouvaient pas le voir."
+  },
+  "brought": {
+   "en": "Both crashes fixed, and eleven other lines that could have done the same. An automatic check now refuses these formats. Each version comes with its symbols, to read a crash report.",
+   "fr": "Les deux plantages corrigés, ainsi que onze autres lignes qui pouvaient en faire autant. Un contrôle automatique refuse maintenant ces formats. Chaque version est publiée avec ses symboles, pour lire un rapport de plantage."
+  },
+  "showed": {
+   "en": "The first version that could be played. Its log gave the figures beta 1 was measured against.",
+   "fr": "La première version jouable. Son journal a donné les chiffres auxquels la bêta 1 a été comparée."
+  }
+ },
+ {
+  "version": "0.1.4",
+  "date": "2026-12-14",
+  "stage": "beta1",
+  "status": "step",
+  "title": {
+   "en": "Beta 1: a longer queue for the decoder",
+   "fr": "Bêta 1 : une file plus longue pour le décodeur"
+  },
+  "why": {
+   "en": "After a freeze of the Wi-Fi, the console's pictures arrive all at once. With room for three, most were thrown away, and the picture stayed broken.",
+   "fr": "Après un gel du Wi-Fi, les images de la console arrivent toutes d'un coup. Avec de la place pour trois, la plupart étaient jetées et l'image restait abîmée."
+  },
+  "brought": {
+   "en": "Up to one second of pictures waits for the decoder instead of three. When the queue does overflow, a full picture is asked for at once. A test option spaces the calls to the decoder.",
+   "fr": "Jusqu'à une seconde d'images attend le décodeur, au lieu de trois. Si la file déborde quand même, une image complète est demandée tout de suite. Une option de test espace les appels au décodeur."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.8, where beta 1 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.8, où la bêta 1 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.5",
+  "date": "2026-12-14",
+  "stage": "beta1",
+  "status": "step",
+  "title": {
+   "en": "Beta 1: a menu over the game",
+   "fr": "Bêta 1 : un menu par-dessus le jeu"
+  },
+  "why": {
+   "en": "Comparing two settings means switching between them in the same scene, without leaving the game.",
+   "fr": "Comparer deux réglages, c'est passer de l'un à l'autre dans la même scène, sans quitter le jeu."
+  },
+  "brought": {
+   "en": "The stream menu: L + R + Start, or three fingers on the screen. Statistics in three lines: pictures shown, delay on the Vita, bitrate.",
+   "fr": "Le menu en jeu : L + R + Start, ou trois doigts sur l'écran. Des statistiques en trois lignes : images affichées, délai sur la Vita, débit."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.8, where beta 1 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.8, où la bêta 1 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.6",
+  "date": "2026-12-14",
+  "stage": "beta1",
+  "status": "step",
+  "title": {
+   "en": "Beta 1: three ways to show the pictures",
+   "fr": "Bêta 1 : trois façons d'afficher les images"
+  },
+  "why": {
+   "en": "Fluidity and delay pull in opposite directions: the choice belongs to the player.",
+   "fr": "La fluidité et le délai tirent en sens contraire : le choix revient au joueur."
+  },
+  "brought": {
+   "en": "Display Mode: Smooth (every picture, one per refresh of the screen), Lowest Latency (the newest picture at once), Current (as VitaRPS5 does).",
+   "fr": "Display Mode : Smooth (chaque image, une par rafraîchissement de l'écran), Lowest Latency (la plus récente tout de suite), Current (comme VitaRPS5)."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.8, where beta 1 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.8, où la bêta 1 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.7",
+  "date": "2026-12-14",
+  "stage": "beta1",
+  "status": "step",
+  "title": {
+   "en": "Beta 1: the two-step decoder",
+   "fr": "Bêta 1 : le décodeur en deux temps"
+  },
+  "why": {
+   "en": "The Vita's decoder keeps several pictures back before giving the first one. VitaMoon had found a way to take each one out as soon as it is ready.",
+   "fr": "Le décodeur de la Vita garde plusieurs images avant de rendre la première. VitaMoon avait trouvé comment sortir chacune dès qu'elle est prête."
+  },
+  "brought": {
+   "en": "The same method in VitaPlay, at 720p and below, off by default. If the Vita refuses it, the usual decoder takes over in the same start.",
+   "fr": "La même méthode dans VitaPlay, en 720p et moins, désactivée par défaut. Si la Vita la refuse, le décodeur habituel prend le relais dans le même démarrage."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.8, where beta 1 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.8, où la bêta 1 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.8",
+  "date": "2026-12-14",
+  "stage": "beta1",
+  "status": "beta",
+  "title": {
+   "en": "Beta 1, complete",
+   "fr": "La bêta 1, complète"
+  },
+  "why": {
+   "en": "The PS5 lowers its bitrate in big steps and raises it in small ones, so the picture gets worse over a session. Starting again gives the full quality back.",
+   "fr": "La PS5 baisse son débit par grands pas et le remonte par petits : l'image se dégrade au fil d'une partie. Repartir de zéro rend toute la qualité."
+  },
+  "brought": {
+   "en": "Auto Relaunch (test): reconnects by itself when the bitrate has collapsed and the Wi-Fi is fine. Three bugs inherited from VitaRPS5 fixed (#212, #226, #259).",
+   "fr": "Auto Relaunch (test) : se reconnecte tout seul quand le débit s'est effondré et que le Wi-Fi va bien. Trois bugs hérités de VitaRPS5 corrigés (#212, #226, #259)."
+  },
+  "showed": {
+   "en": "Four days of play. Two-step decoder: 21 ms in the decoder instead of 70, and 58 ms on the Vita instead of 94. Smooth: 95 to 98 % of the pictures shown for exactly one refresh, against 73 % in Current. Spacing the calls adds nothing once the two-step decoder is on. The delay on screen was wrong: it read 9 to 23 ms for a real 27 to 94. And the PS5 believed the network slow: the lead for beta 2.",
+   "fr": "Quatre jours de jeu. Décodeur en deux temps : 21 ms dans le décodeur au lieu de 70, et 58 ms sur la Vita au lieu de 94. Smooth : 95 à 98 % des images affichées pendant exactement un rafraîchissement, contre 73 % en Current. Espacer les appels n'apporte rien une fois le décodeur en deux temps activé. Le délai affiché était faux : 9 à 23 ms pour un délai réel de 27 à 94. Et la PS5 croyait le réseau lent : c'est la piste de la bêta 2."
+  }
+ },
+ {
+  "version": "0.1.9",
+  "date": "2026-12-19",
+  "stage": "beta2",
+  "status": "step",
+  "title": {
+   "en": "Beta 2: answering the PS5",
+   "fr": "Bêta 2 : répondre à la PS5"
+  },
+  "why": {
+   "en": "The PS5 regularly asks \"are you there?\" and no one answered: it measured a delay of about 100 ms on a network that takes 4, and held its bitrate back.",
+   "fr": "La PS5 demande régulièrement « tu es là ? » et personne ne répondait : elle mesurait un délai d'environ 100 ms sur un réseau qui en prend 4, et retenait son débit."
+  },
+  "brought": {
+   "en": "Heartbeat Reply answers at once. Faster Input can send the buttons twice as often. Two more tests: ask for a full picture sooner, and hide the losses from the PS5. The best settings of beta 1 become the defaults.",
+   "fr": "Heartbeat Reply répond tout de suite. Faster Input peut envoyer les boutons deux fois plus souvent. Deux autres tests : demander plus tôt une image complète, et cacher les pertes à la PS5. Les meilleurs réglages de la bêta 1 deviennent ceux par défaut."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.14, where beta 2 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.14, où la bêta 2 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.10",
+  "date": "2026-12-19",
+  "stage": "beta2",
+  "status": "step",
+  "title": {
+   "en": "Beta 2: the real delay",
+   "fr": "Bêta 2 : le vrai délai"
+  },
+  "why": {
+   "en": "The delay shown in beta 1 followed the newest picture received, not the one on screen. A wrong measure leads to wrong choices.",
+   "fr": "Le délai affiché par la bêta 1 suivait la dernière image reçue, pas celle à l'écran. Une mesure fausse mène à de mauvais choix."
+  },
+  "brought": {
+   "en": "Real delay follows the picture actually shown. Smooth Catch-up drops one picture when the display stays one refresh late for a while.",
+   "fr": "Real delay suit l'image vraiment affichée. Smooth Catch-up saute une image quand l'affichage reste un moment en retard d'un rafraîchissement."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.14, where beta 2 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.14, où la bêta 2 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.12",
+  "date": "2026-12-19",
+  "stage": "beta2",
+  "status": "step",
+  "title": {
+   "en": "Beta 2: a look of its own",
+   "fr": "Bêta 2 : une allure à elle"
+  },
+  "why": {
+   "en": "Two apps that look the same get mixed up. VitaPlay takes the look of VitaMoon, its sister app for PC games.",
+   "fr": "Deux applis qui se ressemblent se confondent. VitaPlay prend l'allure de VitaMoon, son appli sœur pour les jeux PC."
+  },
+  "brought": {
+   "en": "The VitaPlay logo, bubble and start-up picture, the Inter and Poppins fonts, new icons, a menu on the left, the last session on the home screen. The background blur is gone.",
+   "fr": "Le logo, la bulle et l'image de démarrage de VitaPlay, les polices Inter et Poppins, de nouvelles icônes, un menu à gauche, la dernière partie sur l'accueil. Le flou du fond disparaît."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.14. 0.1.11, the first try of this part, did not build and was never published.",
+   "fr": "Une étape vers la 0.1.14. La 0.1.11, premier essai de cette partie, ne compilait pas et n'a jamais été publiée."
+  }
+ },
+ {
+  "version": "0.1.13",
+  "date": "2026-12-19",
+  "stage": "beta2",
+  "status": "step",
+  "title": {
+   "en": "Beta 2: the right word on Quit",
+   "fr": "Bêta 2 : le bon mot sur Quit"
+  },
+  "why": {
+   "en": "A button must say what it does.",
+   "fr": "Un bouton doit dire ce qu'il fait."
+  },
+  "brought": {
+   "en": "The hint at the bottom of the screen says \"Quit\" instead of \"Open\" on Quit VitaPlay.",
+   "fr": "L'aide en bas de l'écran dit « Quit » au lieu de « Open » sur Quit VitaPlay."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.14, where beta 2 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.14, où la bêta 2 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.14",
+  "date": "2026-12-19",
+  "stage": "beta2",
+  "status": "beta",
+  "title": {
+   "en": "Beta 2, complete",
+   "fr": "La bêta 2, complète"
+  },
+  "why": {
+   "en": "One version to test everything together: each new behaviour has its own switch, off, so that only one thing changes at a time.",
+   "fr": "Une seule version pour tout tester : chaque nouveauté a son interrupteur, désactivé, pour ne changer qu'une chose à la fois."
+  },
+  "brought": {
+   "en": "The same app as 0.1.13, tidied up for the tests.",
+   "fr": "La même appli que la 0.1.13, mise au propre pour les tests."
+  },
+  "showed": {
+   "en": "Settled over the next two days, with 0.1.24. Smooth Catch-up: 4 % of the time one refresh late instead of 30. Faster Input: 0.28 ms from the button to the network instead of 4.4. Heartbeat Reply: the PS5 reads 4 ms instead of about 100. Asking for a full picture sooner is useless, the PS5 answers after about one second whatever is sent.",
+   "fr": "Tranché dans les deux jours suivants, avec la 0.1.24. Smooth Catch-up : 4 % du temps en retard d'un rafraîchissement au lieu de 30. Faster Input : 0,28 ms du bouton au réseau au lieu de 4,4. Heartbeat Reply : la PS5 lit 4 ms au lieu d'environ 100. Demander plus tôt une image complète ne sert à rien : la PS5 répond au bout d'une seconde environ, quoi qu'on envoie."
+  }
+ },
+ {
+  "version": "0.1.15",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "Better bitrates, and two new measures",
+   "fr": "De meilleurs débits, et deux nouvelles mesures"
+  },
+  "why": {
+   "en": "Away from home, three settings out of six gave the same bitrate. And the delay a player feels, from the button to the picture, was not measured anywhere.",
+   "fr": "Loin de chez soi, trois réglages sur six donnaient le même débit. Et le délai que ressent le joueur, du bouton à l'image, n'était mesuré nulle part."
+  },
+  "brought": {
+   "en": "Max+ (8 Mbit/s), and Away Bitrate, a separate choice for the Internet. Round trip of the network in the statistics. Measure delay, in the stream menu: the time from a press to its picture, split between the PS5 with the network, and the Vita.",
+   "fr": "Max+ (8 Mbit/s), et Away Bitrate, un choix à part pour Internet. L'aller-retour du réseau dans les statistiques. Measure delay, dans le menu en jeu : le temps entre un appui et son image, séparé entre la PS5 avec le réseau, et la Vita."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24, where this work was tested as a whole.",
+   "fr": "Une étape vers la 0.1.24, où ce travail a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.16",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "New backgrounds",
+   "fr": "De nouveaux fonds"
+  },
+  "why": {
+   "en": "Most of what was left of VitaRPS5 on screen was behind the menus.",
+   "fr": "Ce qu'il restait de VitaRPS5 à l'écran se voyait surtout derrière les menus."
+  },
+  "brought": {
+   "en": "Light, Halo, Swell and Crest, in the colour of the theme, next to VitaRPS5's waves. A switch holds the picture still.",
+   "fr": "Light, Halo, Swell et Crest, à la couleur du thème, à côté des vagues de VitaRPS5. Un interrupteur fige l'image."
+  },
+  "showed": {
+   "en": "Only Light and VitaRPS5's waves were kept, in 0.1.25.",
+   "fr": "Seuls Light et les vagues de VitaRPS5 ont été gardés, dans la 0.1.25."
+  }
+ },
+ {
+  "version": "0.1.17",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "The new home screen",
+   "fr": "Le nouvel accueil"
+  },
+  "why": {
+   "en": "Playing should take one press, and the arrows should never change a value by surprise.",
+   "fr": "Jouer doit demander un seul appui, et les flèches ne doivent jamais changer une valeur par surprise."
+  },
+  "brought": {
+   "en": "A menu that is always there, the console as a large card with Connect already selected, the list of sessions, a help page. The arrows only move, Cross acts, Circle goes back, L and R change section, and everything also works by touch.",
+   "fr": "Un menu toujours présent, la console en grande carte avec Connect déjà sélectionné, la liste des parties, une page d'aide. Les flèches ne font que se déplacer, Croix agit, Rond revient, L et R changent de section, et tout marche aussi au doigt."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24, where the redesign was tested as a whole.",
+   "fr": "Une étape vers la 0.1.24, où la refonte a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.18",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "Settings in tabs",
+   "fr": "Les réglages en onglets"
+  },
+  "why": {
+   "en": "Too many settings in one list, and some changed value when crossed with the arrows.",
+   "fr": "Trop de réglages dans une seule liste, et certains changeaient de valeur au passage des flèches."
+  },
+  "brought": {
+   "en": "Six tabs, an explanation beside each setting, a list for each choice with the recommended value marked.",
+   "fr": "Six onglets, une explication à côté de chaque réglage, une liste pour chaque choix avec la valeur conseillée signalée."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24, where the redesign was tested as a whole.",
+   "fr": "Une étape vers la 0.1.24, où la refonte a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.19",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "A start-up animation",
+   "fr": "Une animation de démarrage"
+  },
+  "why": {
+   "en": "The start-up was still VitaRPS5's, and the wait had to be of use: the animation covers the loading.",
+   "fr": "Le démarrage était encore celui de VitaRPS5, et l'attente devait servir : l'animation couvre le chargement."
+  },
+  "brought": {
+   "en": "The logo draws itself, then flies to its place at the top of the home screen.",
+   "fr": "Le logo se dessine, puis rejoint sa place en haut de l'accueil."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24, where the redesign was tested as a whole.",
+   "fr": "Une étape vers la 0.1.24, où la refonte a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.20",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "The connecting screens",
+   "fr": "Les écrans de connexion"
+  },
+  "why": {
+   "en": "While connecting, the player should see what is happening and be able to cancel.",
+   "fr": "Pendant la connexion, le joueur doit voir ce qui se passe et pouvoir annuler."
+  },
+  "brought": {
+   "en": "Connecting shows the console, each step and what the stream will be; Circle cancels. Reconnecting is a single card.",
+   "fr": "Connecting montre la console, chaque étape et ce que sera le stream ; Rond annule. Reconnecting tient en une carte."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24, where the redesign was tested as a whole.",
+   "fr": "Une étape vers la 0.1.24, où la refonte a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.21",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "step",
+  "title": {
+   "en": "One look for every message and menu",
+   "fr": "La même allure pour tous les messages et menus"
+  },
+  "why": {
+   "en": "New screens and old messages side by side: the app looked unfinished.",
+   "fr": "De nouveaux écrans et d'anciens messages côte à côte : l'appli avait l'air inachevée."
+  },
+  "brought": {
+   "en": "The same white frame, the same buttons and the same dark cards everywhere, the stream menu included.",
+   "fr": "Le même cadre blanc, les mêmes boutons et les mêmes cartes sombres partout, menu en jeu compris."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.24. 0.1.22 and 0.1.23 were builds of the same evening and were not published.",
+   "fr": "Une étape vers la 0.1.24. Les 0.1.22 et 0.1.23, compilées le même soir, n'ont pas été publiées."
+  }
+ },
+ {
+  "version": "0.1.24",
+  "date": "2026-12-20",
+  "stage": "redesign",
+  "status": "beta",
+  "title": {
+   "en": "The redesign, complete",
+   "fr": "La refonte, complète"
+  },
+  "why": {
+   "en": "A version to settle the tests of beta 2, with the new measures and the new menus.",
+   "fr": "Une version pour trancher les tests de la bêta 2, avec les nouvelles mesures et les nouveaux menus."
+  },
+  "brought": {
+   "en": "Short, quiet sounds in the menus, off by default and never during a game. Everything since 0.1.15, together.",
+   "fr": "Des sons courts et discrets dans les menus, désactivés par défaut et jamais pendant un jeu. Tout ce qui précède depuis la 0.1.15, réuni."
+  },
+  "showed": {
+   "en": "The measures of 21 and 22 December chose the defaults of beta 3. Auto Relaunch could never fire: it asked for a Wi-Fi signal that an ordinary home does not have. Hiding every loss from the PS5 keeps the bitrate, but leaves it blind to a real saturation. The menus still had VitaRPS5 screens in them.",
+   "fr": "Les mesures des 21 et 22 décembre ont choisi les réglages par défaut de la bêta 3. Auto Relaunch ne pouvait jamais se déclencher : il demandait un signal Wi-Fi qu'une maison ordinaire n'a pas. Cacher toutes les pertes à la PS5 garde le débit, mais la rend aveugle à une vraie saturation. Des écrans de VitaRPS5 traînaient encore dans les menus."
+  }
+ },
+ {
+  "version": "0.1.25",
+  "date": "2026-12-22",
+  "stage": "beta3",
+  "status": "step",
+  "title": {
+   "en": "Beta 3: a bitrate that lasts",
+   "fr": "Bêta 3 : un débit qui tient"
+  },
+  "why": {
+   "en": "Tests over, choices made: what works is on for everyone, what is useless goes away.",
+   "fr": "Tests finis, choix faits : ce qui marche est activé pour tous, ce qui ne sert à rien s'en va."
+  },
+  "brought": {
+   "en": "Heartbeat Reply, Smooth Catch-up and Faster Input on by default. Loss Reports: tell the PS5 about every loss, only about lasting ones, or none. Relaunch now in the stream menu, and a message when the quality has dropped. The Vita no longer goes to sleep during a cutscene.",
+   "fr": "Heartbeat Reply, Smooth Catch-up et Faster Input activés par défaut. Loss Reports : signaler à la PS5 toutes les pertes, seulement celles qui durent, ou aucune. Relaunch now dans le menu en jeu, et un message quand la qualité a baissé. La Vita ne s'endort plus pendant une cinématique."
+  },
+  "showed": {
+   "en": "A step on the way to 0.1.26, where beta 3 was tested as a whole.",
+   "fr": "Une étape vers la 0.1.26, où la bêta 3 a été testée en entier."
+  }
+ },
+ {
+  "version": "0.1.26",
+  "date": "2026-12-22",
+  "stage": "beta3",
+  "status": "beta",
+  "title": {
+   "en": "Beta 3: every menu, again",
+   "fr": "Bêta 3 : tous les menus, de nouveau"
+  },
+  "why": {
+   "en": "A shorter path through the app, everything aligned on one grid, and nothing left of VitaRPS5's screens.",
+   "fr": "Un parcours plus court dans l'appli, tout aligné sur une même grille, et plus rien des écrans de VitaRPS5."
+  },
+  "brought": {
+   "en": "Thirteen screens drawn first, then built with one set of parts. Adding a console in three steps, Quick settings on Triangle, the PSN sign-in in Settings, one style for all messages.",
+   "fr": "Treize écrans dessinés d'abord, puis construits avec un seul jeu de pièces. L'ajout d'une console en trois étapes, Quick settings sur Triangle, la connexion PSN dans les réglages, un seul style de message."
+  },
+  "showed": {
+   "en": "The bitrate now holds: 7.8 Mbit/s for nearly 20 minutes, where 0.1.24 was down to 3.8; it still falls after that (3.5 at 29 minutes, against 2.3). Seen on a real Vita, the menus had flaws the drawings did not show: misaligned digits, jagged circles, texts running over. Too many statistics over the game.",
+   "fr": "Le débit tient maintenant : 7,8 Mbit/s pendant près de 20 minutes, là où la 0.1.24 était descendue à 3,8 ; il baisse encore ensuite (3,5 à 29 minutes, contre 2,3). Vus sur une vraie Vita, les menus avaient des défauts que les dessins ne montraient pas : chiffres mal alignés, ronds crénelés, textes qui débordent. Trop de statistiques par-dessus le jeu."
+  }
+ },
+ {
+  "version": "0.1.27",
+  "date": "2026-12-22",
+  "stage": "beta3",
+  "status": "beta",
+  "title": {
+   "en": "What the real screen showed",
+   "fr": "Ce que le vrai écran a montré"
+  },
+  "why": {
+   "en": "Photos of 0.1.26 on a Vita, taken screen by screen, made the list of corrections.",
+   "fr": "Des photos de la 0.1.26 sur une Vita, écran par écran, ont dressé la liste des corrections."
+  },
+  "brought": {
+   "en": "Smooth circles, texts that no longer overlap, one card per absent console, Controller back in the menu. Statistics Light: pictures shown, delay and bitrate only.",
+   "fr": "Des ronds nets, des textes qui ne se chevauchent plus, une seule carte par console absente, Controller de retour dans le menu. Statistics Light : images affichées, délai et débit seulement."
+  },
+  "showed": {
+   "en": "Connects over a phone's hotspot with the PS5 in rest mode; a connection over the Internet was measured at 49 seconds. The logs explain most of the damaged pictures: a packet of the next picture arrives first, and the current one is given up although its last packets come within a few milliseconds.",
+   "fr": "Se connecte en partage de connexion avec la PS5 en veille ; une connexion par Internet a été mesurée à 49 secondes. Les journaux expliquent la plupart des images abîmées : un paquet de l'image suivante arrive en premier, et l'image en cours est abandonnée alors que ses derniers paquets arrivent en quelques millisecondes."
+  }
+ },
+ {
+  "version": "0.1.28",
+  "date": "2026-12-22",
+  "stage": "beta3",
+  "status": "beta",
+  "title": {
+   "en": "Late packets, a truer delay, a faster way in",
+   "fr": "Paquets en retard, délai plus juste, connexion plus rapide"
+  },
+  "why": {
+   "en": "Three causes found by reading the logs, the code of VitaRPS5 and that of chiaki-ng: pictures given up too early, pictures that wait about 31 ms for the screen, and a connection over the Internet that spends its time waiting.",
+   "fr": "Trois causes trouvées en lisant les journaux, le code de VitaRPS5 et celui de chiaki-ng : des images abandonnées trop tôt, des images qui attendent environ 31 ms devant l'écran, et une connexion par Internet qui passe son temps à attendre."
+  },
+  "brought": {
+   "en": "Six options to test, all off: Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Always on: a second try when the PS5 wakes up, a connection that survives bad packets, a clear message when a network blocks the way. Real delay now counts up to the screen, so it reads higher than before for the same picture.",
+   "fr": "Six options à tester, toutes désactivées : Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Toujours actifs : un second essai au réveil de la PS5, une connexion qui survit aux paquets abîmés, un message clair quand un réseau bloque le passage. Real delay compte maintenant jusqu'à l'écran : il affiche donc plus qu'avant pour la même image."
+  },
+  "showed": {
+   "en": "Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.29. The other options were not measured yet: their tests go on with 0.1.29.",
+   "fr": "Jouer par Internet depuis un autre réseau Wi-Fi fonctionne une fois les ports de la PS5 ouverts sur sa box : 60 images par seconde, 7,3 Mbit/s, environ une minute pour se connecter. Sur un réseau qui bloque le passage, le message ne disait pas quoi faire. Une relecture du code a trouvé un défaut dans Smooth Late Draw, réparé dans la 0.1.29. Les autres options ne sont pas encore mesurées : leurs tests continuent avec la 0.1.29."
+  }
+ },
+ {
+  "version": "0.1.29",
+  "date": "2026-12-25",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "One Connect button, a menu worth opening",
+   "fr": "Un seul bouton Connect, un vrai menu en jeu"
+  },
+  "why": {
+   "en": "The first evenings away from home showed what was missing: three ways can lead to a PS5, and the player had to know which one to try, wait a minute and guess why it failed. The rest comes from a review of every screen, of the other streaming apps of the Vita, and of the logs: hidden buttons, settings scattered over seven tabs, a delay in Smooth that a repair can shorten.",
+   "fr": "Les premières soirées loin de la maison ont montré ce qui manquait : trois chemins mènent à une PS5, et il fallait savoir lequel essayer, attendre une minute et deviner pourquoi il échouait. Le reste vient d'une relecture de chaque écran, des autres applis de streaming de la Vita et des journaux : des boutons cachés, des réglages éparpillés sur sept onglets, un délai de Smooth qu'une réparation peut réduire."
+  },
+  "brought": {
+   "en": "Connect finds the way by itself: home network, direct link, then PlayStation. It says what it does, and why when nothing works. The stream menu has the PS button, the touchpad click, the clock and the battery. Four profiles set the picture in one choice, Settings has five tabs, and consoles can be renamed. New versions download from the app; logs reach a phone by its browser. To test, off: Smooth late draw (repaired), Skip repeated pictures, Keyboard for the PS5.",
+   "fr": "Connect trouve le chemin tout seul : réseau de la maison, lien direct, puis PlayStation. Il dit ce qu'il fait, et pourquoi quand rien ne marche. Le menu en jeu a la touche PS, le clic du pavé tactile, l'heure et la batterie. Quatre profils règlent l'image en un choix, Settings a cinq onglets, et une console peut être renommée. Les nouvelles versions se téléchargent depuis l'appli ; les journaux arrivent sur un téléphone par son navigateur. À tester, désactivés : Smooth late draw (réparé), Skip repeated pictures, Keyboard for the PS5."
+  },
+  "showed": {
+   "en": "",
+   "fr": ""
+  }
+ }
+]

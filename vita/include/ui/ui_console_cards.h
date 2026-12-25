@@ -2,10 +2,10 @@
  * @file ui_console_cards.h
  * @brief Console list data for the Home screen
  *
- * - Card cache (paired consoles only, sorted by name; filtered) that prevents flicker
+ * - Card cache (paired consoles only, sorted by name) that prevents flicker
  *   during discovery updates
  * - Host-to-card mapping logic
- * - The selected console and the console filter (name or IP address)
+ * - The selected console
  */
 
 #pragma once
@@ -14,9 +14,6 @@
 #include "ui_console_status.h"
 #include "ui_types.h"
 
-/** Size in bytes of a filter text buffer, terminator included (at most 31 bytes of text). */
-#define UI_FILTER_TEXT_MAX 32
-
 // ============================================================================
 // Initialization
 // ============================================================================
@@ -24,7 +21,7 @@
 /**
  * ui_cards_init() - Initialize console card system
  *
- * Sets up the card cache and filter state.
+ * Sets up the card cache.
  * Call once during UI initialization.
  */
 void ui_cards_init(void);
@@ -94,27 +91,21 @@ void ui_cards_mark_dirty(void);
 void ui_cards_map_host(VitaChiakiHost *host, ConsoleCardInfo *card);
 
 /**
- * ui_cards_get_total_count() - Consoles known before the filter is applied
- *
- * Returns: Number of paired consoles the list would show with no filter
- */
-int ui_cards_get_total_count(void);
-
-/**
  * ui_cards_get_card() - Get a cached card by position
  * @index: Position in the cache (sorted order)
  * Returns: Pointer to the card, or NULL if @index is out of range
  */
 ConsoleCardInfo *ui_cards_get_card(int index);
 
+/** ui_cards_reachable_away() - The console is not on this network and something can reach it: its
+ * saved or Internet address, or PlayStation. */
+bool ui_cards_reachable_away(const ConsoleCardInfo *card);
+
 /**
- * ui_cards_classify() - Decide what status a cached console shows (see ui_console_classify()).
- * @card:     The console.
- * @token_ok: The PSN token is valid, so a PSN route counts as reachable.
- * @cooldown: The post-stream cooldown is active for this console.
- * @message:  What the console's live status message counts as (ui_cards_message()).
+ * ui_cards_classify() - The status of @card for Home (ui_console_classify()): ready also when it is
+ * away and something can reach it, with the Internet route.
  */
-UiConsoleState ui_cards_classify(const ConsoleCardInfo *card, bool token_ok, bool cooldown,
+UiConsoleState ui_cards_classify(const ConsoleCardInfo *card, bool cooldown,
                                  UiConsoleMessage message);
 
 /**
@@ -122,38 +113,3 @@ UiConsoleState ui_cards_classify(const ConsoleCardInfo *card, bool token_ok, boo
  * none (no message or expired), Error or Retrying (see ui_console_message_class()).
  */
 UiConsoleMessage ui_cards_message(const ConsoleCardInfo *card);
-
-// ============================================================================
-// Filter
-// ============================================================================
-
-/**
- * ui_cards_open_filter() - Start shortcut: clear an active filter, otherwise open the keyboard
- */
-void ui_cards_open_filter(void);
-
-/**
- * ui_cards_edit_filter() - Open the system keyboard ("Filter Consoles") with the current text
- * prefilled. Done with empty text clears the filter; Cancel keeps it.
- */
-void ui_cards_edit_filter(void);
-
-/**
- * ui_cards_clear_filter() - Drop the filter and show every console again
- */
-void ui_cards_clear_filter(void);
-
-/**
- * ui_cards_poll_filter_ime() - Poll IME dialog state (call each frame)
- */
-void ui_cards_poll_filter_ime(void);
-
-/**
- * ui_cards_is_filter_active() - Check if filter is active
- */
-bool ui_cards_is_filter_active(void);
-
-/**
- * ui_cards_get_filter_text() - The active filter text ("" when no filter is set)
- */
-const char *ui_cards_get_filter_text(void);

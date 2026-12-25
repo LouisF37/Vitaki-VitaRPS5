@@ -47,9 +47,9 @@ static int measure_t14(const char *s, void *ctx) {
 
 /** Place the buttons, UI_POPUP_BUTTON_MAX_W each (narrower when they do not fit), right-aligned
  * in the bar at @bar_y. */
-static void layout_buttons(UiPopup *p, const UiPopupSpec *spec, int bar_y) {
-  const int inner_w = UI_POPUP_W - 2 * UI_POPUP_PAD;
-  const int right = UI_POPUP_X + UI_POPUP_W - UI_POPUP_PAD;
+static void layout_buttons(UiPopup *p, const UiPopupSpec *spec, int card_x, int card_w, int bar_y) {
+  const int inner_w = card_w - 2 * UI_POPUP_PAD;
+  const int right = card_x + card_w - UI_POPUP_PAD;
   int w = (inner_w - UI_POPUP_BUTTON_GAP * (spec->button_count - 1)) / spec->button_count;
   if (w > UI_POPUP_BUTTON_MAX_W)
     w = UI_POPUP_BUTTON_MAX_W;
@@ -63,8 +63,10 @@ static void layout_buttons(UiPopup *p, const UiPopupSpec *spec, int bar_y) {
 
 void ui_popup_open(UiPopup *p, const UiPopupSpec *spec) {
   memset(p, 0, sizeof(*p));
-  const int inner_x = UI_POPUP_X + UI_POPUP_PAD;
-  const int inner_w = UI_POPUP_W - 2 * UI_POPUP_PAD;
+  const int card_w = spec->wide ? UI_POPUP_WIDE_W : UI_POPUP_W;
+  const int card_x = (VITA_WIDTH - card_w) / 2;
+  const int inner_x = card_x + UI_POPUP_PAD;
+  const int inner_w = card_w - 2 * UI_POPUP_PAD;
 
   p->open = true;
   p->size = spec->size;
@@ -94,9 +96,25 @@ void ui_popup_open(UiPopup *p, const UiPopupSpec *spec) {
     y += UI_POPUP_LINE;
   }
   if (spec->body) {
-    ui_text_wrap(spec->body, text_w, measure_t14, NULL, &p->body);
+    ui_text_wrap_lines(spec->body, text_w,
+                       spec->long_body ? UI_POPUP_LONG_LINES : UI_WRAP_MAX_LINES, measure_t14, NULL,
+                       &p->body);
     p->body_y = y + UI_POPUP_BODY_GAP;
     y = p->body_y + p->body.count * UI_POPUP_LINE;
+  }
+  if (spec->row_count > 0) {
+    p->row_count = spec->row_count > UI_POPUP_MAX_ROWS ? UI_POPUP_MAX_ROWS : spec->row_count;
+    for (int i = 0; i < p->row_count; i++) {
+      p->row_labels[i] = spec->row_labels[i];
+      p->row_values[i] = spec->row_values[i];
+    }
+    p->rows_y = y + UI_POPUP_PAD;
+    y = p->rows_y + p->row_count * UI_POPUP_ROW_H;
+  }
+  if (spec->after) {
+    ui_text_wrap(spec->after, text_w, measure_t14, NULL, &p->after);
+    p->after_y = y + UI_POPUP_PAD;
+    y = p->after_y + p->after.count * UI_POPUP_LINE;
   }
 
   SizeSpec size = SIZE_SPECS[spec->size];
@@ -109,13 +127,15 @@ void ui_popup_open(UiPopup *p, const UiPopupSpec *spec) {
     p->subtitle_y += size.y;
   if (spec->body)
     p->body_y += size.y;
+  p->rows_y += size.y;
+  p->after_y += size.y;
   y += size.y;
-  p->visible = (UiRect){UI_POPUP_X, size.y, UI_POPUP_W, size.h};
+  p->visible = (UiRect){card_x, size.y, card_w, size.h};
 
   const int bottom = size.y + size.h - UI_POPUP_PAD;
   const int bar_y = bottom - UI_HM_BTN_H;
   if (spec->button_count > 0)
-    layout_buttons(p, spec, bar_y);
+    layout_buttons(p, spec, card_x, card_w, bar_y);
   p->content = (UiRect){inner_x, y, inner_w, (spec->button_count > 0 ? bar_y : bottom) - y};
 
   ui_freeze_request();
@@ -170,6 +190,23 @@ void ui_popup_draw(const UiPopup *p) {
   for (int i = 0; i < p->body.count; i++) {
     ui_text_draw_face_centered_v(UI_FACE_T14, p->title_x, p->body_y + i * UI_POPUP_LINE + dy,
                                  UI_POPUP_LINE, UI_TEXT_2, p->body.lines[i]);
+  }
+  /* The table: a rule above each row and under the last, the value right-aligned. */
+  const int row_right = card.x + card.w - UI_POPUP_PAD;
+  for (int i = 0; i < p->row_count; i++) {
+    const int ry = p->rows_y + i * UI_POPUP_ROW_H + dy;
+    ui_kit_rule(p->title_x, ry, row_right - p->title_x);
+    ui_text_draw_face_centered_v(UI_FACE_T14, p->title_x, ry, UI_POPUP_ROW_H, UI_TEXT,
+                                 p->row_labels[i]);
+    const int vw = ui_text_face_width(UI_FACE_T14, p->row_values[i]);
+    ui_text_draw_face_centered_v(UI_FACE_T14, row_right - vw, ry, UI_POPUP_ROW_H, UI_TEXT_2,
+                                 p->row_values[i]);
+    if (i == p->row_count - 1)
+      ui_kit_rule(p->title_x, ry + UI_POPUP_ROW_H, row_right - p->title_x);
+  }
+  for (int i = 0; i < p->after.count; i++) {
+    ui_text_draw_face_centered_v(UI_FACE_T14, p->title_x, p->after_y + i * UI_POPUP_LINE + dy,
+                                 UI_POPUP_LINE, UI_TEXT_2, p->after.lines[i]);
   }
   for (int i = 0; i < p->button_count; i++) {
     UiRect r = p->buttons[i].rect;

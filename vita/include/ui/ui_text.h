@@ -36,7 +36,7 @@
  * ui_text_init() - Store font pointers and arm the deferred prewarm pass.
  * @regular: Proportional font loaded by init_ui() (Inter-Regular.otf).
  * @light:   Title font loaded by init_ui() (Poppins-Regular.ttf), used by the SPEC
- *           faces T20/T28/T40.  May be NULL: those faces then draw in Regular.
+ *           faces T20/T28.  May be NULL: those faces then draw in Regular.
  *
  * Must be called after fonts are loaded and before ui_text_prewarm_step().
  * Both pointers are borrowed — ownership remains with the caller.
@@ -85,7 +85,7 @@ typedef struct {
 int ui_text_prewarm_step(uint64_t budget_us, UiPrewarmReport *report);
 
 /* ============================================================================
- * SPEC type faces (ui_theme.h: T14, T16, T20_REGULAR Regular; T20, T28, T40 Light)
+ * SPEC type faces (ui_theme.h: T14, T16, T20_REGULAR Regular; T20, T28 Light)
  * ============================================================================ */
 
 /**
@@ -102,18 +102,6 @@ void ui_text_draw_face(UiFace face, int x, int baseline_y, unsigned int color, c
 int ui_text_face_width(UiFace face, const char *s);
 
 /**
- * ui_text_draw_face_px() - Draw @s in @face's font at @px instead of the face's size.
- *
- * For the few glyphs that must be sized by hand (the type logo's figure, ui_type_logo.c). The
- * size is not prewarmed: its glyphs are baked into the atlas on their first draw.
- */
-void ui_text_draw_face_px(UiFace face, int px, int x, int baseline_y, unsigned int color,
-                          const char *s);
-
-/** ui_text_face_width_px() - Pixel width of @s in @face's font at @px; 0 if unknown. */
-int ui_text_face_width_px(UiFace face, int px, const char *s);
-
-/**
  * ui_text_draw_face_centered_v() - Draw a string in @face vertically centred in a box.
  * @face:  a UiFace (UI_FACE_T14 .. UI_FACE_T20_REGULAR).
  * @x:     Left edge X, in screen pixels.
@@ -124,6 +112,3 @@ int ui_text_face_width_px(UiFace face, int px, const char *s);
  */
 void ui_text_draw_face_centered_v(UiFace face, int x, int box_y, int box_h, unsigned int color,
                                   const char *s);
-
-/** ui_text_face_line_height() - SPEC line height of @face in pixels; 0 for an unknown face. */
-int ui_text_face_line_height(UiFace face);

@@ -8,6 +8,7 @@
 #include "host_metrics.h"
 #include "host_input.h"
 #include "host_quit.h"
+#include "host_route.h"
 
 // Defensive include: ChiakiStreamConnectionDisconnectDelivery is already visible
 // transitively via context.h -> stream_state.h -> chiaki/session.h, but include
@@ -39,6 +40,21 @@
 #define RESTART_HANDSHAKE_COOLOFF_REPEAT_US (12 * 1000 * 1000ULL)
 #define RETRY_FAIL_DELAY_US (5 * 1000 * 1000ULL)
 #define HINT_DURATION_ERROR_US (7 * 1000 * 1000ULL)
+
+/* VitaPlay 0.1.29: what a session that ended before its first picture says about its route. */
+static RouteOutcome route_outcome_of(ChiakiQuitReason reason) {
+  switch (reason) {
+    case CHIAKI_QUIT_REASON_PSN_NETWORK_BLOCKED:
+      return ROUTE_BLOCKED;
+    case CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN:
+    case CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_VERSION_MISMATCH:
+      return ROUTE_REFUSED;
+    case CHIAKI_QUIT_REASON_PSN_REGIST_FAILED:
+      return ROUTE_PSN_FAILED;
+    default:
+      return ROUTE_NO_ANSWER;
+  }
+}
 
 void host_handle_quit_event(ChiakiEvent *event) {
   bool user_stop_requested = context.stream.stop_requested || context.stream.stop_requested_by_user;
@@ -100,7 +116,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
          context.stream.session_generation, context.stream.session_generation - 1);
     context.stream.session_generation--;
   }
-  ui_connection_cancel();
+  context.stream.passcode_wanted = false;
   // Every snapshot that decides finalize/recovery is taken BEFORE
   // host_shutdown_media_pipeline() below: it clears fast_restart_active and
   // reconnect_overlay_active, so reading them afterwards gives the wrong answer (GH #272).
@@ -121,8 +137,11 @@ void host_handle_quit_event(ChiakiEvent *event) {
   bool remote_in_use = event->quit.reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_IN_USE;
   bool remote_crash = event->quit.reason == CHIAKI_QUIT_REASON_SESSION_REQUEST_RP_CRASH;
   bool retry_allowed_reason = host_quit_reason_requires_retry(event->quit.reason);
+  // VitaPlay 0.1.29: away from home, a link that dies before the first picture is a route that does
+  // not work (a port of the box is closed), not a stream to bring back.
   bool transport_death =
-      event->quit.reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED;
+      event->quit.reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_TRANSPORT_FAILED &&
+      (had_streamed || recovery_was_active || context.stream.last_route == HOST_ROUTE_LOCAL);
   // Recovery (a full teardown + fresh connect, run from the UI thread) starts or continues when
   // transport died, a vita-initiated soft restart failed, or a fallback connect itself failed.
   bool recovery_trigger = (resync_quit && context.active_host) ||
@@ -135,6 +154,17 @@ void host_handle_quit_event(ChiakiEvent *event) {
   // after a short interval (a "release poll") until the console lets go or the polls run out.
   bool release_poll = schedule_recovery && recovery_was_active && remote_in_use &&
                       release_polls < RECOVERY_RELEASE_POLL_MAX;
+  // VitaPlay 0.1.29: the session never showed a picture. Another route may work: the UI thread
+  // starts the worker again for it once this session is finalized, with the Connecting screen still
+  // up. A console that is busy, or whose Remote Play crashed, is the same by every route.
+  const bool never_streamed = !had_streamed && !user_stop_requested && !recovery_trigger &&
+                              !restart_context && !remote_in_use && !remote_crash &&
+                              context.active_host;
+  if (never_streamed)
+    host_route_note(context.stream.last_route, route_outcome_of(event->quit.reason));
+  const bool next_route = never_streamed && !host_route_cancelled() && host_route_has_next();
+  if (!next_route)
+    ui_connection_cancel();
   if (recovery_was_active && user_stop_requested) {
     LOGD("Recovery cancelled by user (attempt %u/%u)", retry_attempts, LOSS_RETRY_MAX_ATTEMPTS);
   } else if (recovery_was_active && !schedule_recovery) {
@@ -287,12 +317,8 @@ void host_handle_quit_event(ChiakiEvent *event) {
       retry_at = context.stream.next_stream_allowed_us;
     context.stream.rp_in_use_retry_at_us = retry_at;
     context.stream.rp_in_use_retry_pending = true;
-    // Snapshot the PSN-vs-LAN choice from the connect attempt that just failed
-    // with RP_IN_USE, so the armed retry (ui.c) restores the user's original
-    // "Internet" selection instead of silently falling back to LAN. Cannot use
-    // context.stream.force_psn_holepunch here -- host_stream() already consumed
-    // and cleared it unconditionally at the top of this same connect attempt.
-    context.stream.rp_in_use_retry_psn_holepunch = context.stream.last_connect_used_psn_holepunch;
+    // The armed retry (ui.c) takes the same route.
+    context.stream.rp_in_use_retry_route = context.stream.last_route;
     uint64_t retry_delay_us = retry_at - now_us;
     char hint_msg[64];
     sceClibSnprintf(hint_msg, sizeof(hint_msg), "Console busy - retrying in %llus...",
@@ -301,7 +327,9 @@ void host_handle_quit_event(ChiakiEvent *event) {
     LOGD("RP_IN_USE auto-retry armed: retrying in %llu ms",
          (unsigned long long)((retry_at - now_us) / 1000ULL));
   }
-  if (!user_stop_requested && !schedule_recovery) {
+  if (never_streamed && !next_route)
+    host_route_post_failure(context.active_host);
+  if (!user_stop_requested && !schedule_recovery && !never_streamed) {
     bool is_error = chiaki_quit_reason_is_error(event->quit.reason);
 
     const char *banner_reason;
@@ -387,7 +415,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
     // stay where they are.
     context.stream.loss_retry_attempts = release_poll ? retry_attempts : retry_attempts + 1;
     ChiakiConnectVideoProfile reconnect_profile = {};
-    host_default_video_profile(&reconnect_profile, context.stream.last_connect_used_psn_holepunch);
+    host_default_video_profile(&reconnect_profile, route_is_internet(context.stream.last_route));
     context.stream.recovery_bitrate_kbps = reconnect_profile.bitrate;
     context.stream.recovery_cause = resync_quit           ? "user resync"
                                     : recovery_was_active ? "follow-up after failed reconnect"
@@ -421,6 +449,14 @@ void host_handle_quit_event(ChiakiEvent *event) {
   }
   context.stream.stop_requested_by_user = false;
   context.stream.teardown_in_progress = false;
+  if (next_route) {
+    const uint64_t allowed = context.stream.next_stream_allowed_us;
+    context.stream.route_retry_at_us = allowed > now_us ? allowed : now_us;
+    LOGD("ROUTE/NEXT the next route starts in %llu ms",
+         (unsigned long long)((context.stream.route_retry_at_us - now_us) / 1000ULL));
+    __sync_synchronize(); /* after session_finalize_pending, as for loss_retry_pending */
+    context.stream.route_retry_pending = true;
+  }
 }
 
 /* Clears all hard-fallback recovery state (GH #272): the in-progress marker, the scheduled and

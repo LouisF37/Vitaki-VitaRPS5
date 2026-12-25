@@ -12,4 +12,4 @@
 | publish a version | [RELEASING.md](RELEASING.md) |
 
 To take the work up again, in this order: the first entries of [HISTORY.md](HISTORY.md), the top section of the
-[changelog](../CHANGELOG.md), then sections 14 and 15 of [design/streaming.md](design/streaming.md).
+[changelog](../CHANGELOG.md), then section 16 of [design/streaming.md](design/streaming.md).

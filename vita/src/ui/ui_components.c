@@ -32,7 +32,7 @@ const uint32_t DEBUG_MENU_COMBO_MASK = SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER | S
 const char *debug_menu_options[] = {
     "Show Remote Play error popup",
     "Simulate disconnect banner",
-    "Trigger network unstable badge",
+    "Simulate lost pictures",
     "Spawn fake consoles (x12)",
 };
 
@@ -45,6 +45,7 @@ static void ensure_active_host_for_debug(void);
 
 /** How long the debug menu's forced failure stays as the console's status message. */
 #define DEBUG_FAILURE_HINT_DURATION_US (7 * 1000 * 1000ULL)
+#define DEBUG_LOSS_ALERT_DURATION_US (3 * 1000 * 1000ULL)
 
 /**
  * Ensure there's an active host for debug actions
@@ -97,14 +98,10 @@ static void debug_menu_apply_action(int action_index) {
       break;
     }
     case 2: {
-      // Trigger network unstable badge
-      uint64_t now_us = sceKernelGetProcessTimeWide();
-      const uint64_t alert_duration_us = 3 * 1000 * 1000ULL;
-      context.stream.loss_alert_duration_us = alert_duration_us;
-      context.stream.loss_alert_until_us = now_us + alert_duration_us;
-      vitavideo_show_poor_net_indicator();
-      LOGD("Debug menu: triggered network unstable indicator for %llums",
-           (unsigned long long)(alert_duration_us / 1000ULL));
+      // As if pictures were lost: the next stream shows its alert (stream_alert.h)
+      context.stream.loss_alert_until_us =
+          sceKernelGetProcessTimeWide() + DEBUG_LOSS_ALERT_DURATION_US;
+      LOGD("Debug menu: lost pictures simulated");
       break;
     }
     case 3: {

@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "route_plan.h"
 #include "ui_types.h"
 
 // ============================================================================
@@ -21,12 +22,13 @@
 UIScreenType ui_screen_draw_main(void);
 
 /**
- * Run the Confirm flow for a console: PIN screen, wake or connect
- * (cooldown gate, RP_IN_USE retry reset and force_psn_holepunch handling included).
+ * Run the Confirm flow for a console: PIN screen, wake or connect (cooldown gate and RP_IN_USE
+ * retry reset included).
  * @param host Console to act on (NULL is ignored)
+ * @param route The way the player asked for, HOST_ROUTE_AUTO to let VitaPlay choose
  * @return screen to show next (UI_SCREEN_TYPE_MAIN when nothing started)
  */
-UIScreenType ui_screens_connect_host(VitaChiakiHost *host);
+UIScreenType ui_screens_connect_host(VitaChiakiHost *host, HostRoute route);
 
 /**
  * Send the user to the PIN screen to pair a discovered, unpaired console.

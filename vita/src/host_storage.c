@@ -6,6 +6,7 @@
 #include "host.h"
 #include "config.h"
 #include "ui/ui_console_cards.h"
+#include "ui/ui_state.h"
 
 static void persist_config_or_warn(void) {
   if (!config_serialize(&context.config)) {
@@ -119,31 +120,88 @@ bool save_manual_host(VitaChiakiHost *rhost, char *new_hostname) {
   return true;
 }
 
-void delete_manual_host(VitaChiakiHost *mhost) {
-  for (int i = 0; i < context.config.num_manual_hosts; i++) {
-    VitaChiakiHost *h = context.config.manual_hosts[i];
-    if (h == mhost) {
-      context.config.manual_hosts[i] = NULL;
-    }
-  }
-  host_free(mhost);
+const char *host_label(const VitaChiakiHost *host) {
+  if (!host)
+    return "";
+  const ConsoleNote *note = console_book_get(&context.config.console_book, host->server_mac);
+  if (note && note->name[0])
+    return note->name;
+  return host->display_name[0] ? host->display_name : host->hostname;
+}
 
-  for (int i = 0; i < context.config.num_manual_hosts;) {
-    VitaChiakiHost *h = context.config.manual_hosts[i];
-    if (!h) {
-      for (int j = i + 1; j < context.config.num_manual_hosts; j++) {
-        context.config.manual_hosts[j - 1] = context.config.manual_hosts[j];
-      }
-      context.config.manual_hosts[context.config.num_manual_hosts - 1] = NULL;
-      context.config.num_manual_hosts--;
+bool host_remove_console(const VitaChiakiHost *host) {
+  if (!host || mac_addr_is_zero((const MacAddr *)&host->server_mac))
+    return false;
+  MacAddr mac;
+  memcpy(mac, host->server_mac, sizeof(mac));
+  if (ui_state_connection_thread_active() ||
+      (context.active_host && host_in_active_use(context.active_host) &&
+       mac_addrs_match(&context.active_host->server_mac, &mac))) {
+    LOGW("Remove console: it is in use");
+    return false;
+  }
+  if (context.active_host && mac_addrs_match(&context.active_host->server_mac, &mac))
+    context.active_host = NULL;
+  /* The discovery thread reads and writes the same records. */
+  const bool searching = context.discovery_enabled;
+  stop_discovery();
+
+  /* The list of this network: a console found now stays listed there, unpaired; the entries made
+   * from its pairing (saved address, PlayStation) go. The saved ones are freed below, with the
+   * table that owns them. */
+  for (int i = 0; i < MAX_CONTEXT_HOSTS; i++) {
+    VitaChiakiHost *h = context.hosts[i];
+    if (!h || !mac_addrs_match(&h->server_mac, &mac))
+      continue;
+    if (h->type & DISCOVERED) {
+      h->type &= ~REGISTERED;
+      h->psn_remote_available = false;
+      ChiakiRegisteredHost *state = h->registered_state;
+      h->registered_state = NULL;
+      free(state);
       continue;
     }
-    i++;
+    context.hosts[i] = NULL;
+    if (h->source == VITA_HOST_SOURCE_PSN_REMOTE)
+      host_free(h); /* emptied, never released: see host_free() */
   }
+  size_t kept = 0;
+  for (size_t i = 0; i < context.config.num_manual_hosts; i++) {
+    VitaChiakiHost *h = context.config.manual_hosts[i];
+    if (h && mac_addrs_match(&h->server_mac, &mac)) {
+      host_free(h);
+    } else {
+      context.config.manual_hosts[kept++] = h;
+    }
+  }
+  for (size_t i = kept; i < context.config.num_manual_hosts; i++)
+    context.config.manual_hosts[i] = NULL;
+  context.config.num_manual_hosts = kept;
+  kept = 0;
+  for (size_t i = 0; i < context.config.num_registered_hosts; i++) {
+    VitaChiakiHost *h = context.config.registered_hosts[i];
+    if (h && mac_addrs_match(&h->server_mac, &mac)) {
+      if (!(h->type & DISCOVERED))
+        host_free(h);
+    } else {
+      context.config.registered_hosts[kept++] = h;
+    }
+  }
+  for (size_t i = kept; i < context.config.num_registered_hosts; i++)
+    context.config.registered_hosts[i] = NULL;
+  context.config.num_registered_hosts = kept;
 
+  console_book_forget(&context.config.console_book, mac);
+  room_icons_set(&context.config.room_icons, mac, ROOM_ICON_TV);
+  if (memcmp(context.config.last_console_mac, mac, sizeof(mac)) == 0)
+    memset(context.config.last_console_mac, 0, sizeof(context.config.last_console_mac));
+  LOGD("Remove console: done, %u console(s) left", (unsigned)kept);
   persist_config_or_warn();
-
   update_context_hosts();
+  if (searching)
+    start_discovery(NULL, NULL);
+  ui_cards_mark_dirty();
+  return true;
 }
 
 void update_context_hosts() {
@@ -294,25 +352,6 @@ void update_context_hosts() {
 
   if (hosts_removed)
     ui_cards_mark_dirty();
-}
-
-int count_manual_hosts_of_console(VitaChiakiHost *host) {
-  if (!host)
-    return 0;
-  if (mac_addr_is_zero(&(host->server_mac)))
-    return 0;
-  int sum = 0;
-  for (int i = 0; i < context.config.num_manual_hosts; i++) {
-    VitaChiakiHost *mhost = context.config.manual_hosts[i];
-    if (!mhost)
-      continue;
-    if (mac_addr_is_zero(&(mhost->server_mac)))
-      continue;
-    if (mac_addrs_match(&(host->server_mac), &(mhost->server_mac))) {
-      sum++;
-    }
-  }
-  return sum;
 }
 
 void copy_host(VitaChiakiHost *h_dest, VitaChiakiHost *h_src, bool copy_hostname) {

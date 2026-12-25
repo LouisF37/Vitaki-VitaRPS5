@@ -264,7 +264,7 @@ static void test_latency_mode_roundtrip_every_step(void) {
  * an absent key not defaulting to Auto, and an unknown value not falling back to Auto (the latency
  * parser alone would turn unknown text into Max). */
 static void test_away_bitrate_roundtrip_and_default(void) {
-  for (int away = VITA_AWAY_BITRATE_AUTO; away < VITA_LATENCY_MODE_COUNT; away++) {
+  for (int away = VITA_AWAY_BITRATE_AUTO; away < VITA_AWAY_BITRATE_COUNT; away++) {
     reset_config_file();
     VitaChiakiConfig cfg;
     init_cfg(&cfg);
@@ -612,6 +612,57 @@ static void test_statistics_view_survives_save_and_load(void) {
 }
 
 /* catches: a VitaPlay 0.1.28 switch on by default, lost on save, or written under another key. */
+/* catches: a fresh install that does not start on the profile Smooth, a setting of 0.1.29 lost by
+ * the save, or a hand-made profile or address in the file accepted out of range. */
+static void test_vitaplay_0_1_29_fields(void) {
+  reset_config_file();
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  const StreamProfileValues fresh = config_profile_values(&cfg);
+  assert(stream_profile_of(&fresh) == STREAM_PROFILE_SMOOTH);
+  assert(!cfg.skip_repeats && !cfg.console_keyboard && !cfg.connect_at_launch);
+  assert(!cfg.custom_profile_set && !cfg.update_seen[0] && cfg.update_checked_day == 0);
+
+  const uint8_t mac[6] = {2, 0, 0, 0, 0, 7};
+  cfg.skip_repeats = cfg.console_keyboard = cfg.connect_at_launch = true;
+  memcpy(cfg.last_console_mac, mac, sizeof(mac));
+  cfg.custom_profile = stream_profile_values(STREAM_PROFILE_WEAK_WIFI);
+  cfg.custom_profile.home_bitrate = VITA_LATENCY_MODE_EXTREME_15;
+  cfg.custom_profile_set = true;
+  cfg.update_checked_day = 20812;
+  snprintf(cfg.update_seen, sizeof(cfg.update_seen), "0.1.30");
+  assert(console_book_set_name(&cfg.console_book, mac, "Living room"));
+  assert(console_book_note_route(&cfg.console_book, mac, 77, HOST_ROUTE_DIRECT, false));
+  const StreamProfileValues lowest = stream_profile_values(STREAM_PROFILE_LOWEST);
+  config_apply_profile_values(&cfg, &lowest);
+  assert(config_serialize(&cfg));
+
+  VitaChiakiConfig again;
+  init_cfg(&again);
+  const StreamProfileValues now = config_profile_values(&again);
+  assert(stream_profile_of(&now) == STREAM_PROFILE_LOWEST);
+  assert(again.skip_repeats && again.console_keyboard && again.connect_at_launch);
+  assert(memcmp(again.last_console_mac, mac, sizeof(mac)) == 0);
+  assert(again.custom_profile_set &&
+         memcmp(&again.custom_profile, &cfg.custom_profile, sizeof(cfg.custom_profile)) == 0);
+  assert(again.update_checked_day == 20812 && strcmp(again.update_seen, "0.1.30") == 0);
+  assert(strcmp(console_book_get(&again.console_book, mac)->name, "Living room") == 0);
+  assert(console_book_route(&again.console_book, mac, 77) == HOST_ROUTE_DIRECT);
+
+  reset_config_file();
+  write_config_text(
+      "[general]\n"
+      "version = 1\n"
+      "\n"
+      "[settings]\n"
+      "custom_profile = \"9,60,1,-1,1\"\n"
+      "last_console = \"xyz\"\n"
+      "update_seen = \"0.1 \\\"x\"\n");
+  VitaChiakiConfig bad;
+  init_cfg(&bad);
+  assert(!bad.custom_profile_set && bad.last_console_mac[0] == 0 && !bad.update_seen[0]);
+}
+
 static void test_new_switches_default_off_and_survive_save(void) {
   reset_config_file();
   write_config_text(
@@ -1086,6 +1137,7 @@ int main(void) {
   test_room_icons_survive_save_and_load();
   test_statistics_view_survives_save_and_load();
   test_new_switches_default_off_and_survive_save();
+  test_vitaplay_0_1_29_fields();
   test_bad_room_icon_entries_are_ignored();
   test_room_icon_set_rules();
   test_pairing_keys_are_encrypted_and_survive_save_and_load();

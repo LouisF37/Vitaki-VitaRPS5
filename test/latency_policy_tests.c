@@ -20,7 +20,8 @@
  * Extreme step's 10 Mbps included), or a new step added without a ladder value. Every mode asks
  * for exactly its ladder value, whatever the Away Bitrate says. */
 static void test_home_network_uses_the_ladder(void) {
-  const unsigned int expected[] = {1500, 2500, 3500, 4500, 6000, 8000, 10000};
+  const unsigned int expected[] = {1500, 2500, 3500,  4500, 6000,
+                                  8000, 10000, 15000, 20000};
   assert(sizeof(expected) / sizeof(expected[0]) == VITA_LATENCY_MODE_COUNT);
   for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
     unsigned int home = 99;
@@ -33,9 +34,10 @@ static void test_home_network_uses_the_ladder(void) {
 }
 
 /* catches: Auto away not being three quarters of the home bitrate rounded to 100 kbps (VitaMoon's
- * rule), or the home value going unreported on the PSN path (the log uses it). */
+ * rule), Auto going above 10 Mbit/s with the steps meant for home (0.1.29), or the home value going unreported on the PSN path (the log uses it). */
 static void test_psn_auto_is_three_quarters(void) {
-  const unsigned int expected[] = {1100, 1900, 2600, 3400, 4500, 6000, 7500};
+  const unsigned int expected[] = {1100, 1900, 2600,  3400, 4500,
+                                  6000, 7500, 10000, 10000};
   for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
     unsigned int home = 0;
     assert(latency_policy_start_kbps((VitaChiakiLatencyMode)mode, true, VITA_AWAY_BITRATE_AUTO,
@@ -58,6 +60,9 @@ static void test_psn_fixed_step_used_as_is(void) {
   assert(latency_policy_start_kbps(VITA_LATENCY_MODE_EXTREME, true, VITA_LATENCY_MODE_BALANCED,
                                    NULL) == 3500);
   assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_COUNT) == 4500);
+  /* 15 and 20 Mbit/s are not offered away from home: a file that says so means Auto. */
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_EXTREME_15) == 4500);
+  assert(VITA_AWAY_BITRATE_COUNT == VITA_LATENCY_MODE_EXTREME + 1);
   assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, -7) == 4500);
 }
 

@@ -7,7 +7,7 @@
 A setting is judged by playing three times **ten minutes in the same place of the same game**: off, on, then off
 again (A-B-A). The third part says whether the difference came from the setting or from the Wi-Fi.
 
-- Change one setting at a time, from the stream menu or *Settings > Advanced*, without closing VitaPlay: one log then
+- Change one setting at a time, from *Tests* in the stream menu or *Settings > Advanced > Test options*, without closing VitaPlay: one log then
   holds the whole test, and each stream in it says which settings it ran with.
 - *Statistics > Full* for the figures on the spot; the log has them all, no photo is needed.
 - Stay at the same distance from the box, and note anything that is not usual: a freeze, a phone that downloads.
@@ -16,11 +16,14 @@ again (A-B-A). The third part says whether the difference came from the setting 
 
 Each launch writes one file, `ux0:data/VitaPlay/logs/vitaplay-<date>_<time>-v<version>.txt`, cut in parts of 25 MB.
 
-1. Put the Vita and a computer, or a phone, on the same Wi-Fi.
-2. Open VitaShell and press Select: it shows an address, `ftp://192.168.1.50:1337` for example.
-3. Open that address in an FTP client, without user name or password, and copy the files.
+1. Put the phone, or the computer, on the same Wi-Fi as the Vita.
+2. *Settings > Advanced > Send logs to a phone*, and scan the code, or type the address shown.
+3. Choose a log: the browser saves it. The page exists only while the Vita shows it.
 
-Another way is the USB cable: in VitaShell, press Start, set *SELECT button* to *USB*, then press Select.
+![Sending the logs](screenshots/logs.png)
+
+VitaShell also gives them: Select shows an address, `ftp://192.168.1.50:1337` for example, for an FTP client without
+user name or password; or, by USB cable, Start, *SELECT button* set to *USB*, then Select.
 
 **What a log holds.** The version, the settings, the figures of the stream, the name of the console and the addresses
 of the home network. Public Internet addresses are replaced with labels (`pub4-1`). The PSN sign-in is never written
@@ -41,6 +44,8 @@ What to look at first:
 | `CONGESTION/LOSS` | the packets lost, and what the PS5 was told |
 | `PIPE/LATENCY` | the real delay, once a second |
 | `DISPLAY/MODE totals` | pictures shown, skipped, late |
+| `ROUTE/PLAN`, `ROUTE/RESULT` | the ways to the console that were tried, and what each one answered |
+| `cpu=` in `S\|` | how busy each core of the Vita is, in percent |
 
 ### After a crash
 

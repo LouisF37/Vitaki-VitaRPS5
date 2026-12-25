@@ -47,3 +47,11 @@ bool ip_address_is_console_target(const uint8_t octets[IP_ADDRESS_OCTET_COUNT]);
  * @return true on success, false when out is NULL or too small (out is then left empty).
  */
 bool ip_address_format(const uint8_t octets[IP_ADDRESS_OCTET_COUNT], char *out, size_t out_size);
+
+/**
+ * ip_address_is_public() - Whether @text is an IPv4 address of the Internet: not one of a private
+ * network (10.x, 172.16.x to 172.31.x, 192.168.x, 169.254.x), nor one shared by an operator's
+ * customers (100.64.x to 100.127.x), nor one ip_address_is_console_target() refuses. False for
+ * anything that is not an address.
+ */
+bool ip_address_is_public(const char *text);

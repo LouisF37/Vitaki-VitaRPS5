@@ -89,9 +89,7 @@ void host_handle_unrecovered_frame_loss(int32_t frames_lost, bool frame_recovere
     return;
 
   uint64_t now_us = sceKernelGetProcessTimeWide();
-  vitavideo_show_poor_net_indicator();
   context.stream.loss_alert_until_us = now_us + LOSS_ALERT_DURATION_US;
-  context.stream.loss_alert_duration_us = LOSS_ALERT_DURATION_US;
   host_request_decoder_resync("unrecovered frame");
 }
 
@@ -136,8 +134,6 @@ void host_handle_loss_event(int32_t frames_lost, bool frame_recovered) {
   if (context.stream.net_unstable_banner_streak >= NET_UNSTABLE_BANNER_THRESHOLD) {
     context.stream.net_unstable_banner_streak = 0;
     context.stream.loss_alert_until_us = now_us + LOSS_ALERT_DURATION_US;
-    context.stream.loss_alert_duration_us = LOSS_ALERT_DURATION_US;
-    vitavideo_show_poor_net_indicator();
   }
 
   if (metrics_log_on() && context.stream.frame_loss_events != context.stream.logged_loss_events) {

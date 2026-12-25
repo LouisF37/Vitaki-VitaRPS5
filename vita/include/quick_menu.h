@@ -6,10 +6,11 @@
  * VitaMoon's quickmenu_logic.h. The input thread (host_input.c) owns the state and carries out
  * the actions; the UI thread draws the copy it publishes (video_overlay.c).
  *
- * Open and close: L + R + Start, or three fingers on the front screen. While open: up and down
- * move, Confirm runs the row, Cancel closes; a tap on a row runs it, a tap outside the panel
- * closes. Quit asks for a second press. The game receives nothing while the menu is open, nor
- * until every button and finger is released after it closes.
+ * Open and close: L + R + Start, or three fingers on the front screen. While open: the directions
+ * move, Confirm runs the item, Cancel closes (from the page Tests it goes back to the menu); a tap
+ * on an item runs it, a tap outside the panel closes. Quit asks for a second press. The game
+ * receives nothing while the menu is open, nor until every button and finger is released after it
+ * closes, except the PS button or the touchpad click the menu was asked to send.
  */
 
 #ifndef VITAPLAY_QUICK_MENU_H
@@ -18,19 +19,28 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/** The rows, top to bottom. Beta 3 (mock-up 13-stream-menu, 22/12/2026): eight rows; the tests
- * chosen as defaults left the menu (they stay in Settings > Advanced) and Loss reports, Auto
- * relaunch and Relaunch now joined it. */
+/** The items (VitaPlay 0.1.29, mock-up 05). The menu holds what serves during a game; what serves
+ * to measure VitaPlay is on its own page, Tests. */
 enum {
+  /* The menu, top to bottom; the PS button and the touchpad click share a row. */
   QM_RESUME,
-  QM_STATS,
+  QM_PS_BUTTON,
+  QM_TOUCHPAD,
   QM_DISPLAY,
-  QM_MEASURE, /* VitaPlay: start or stop the "Measure delay" test (press_measure.h) */
+  QM_STATS,
+  QM_RESTORE, /* Restore full quality: reconnect, the PS5 starts again at the full bitrate */
+  QM_TESTS,
+  QM_QUIT,
+  /* The page Tests */
+  QM_MEASURE, /* start or stop the "Measure delay" test (press_measure.h) */
   QM_LOSS_REPORTS,
   QM_RELAUNCH,
-  QM_RELAUNCH_NOW,
-  QM_QUIT,
-  QM_COUNT
+  QM_LATE_WAIT,
+  QM_LATE_DRAW,
+  QM_SKIP_REPEATS,
+  QM_BACK,
+  QM_COUNT,
+  QM_FIRST_TEST = QM_MEASURE,
 };
 
 /** What an input asks for. */
@@ -42,14 +52,20 @@ typedef enum {
   QM_ACT_CYCLE_DISPLAY,       ///< next display mode (the menu stays)
   QM_ACT_CYCLE_LOSS_REPORTS,  ///< next Loss reports value (the menu stays)
   QM_ACT_TOGGLE_RELAUNCH,     ///< auto relaunch on or off (the menu stays)
-  QM_ACT_RELAUNCH_NOW,        ///< reconnect at once (the menu closes)
+  QM_ACT_TOGGLE_LATE_WAIT,    ///< Late packet wait on or off (the menu stays)
+  QM_ACT_TOGGLE_LATE_DRAW,    ///< Smooth late draw on or off (the menu stays)
+  QM_ACT_TOGGLE_SKIP,         ///< Skip repeated pictures on or off (the menu stays)
+  QM_ACT_PAGE,                ///< the menu shows its other page
+  QM_ACT_PS_BUTTON,           ///< press the PS button for the player (the menu closes)
+  QM_ACT_TOUCHPAD,            ///< click the touchpad for the player (the menu closes)
+  QM_ACT_RESTORE,             ///< reconnect at once (the menu closes)
   QM_ACT_MEASURE_DELAY,       ///< start or stop the delay test (the menu closes)
   QM_ACT_QUIT,                ///< quit the stream (second press on Quit)
 } QmAction;
 
 /** The button bits to read, so the logic needs no SDK header (host_input.c passes SCE_CTRL_*). */
 typedef struct {
-  uint32_t up, down, confirm, cancel, l, r, start;
+  uint32_t up, down, left, right, confirm, cancel, l, r, start;
 } QmButtons;
 
 typedef struct {
@@ -60,33 +76,57 @@ typedef struct {
   uint32_t prev;     ///< buttons of the previous sample, for presses
   bool combo_held;   ///< L + R + Start held at the previous sample
   int prev_fingers;  ///< front-screen fingers at the previous sample
-  int touch_row;     ///< row the finger went down on; -1 none, -2 outside, -3 wait for lift
+  int touch_row;     ///< item the finger went down on; -1 none, -2 outside, -3 wait for lift
 } QuickMenu;
 
-/* Layout on the 960 x 544 screen (8 px grid, mock-up 13), shared by the drawing and the touch
- * test: a near-black panel 24 px from the left and 16 from the top, the console's name and the
- * live figures in its head, then rows of 48 px every 56 px from y 72, 16 px inside the panel. */
+/* Layout on the 960 x 544 screen (8 px grid, mock-up 05), shared by the drawing and the touch test:
+ * a near-black panel 24 px from the left and 16 from the top, its head (the console's name, the
+ * clock, the time played, the battery), then rows of 48 px every 56 px from y 96, 16 px inside the
+ * panel; the last item of a page, Quit or Back, sits at the bottom. */
 #define QM_X 24
 #define QM_Y 16
 #define QM_W 352
-#define QM_HEAD 56
+#define QM_H 512
+#define QM_ROWS_Y 96
+#define QM_LAST_Y 464
 #define QM_ROW_H 48
 #define QM_ROW_PITCH 56
 #define QM_ROW_INSET 16
-#define QM_FOOT 8
-#define QM_H (QM_HEAD + QM_COUNT * QM_ROW_PITCH + QM_FOOT)
+#define QM_HALF_W 152
 
-/** Row under (x, y) in screen pixels: the row index, -1 inside the panel but on no row (the head,
- * a gap, the foot), -2 outside. */
-static inline int qm_row_at(int x, int y) {
+/** The page an item is on: 0 the menu, 1 Tests. */
+static inline int qm_page_of(int item) {
+  return item >= QM_FIRST_TEST ? 1 : 0;
+}
+
+/** The row an item is on, from the top of its page. */
+static inline int qm_row_of(int item) {
+  if (item >= QM_FIRST_TEST)
+    return item - QM_FIRST_TEST;
+  return item <= QM_PS_BUTTON ? item : item - 1; /* two items on the second row */
+}
+
+/** Where an item is drawn and touched. */
+static inline void qm_item_rect(int item, int *x, int *y, int *w, int *h) {
+  *x = QM_X + QM_ROW_INSET + (item == QM_TOUCHPAD ? QM_HALF_W + QM_ROW_INSET : 0);
+  *w = item == QM_PS_BUTTON || item == QM_TOUCHPAD ? QM_HALF_W : QM_W - 2 * QM_ROW_INSET;
+  *h = QM_ROW_H;
+  *y = item == QM_QUIT || item == QM_BACK ? QM_LAST_Y : QM_ROWS_Y + qm_row_of(item) * QM_ROW_PITCH;
+}
+
+/** The item of @page under (x, y) in screen pixels; -1 inside the panel but on none, -2 outside. */
+static inline int qm_item_at(int page, int x, int y) {
   if (x < QM_X || x >= QM_X + QM_W || y < QM_Y || y >= QM_Y + QM_H)
     return -2;
-  int ry = y - QM_Y - QM_HEAD;
-  if (ry < 0 || ry >= QM_COUNT * QM_ROW_PITCH)
-    return -1;
-  if (ry % QM_ROW_PITCH >= QM_ROW_H)
-    return -1;
-  return ry / QM_ROW_PITCH;
+  for (int i = 0; i < QM_COUNT; i++) {
+    int ix, iy, iw, ih;
+    if (qm_page_of(i) != page)
+      continue;
+    qm_item_rect(i, &ix, &iy, &iw, &ih);
+    if (x >= ix && x < ix + iw && y >= iy && y < iy + ih)
+      return i;
+  }
+  return -1;
 }
 
 static inline void qm_init(QuickMenu *m) {
@@ -115,11 +155,11 @@ static inline void qm_close(QuickMenu *m) {
   m->touch_row = -1;
 }
 
-/** Run @row: the action, closing the menu when the row leaves it. */
-static inline QmAction qm_activate(QuickMenu *m, int row) {
-  if (row != QM_QUIT)
+/** Run @item: the action, closing the menu when the item leaves it. */
+static inline QmAction qm_activate(QuickMenu *m, int item) {
+  if (item != QM_QUIT)
     m->confirm_quit = false;
-  switch (row) {
+  switch (item) {
     case QM_STATS:
       return QM_ACT_TOGGLE_STATS;
     case QM_DISPLAY:
@@ -128,9 +168,27 @@ static inline QmAction qm_activate(QuickMenu *m, int row) {
       return QM_ACT_CYCLE_LOSS_REPORTS;
     case QM_RELAUNCH:
       return QM_ACT_TOGGLE_RELAUNCH;
-    case QM_RELAUNCH_NOW:
+    case QM_LATE_WAIT:
+      return QM_ACT_TOGGLE_LATE_WAIT;
+    case QM_LATE_DRAW:
+      return QM_ACT_TOGGLE_LATE_DRAW;
+    case QM_SKIP_REPEATS:
+      return QM_ACT_TOGGLE_SKIP;
+    case QM_TESTS:
+      m->selected = QM_FIRST_TEST;
+      return QM_ACT_PAGE;
+    case QM_BACK:
+      m->selected = QM_TESTS;
+      return QM_ACT_PAGE;
+    case QM_PS_BUTTON:
       qm_close(m);
-      return QM_ACT_RELAUNCH_NOW;
+      return QM_ACT_PS_BUTTON;
+    case QM_TOUCHPAD:
+      qm_close(m);
+      return QM_ACT_TOUCHPAD;
+    case QM_RESTORE:
+      qm_close(m);
+      return QM_ACT_RESTORE;
     case QM_MEASURE:
       qm_close(m); /* the test needs the game: the player presses in a PS5 menu */
       return QM_ACT_MEASURE_DELAY;
@@ -145,6 +203,19 @@ static inline QmAction qm_activate(QuickMenu *m, int row) {
       qm_close(m);
       return QM_ACT_CLOSE;
   }
+}
+
+/** The item @step rows from @item on its page, wrapping around; from a row of two, or to it, the
+ * left one. */
+static inline int qm_neighbour(int item, int step) {
+  const int first = qm_page_of(item) ? QM_FIRST_TEST : QM_RESUME;
+  const int last = qm_page_of(item) ? QM_BACK : QM_QUIT;
+  const int rows = qm_row_of(last) + 1;
+  const int row = (qm_row_of(item) + rows + step) % rows;
+  for (int i = first; i <= last; i++)
+    if (qm_row_of(i) == row)
+      return i;
+  return item;
 }
 
 /** One sample of the buttons. L + R + Start (on its press) opens or closes the menu. */
@@ -165,16 +236,26 @@ static inline QmAction qm_buttons(QuickMenu *m, uint32_t buttons, const QmButton
   if (!m->open || combo || !pressed)
     return QM_ACT_NONE;
   if (pressed & b->up) {
-    m->selected = (m->selected + QM_COUNT - 1) % QM_COUNT;
+    m->selected = qm_neighbour(m->selected, -1);
     m->confirm_quit = false;
     return QM_ACT_NONE;
   }
   if (pressed & b->down) {
-    m->selected = (m->selected + 1) % QM_COUNT;
+    m->selected = qm_neighbour(m->selected, 1);
     m->confirm_quit = false;
     return QM_ACT_NONE;
   }
+  if ((pressed & b->right) && m->selected == QM_PS_BUTTON) {
+    m->selected = QM_TOUCHPAD;
+    return QM_ACT_NONE;
+  }
+  if ((pressed & b->left) && m->selected == QM_TOUCHPAD) {
+    m->selected = QM_PS_BUTTON;
+    return QM_ACT_NONE;
+  }
   if (pressed & b->cancel) {
+    if (qm_page_of(m->selected) == 1)
+      return qm_activate(m, QM_BACK);
     qm_close(m);
     return QM_ACT_CLOSE;
   }
@@ -185,7 +266,7 @@ static inline QmAction qm_buttons(QuickMenu *m, uint32_t buttons, const QmButton
 
 /**
  * One sample of the front screen: @fingers touching, the first at (@x, @y) in screen pixels.
- * Three fingers open the menu. While open, a finger that goes down on a row selects it and its
+ * Three fingers open the menu. While open, a finger that goes down on an item selects it and its
  * lift runs it; a finger that goes down outside the panel closes the menu on its lift.
  */
 static inline QmAction qm_touch(QuickMenu *m, int fingers, int x, int y) {
@@ -204,7 +285,7 @@ static inline QmAction qm_touch(QuickMenu *m, int fingers, int x, int y) {
     return QM_ACT_NONE;
   }
   if (fingers > 0 && prev == 0) {
-    m->touch_row = qm_row_at(x, y);
+    m->touch_row = qm_item_at(qm_page_of(m->selected), x, y);
     if (m->touch_row >= 0) {
       if (m->touch_row != m->selected)
         m->confirm_quit = false;

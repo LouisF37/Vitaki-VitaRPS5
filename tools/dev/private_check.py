@@ -22,6 +22,9 @@ SKIPPED = ('third-party/', 'lib/', 'vita/third_party/', 'cmake/', 'LICENSES/', '
 ALLOWED = {
     '1.2.3.4', '81.2.3.4', '9.9.9.9', '8.8.0.1', '7.12.12.2', '2a01:e0a:1f2::5', '2A01:E0A:1F2::5',
     '1.0.0.0', '9.0.0.1', '126.255.255.255', '128.0.0.1', '223.255.255.255',    # bounds of the ranges, in the tests
+    '11.0.0.1', '100.63.1.1', '100.128.0.1', '172.15.0.1', '172.32.0.1', '192.169.0.1',
+    '8.8.8.8',                                                                   # a public DNS server
+    'github.com@evil.net',                                                       # a false address, in a test
     'aa:bb:cc:dd:ee:ff',
     'PS5-204',                                                                   # VitaRPS5's mock-ups
 }

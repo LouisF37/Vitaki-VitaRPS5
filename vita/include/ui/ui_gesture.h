@@ -66,12 +66,3 @@ UiGestureKind ui_gesture_classify(const UiGestureTouch *touch);
  * keeps the answer until the finger lifts, so a diagonal swipe never moves both axes.
  */
 UiGestureAxis ui_gesture_swipe_axis(float dx, float dy);
-
-/**
- * ui_gesture_swipe_steps() - Whole swipe steps in a displacement along one axis.
- * @displacement: Pixels moved since touch-down (signed).
- * @step_px:      Pixels per step; zero or less gives 0.
- *
- * Truncates toward zero, so -130 px at 64 px per step is -2.
- */
-int ui_gesture_swipe_steps(float displacement, int step_px);

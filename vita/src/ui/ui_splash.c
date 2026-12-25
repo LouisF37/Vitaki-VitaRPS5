@@ -58,7 +58,6 @@ static Splash s_splash;
 
 static const UiSplashTiming s_timing = {
     .logo_in_ms = UI_SPLASH_LOGO_IN_MS,
-    .logo_scale0 = UI_SPLASH_LOGO_SCALE_START,
     .min_hold_ms = UI_SPLASH_MIN_HOLD_MS,
     .dissolve_ms = UI_SPLASH_DISSOLVE_MS,
     .ui_start_ms = UI_SPLASH_UI_START_MS,
@@ -306,10 +305,6 @@ bool ui_splash_draw_exit(void) {
   }
   draw_layer(now);
   return false;
-}
-
-uint64_t ui_splash_start_us(void) {
-  return s_splash.start_us;
 }
 
 uint32_t ui_splash_frames_drawn(void) {

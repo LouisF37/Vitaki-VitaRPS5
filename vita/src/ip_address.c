@@ -82,3 +82,13 @@ bool ip_address_format(const uint8_t octets[IP_ADDRESS_OCTET_COUNT], char *out, 
   }
   return true;
 }
+
+bool ip_address_is_public(const char *text) {
+  uint8_t o[IP_ADDRESS_OCTET_COUNT];
+  if (!ip_address_parse(text, o) || !ip_address_is_console_target(o))
+    return false;
+  const bool private_net = o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) ||
+                           (o[0] == 192 && o[1] == 168) || (o[0] == 169 && o[1] == 254);
+  const bool operator_net = o[0] == 100 && o[1] >= 64 && o[1] <= 127;
+  return !private_net && !operator_net;
+}

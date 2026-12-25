@@ -26,13 +26,6 @@ typedef struct ui_text_button_t {
   UiRect hit;               ///< the touch rect: the pill, at least UI_TAP_MIN square
 } UiTextButton;
 
-/** ui_text_button_width() - Width of a button labelled @label: its text plus padding, at least
- * UI_BUTTON_MIN_W. Use it to right-align a button. */
-int ui_text_button_width(const char *label);
-
-/** ui_text_button_init() - Set @btn up with its top-left corner at (@x, @y); not focused. */
-void ui_text_button_init(UiTextButton *btn, const char *label, int x, int y);
-
 /**
  * ui_text_button_init_small() - Set @btn up as the small variant (SPEC 4.1): a 32 px pill with a
  * T16 label, at least UI_BUTTON_SMALL_MIN_W wide, with its top-left corner at (@x, @y). Its hit

@@ -37,8 +37,8 @@ void ui_stream_stats_delay(uint32_t delay_ms, char *out, size_t out_size);
 void ui_stream_stats_round_trip(uint32_t round_trip_us, char *out, size_t out_size);
 
 /**
- * ui_stream_stats_bitrate() - VitaPlay: "received / console target Mbps" with one decimal,
- * rounded ("4.6 / 5.8 Mbps"); "received Mbps" when the target is not known (0); "N/A" when
+ * ui_stream_stats_bitrate() - VitaPlay: "received / console target Mbit/s" with one decimal,
+ * rounded ("4.6 / 5.8 Mbit/s"); "received Mbit/s" when the target is not known (0); "N/A" when
  * nothing is received.
  */
 void ui_stream_stats_bitrate(uint32_t received_kbps, uint32_t target_kbps, char *out,
@@ -53,7 +53,7 @@ void ui_stream_stats_damaged(uint32_t per_minute, uint32_t seconds_known, char *
 
 /**
  * ui_stream_stats_wifi() - VitaPlay beta 3: the Vita's Wi-Fi signal and channel, "72 % · ch 6",
- * "72 %" when the channel is unknown (0), "N/A" when the signal is (negative). Channels 32 and up
- * are the 5 GHz band ("ch 36 · 5 GHz").
+ * "72 %" when the channel is unknown (0), "N/A" when the signal is (negative). The Vita has no 5
+ * GHz Wi-Fi, so the band is not said.
  */
 void ui_stream_stats_wifi(int rssi_pct, uint32_t channel, char *out, size_t out_size);

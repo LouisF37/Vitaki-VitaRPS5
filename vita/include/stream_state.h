@@ -7,6 +7,7 @@
 #include "controller.h"
 #include "debug_tools.h"
 #include "press_meter.h"
+#include "route_plan.h"
 
 /* Maximum length of a resolved PSN holepunch address string.
  * INET6_ADDRSTRLEN is 46 bytes; 64 gives comfortable headroom. */
@@ -180,10 +181,7 @@ typedef struct vita_chiaki_stream_t {
   uint64_t loss_restart_soft_grace_until_us;  // Short startup grace used for early burst
                                               // suppression only
   uint64_t loss_restart_grace_until_us;       // During startup grace, suppress restart escalation
-  uint64_t loss_alert_until_us;               // Overlay visibility deadline for loss warning
-  uint64_t loss_alert_duration_us;            // Duration used to compute overlay fade
-  uint64_t net_unstable_last_activated_us;    // debounce: minimum 500ms between PIPE/NET_UNSTABLE
-                                              // activations
+  uint64_t loss_alert_until_us;               // pictures were lost until then (stream_alert.h)
   uint32_t logged_loss_events;                // Last loss event count logged to console
   uint32_t auto_loss_downgrades;              // Number of auto latency downgrades this session
   uint32_t takion_drop_events;                // Queue overflow/corruption events seen from Takion
@@ -269,24 +267,27 @@ typedef struct vita_chiaki_stream_t {
   uint32_t unrecovered_idr_requests;  // IDR attempts in rolling window
   uint64_t unrecovered_idr_window_start_us;
   bool restart_failure_active;
-  bool rp_in_use_retry_pending;        // A single auto-retry after RP_IN_USE is armed and waiting
-  uint64_t rp_in_use_retry_at_us;      // When the armed auto-retry is allowed to fire
-  bool rp_in_use_retry_used;           // This session has already used its one auto-retry
-  bool rp_in_use_retry_psn_holepunch;  // Snapshot of last_connect_used_psn_holepunch taken when the
-                                       // RP_IN_USE auto-retry was armed; restored into
-                                       // force_psn_holepunch right before the retry's
-                                       // start_connection_thread() call so the user's
-                                       // PSN-vs-LAN choice survives the retry.
-  bool force_psn_holepunch;            // Set by UI when user selects Internet in the connect popup;
-                                       // consumed and cleared at the top of host_stream().
-  bool last_connect_used_psn_holepunch;  // Durable copy of the psn_remote decision computed in
-                                         // host_stream(), taken BEFORE force_psn_holepunch is
-                                         // cleared there. force_psn_holepunch itself is already
-                                         // false by the time host_quit.c runs after a connect
-                                         // attempt, so this is the only reliable source for
-                                         // arming rp_in_use_retry_psn_holepunch above.
+  bool rp_in_use_retry_pending;    // A single auto-retry after RP_IN_USE is armed and waiting
+  uint64_t rp_in_use_retry_at_us;  // When the armed auto-retry is allowed to fire
+  bool rp_in_use_retry_used;       // This session has already used its one auto-retry
+  /* VitaPlay 0.1.29, the routes to the console (route_plan.h, host_route.h). */
+  HostRoute rp_in_use_retry_route;  // The route of the connection that was refused with RP_IN_USE:
+                                    // the armed retry takes it again
+  HostRoute last_route;     // The route of the current or last session (host_stream()); a relaunch,
+                            // a recovery and a retry take it again
+  char route_address[256];  // Its address (local and direct routes)
+  bool route_noted;         // This stream's route is already in the route memory (UI thread)
+  volatile bool route_retry_pending;  // A session ended before its first picture and the plan has
+                                      // another route: the UI thread starts the worker again
+  uint64_t route_retry_at_us;         // When it may start
+  /* The PS5 asks for the passcode of its profile (CHIAKI_EVENT_LOGIN_PIN_REQUEST). Set by the
+   * session thread, answered and cleared by the UI thread. The digits are never kept. */
+  volatile bool passcode_wanted;
+  volatile bool passcode_wrong;
+  /* The PS5 waits for text (stream_keyboard.h): the game gets no input meanwhile. */
+  volatile bool keyboard_open;
   char psn_selected_addr[PSN_SELECTED_ADDR_SIZE];  // Resolved PSN-path IP written by holepunch;
-                                                   // consumed by host_stream
+                                                   // consumed by host.c
 
   // --- Diagnostic instrumentation (D1: Decode Time) ---
   volatile uint32_t

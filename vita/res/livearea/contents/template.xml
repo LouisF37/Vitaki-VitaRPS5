@@ -18,10 +18,11 @@
 
     <frame id="frame4">
         <liveitem>
+            <target>psla:connect</target>
             <text origin="background" line-break="on" pre-br="on" align="center" line-align="center" text-valign="top">
-                <str size="18" bold="off" shadow="off" color="#FFFFFF">OPEN SOURCE PS5 AND PS4
-REMOTE PLAY, BASED ON
-VITARPS5 AND CHIAKI</str>
+                <str size="24" bold="on" shadow="off" color="#FFFFFF">CONNECT TO MY CONSOLE</str>
+                <str size="18" bold="off" shadow="off" color="#FFFFFF">Touch here: VitaPlay opens and
+connects to the console played last</str>
             </text>
         </liveitem>
     </frame>

@@ -21,6 +21,10 @@ void ui_result_popup_init(void) {
   s_icon_warn = ui_load_png_linear(ICON_DIR "popup_warn.png");
 }
 
+vita2d_texture *ui_result_popup_icon(UiResultTone tone) {
+  return tone == UI_RESULT_TONE_OK ? s_icon_check : s_icon_warn;
+}
+
 void ui_result_popup_open(UiPopup *popup, const UiResultCopy *copy, const char *body) {
   const bool ok = copy->tone == UI_RESULT_TONE_OK;
   const bool warn = copy->tone == UI_RESULT_TONE_WARN;

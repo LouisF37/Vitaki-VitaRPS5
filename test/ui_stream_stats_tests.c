@@ -41,15 +41,15 @@ static void test_delay_and_bitrate_rows(void) {
   ui_stream_stats_delay(0, v, sizeof(v));
   assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
   ui_stream_stats_bitrate(4623, 5825, v, sizeof(v));
-  assert(strcmp(v, "4.6 / 5.8 Mbps") == 0);
+  assert(strcmp(v, "4.6 / 5.8 Mbit/s") == 0);
   ui_stream_stats_bitrate(2840, 0, v, sizeof(v));
-  assert(strcmp(v, "2.8 Mbps") == 0);
+  assert(strcmp(v, "2.8 Mbit/s") == 0);
   ui_stream_stats_bitrate(49, 6000, v, sizeof(v)); /* rounds to 0.0 but is not nothing */
-  assert(strcmp(v, "0.0 / 6.0 Mbps") == 0);
+  assert(strcmp(v, "0.0 / 6.0 Mbit/s") == 0);
   ui_stream_stats_bitrate(0, 6000, v, sizeof(v));
   assert(strcmp(v, UI_STREAM_STATS_NA) == 0);
   ui_stream_stats_bitrate(10050, 9708, v, sizeof(v));
-  assert(strcmp(v, "10.1 / 9.7 Mbps") == 0);
+  assert(strcmp(v, "10.1 / 9.7 Mbit/s") == 0);
 }
 
 /** VitaPlay: the round-trip row rounds to the nearest ms and never shows "0 ms". */
@@ -82,8 +82,6 @@ static void test_damaged_and_wifi_rows(void) {
   assert(strcmp(v, "72 %") == 0);
   ui_stream_stats_wifi(72, 6, v, sizeof(v));
   assert(strcmp(v, "72 % \xC2\xB7 ch 6") == 0);
-  ui_stream_stats_wifi(55, 36, v, sizeof(v));
-  assert(strcmp(v, "55 % \xC2\xB7 ch 36 \xC2\xB7 5 GHz") == 0);
 }
 
 int main(void) {

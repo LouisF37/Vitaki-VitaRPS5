@@ -13,9 +13,9 @@
   "%s is paired, but this Vita could not save everything. If it does not appear or connect, " \
   "pair it again."
 #define UI_RESULT_TITLE_PAIR_FAILED "Pairing failed"
-#define UI_RESULT_BODY_NO_ACCOUNT_ID                                                         \
-  "Sign in to PSN on this Vita with the same account used on your PS5, then press X on the " \
-  "Profile card to refresh."
+#define UI_RESULT_BODY_NO_ACCOUNT_ID                                                      \
+  "Sign in to PSN on this Vita with the account used on your PS5, then choose Settings, " \
+  "Account, Read Account ID Again."
 #define UI_RESULT_FALLBACK_REASON "Connection failed"
 #define UI_RESULT_TITLE_CONNECT_FAILED "Could not connect"
 #define UI_RESULT_TITLE_NOT_AN_ADDRESS "Not an IP address"
@@ -94,9 +94,8 @@ bool ui_result_copy_paired_partial(const char *name, char *body, size_t body_siz
   return true;
 }
 
-bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry,
-                                   bool can_internet, char *body, size_t body_size,
-                                   UiResultCopy *out) {
+bool ui_result_copy_connect_failed(const char *name, const char *reason, bool can_retry, char *body,
+                                   size_t body_size, UiResultCopy *out) {
   if (!body || body_size == 0 || !out)
     return false;
 
@@ -110,8 +109,6 @@ bool ui_result_copy_connect_failed(const char *name, const char *reason, bool ca
   out->tone = UI_RESULT_TONE_ERR;
   out->buttons[0] = UI_RESULT_BUTTON_CLOSE;
   out->button_count = 1;
-  if (can_internet)
-    out->buttons[out->button_count++] = UI_RESULT_BUTTON_INTERNET;
   if (can_retry)
     out->buttons[out->button_count++] = UI_RESULT_BUTTON_RETRY;
   out->primary_button = out->button_count - 1;

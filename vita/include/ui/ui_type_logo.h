@@ -2,9 +2,9 @@
  * @file ui_type_logo.h
  * @brief The console's type, "PS5" or "PS4", in the tile of Home's large card and of Connecting
  *
- * VitaPlay 0.1.27: written in Poppins 40 (UI_FACE_T40) instead of cropped from VitaRPS5's
- * PS5_logo.png and ps4.png, whose "5" sat 2 px higher and further apart than "PS" (seen on
- * 0.1.26). Centred on the letters' ink: the advance width and the capital height.
+ * VitaPlay 0.1.29: a picture for each, drawn by tools/dev/console_logo.py from Poppins, whose
+ * letters and figure stand at the same height and as far from one another. Written with the font
+ * (0.1.27, 0.1.28), the 5 always sat higher than the P or closer to the S.
  */
 
 #pragma once
@@ -17,10 +17,14 @@
 typedef enum ui_type_logo_t {
   UI_TYPE_LOGO_PS5 = 0,
   UI_TYPE_LOGO_PS4,
+  UI_TYPE_LOGO_COUNT
 } UiTypeLogo;
 
+/** ui_type_logo_init() - Load both pictures. Once, at start-up. */
+void ui_type_logo_init(void);
+
 /**
- * ui_type_logo_draw() - Write @kind's name centred in @box.
+ * ui_type_logo_draw() - Draw @kind's name centred in @box.
  * @kind:  PS5 or PS4.
  * @box:   the tile to centre in.
  * @color: the text colour (the current layer alpha applies).

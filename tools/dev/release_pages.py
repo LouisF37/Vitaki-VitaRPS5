@@ -22,6 +22,8 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import history
 
+# The card of the Vita has seven lines of about 65 characters.
+VITA_LINE_MAX = 440
 DOCS = history.WEB + '/blob/HEAD/docs/'
 
 
@@ -101,6 +103,20 @@ def advice(entries, i):
     return None
 
 
+def vita_line(entry):
+    """What the app shows under "What's new" (vita/src/update_info.c): plain text on one line, invisible on
+    the page."""
+    text = '%s. %s' % (entry['title']['en'].rstrip('.'), entry['brought']['en'])
+    text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
+    text = re.sub(r'[*`]', '', text)
+    text = re.sub(r'\s+', ' ', text).replace('-->', '').strip()
+    if len(text.encode('utf-8')) > VITA_LINE_MAX:
+        cut = text.encode('utf-8')[:VITA_LINE_MAX].decode('utf-8', 'ignore')
+        end = max(cut.rfind('. '), cut.rfind('; '))
+        text = cut[:end + 1].rstrip(';') if end > VITA_LINE_MAX // 2 else cut[:cut.rfind(' ')] + '...'
+    return '<!-- vita: %s -->' % text
+
+
 def body(entries, i):
     e = entries[i]
     link = lambda v, text: '[%s](%s)' % (text, history.release_link(v))
@@ -123,6 +139,7 @@ def body(entries, i):
                  % (e['title']['fr'], '\n\n'.join(history.paragraphs(e, 'fr')), DOCS, DOCS))
     parts.append('<details%s>\n<summary>Full notes</summary>\n\n%s\n\n</details>'
                  % (' open' if i + 1 == len(entries) else '', unwrap(absolute(history.changelog_section(e['version'])))))
+    parts.append(vita_line(e))
     return '\n\n'.join(parts) + '\n'
 
 

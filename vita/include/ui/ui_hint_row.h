@@ -7,9 +7,6 @@
  * Circle Button Confirm setting. Frame order for a screen:
  *   1. ui_hint_row_tap() on last frame's layout, then handle input as usual;
  *   2. ui_hint_row_layout() with this frame's hints, then ui_hint_row_draw().
- *
- * When Network Unstable is active on a menu, the right UI_HINT_ALERT_W pixels hold the
- * unstable pill and hints never run under it.
  */
 
 #pragma once
@@ -42,7 +39,6 @@ typedef struct ui_hint_layout_t {
   int x[UI_HINT_MAX_ITEMS];             ///< left edge of each kept hint
   UiRect hit[UI_HINT_MAX_ITEMS];  ///< tap rect of each kept hint: its width plus UI_HINT_GAP (half
                                   ///< each side) x UI_HINT_H
-  bool alert;                     ///< the unstable pill occupies the right slot
 } UiHintLayout;
 
 /** ui_hint_row_init() - Load the L and R badges. Call once at start-up, after load_textures(). */

@@ -30,6 +30,10 @@ VitaChiakiLatencyMode parse_latency_mode(const char *mode) {
     return VITA_LATENCY_MODE_MAX_PLUS;
   if (strcmp(mode, "extreme") == 0)
     return VITA_LATENCY_MODE_EXTREME;
+  if (strcmp(mode, "extreme_15") == 0)
+    return VITA_LATENCY_MODE_EXTREME_15;
+  if (strcmp(mode, "extreme_20") == 0)
+    return VITA_LATENCY_MODE_EXTREME_20;
   if (strcmp(mode, "balanced") == 0)
     return VITA_LATENCY_MODE_BALANCED;
   return VITA_LATENCY_MODE_MAX;
@@ -49,6 +53,10 @@ const char *serialize_latency_mode(VitaChiakiLatencyMode mode) {
       return "max_plus";
     case VITA_LATENCY_MODE_EXTREME:
       return "extreme";
+    case VITA_LATENCY_MODE_EXTREME_15:
+      return "extreme_15";
+    case VITA_LATENCY_MODE_EXTREME_20:
+      return "extreme_20";
     case VITA_LATENCY_MODE_BALANCED:
     default:
       return "balanced";
@@ -62,13 +70,13 @@ int parse_away_bitrate_value(const char *value) {
     return VITA_AWAY_BITRATE_AUTO;
   /* parse_latency_mode() maps unknown text to Max: accept only a key that round-trips. */
   VitaChiakiLatencyMode mode = parse_latency_mode(value);
-  if (strcmp(serialize_latency_mode(mode), value) != 0)
+  if (strcmp(serialize_latency_mode(mode), value) != 0 || mode >= VITA_AWAY_BITRATE_COUNT)
     return VITA_AWAY_BITRATE_AUTO;
   return (int)mode;
 }
 
 const char *serialize_away_bitrate(int away_bitrate) {
-  if (away_bitrate < 0 || away_bitrate >= VITA_LATENCY_MODE_COUNT)
+  if (away_bitrate < 0 || away_bitrate >= VITA_AWAY_BITRATE_COUNT)
     return AWAY_BITRATE_AUTO_KEY;
   return serialize_latency_mode((VitaChiakiLatencyMode)away_bitrate);
 }

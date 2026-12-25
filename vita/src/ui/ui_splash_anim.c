@@ -25,15 +25,16 @@ static float seg(float t, float a, float d) {
 
 SplashFrame splash_anim_at(float t, float fly_t) {
   SplashFrame f;
-  f.trace = lin(t, 300.0f, 600.0f);
-  f.fill = lin(t, 850.0f, 150.0f);
-  f.outline = (t >= 300.0f ? 1.0f : 0.0f) * (1.0f - f.fill);
-  f.wave = seg(t, 1000.0f, 300.0f);
-  const float w = seg(t, 1200.0f, 300.0f);
+  f.trace = lin(t, 50.0f, 300.0f);
+  f.fill = lin(t, 350.0f, 80.0f);
+  f.outline = (t >= 50.0f ? 1.0f : 0.0f) * (1.0f - f.fill);
+  f.wave = seg(t, 430.0f, 150.0f);
+  const float w = seg(t, 500.0f, 200.0f);
   f.word = w;
   f.word_rise = 8.0f * (1.0f - w);
-  f.bar = lin(t, 1600.0f, 200.0f);
-  f.bar_phase = t >= 1600.0f ? fmodf((t - 1600.0f) / 1100.0f, 1.0f) : 0.0f;
+  f.bar = lin(t, SPLASH_ANIM_INTRO_MS, 200.0f);
+  f.bar_phase =
+      t >= SPLASH_ANIM_INTRO_MS ? fmodf((t - SPLASH_ANIM_INTRO_MS) / 1100.0f, 1.0f) : 0.0f;
   f.fly = 0.0f;
   if (fly_t >= 0.0f) {
     f.fly = seg(fly_t, 0.0f, SPLASH_ANIM_FLY_MS);

@@ -126,6 +126,10 @@ void ui_profile_login_update(void) {
   const bool active = psn_auth_device_login_active();
   if (active && !s_was_active)
     s_refused = false;
+  /* The panel is shared with Send logs to a phone: touched only while the sign-in runs, and once
+   * when it ends. */
+  if (!active && !s_was_active)
+    return;
   s_was_active = active;
 
   const char *url = active ? psn_auth_device_verification_url() : NULL;

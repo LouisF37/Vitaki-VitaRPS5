@@ -274,7 +274,6 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.loss_restart_soft_grace_until_us = 0;
   context.stream.loss_restart_grace_until_us = 0;
   context.stream.loss_alert_until_us = 0;
-  context.stream.loss_alert_duration_us = 0;
   context.stream.logged_loss_events = 0;
   context.stream.auto_loss_downgrades = 0;
   context.stream.takion_drop_events = 0;
@@ -473,7 +472,6 @@ void host_metrics_reset_stream(bool preserve_recovery_state) {
   context.stream.auto_reconnect_count = 0;
   context.stream.stop_requested_by_user = false;
   context.stream.teardown_in_progress = false;
-  vitavideo_hide_poor_net_indicator();
 }
 
 /* Window figure of a session-total counter: the growth since the previous copy. A counter that
@@ -706,22 +704,54 @@ static void host_metrics_report_sps(uint64_t now_us) {
  * thread. */
 static uint32_t rssi_probe_us_last = 0;
 
+/* VitaPlay 0.1.29: how busy each core was since the last call, in percent, from the time the system
+ * counts as idle; -1 when it is not known. Cores 0 to 2 are the application's, 3 the system's. */
+static void cpu_load(uint64_t now_us, int busy[4]) {
+  static uint64_t last_us = 0;
+  static uint64_t last_idle[4];
+  for (int i = 0; i < 4; i++)
+    busy[i] = -1;
+  SceKernelSystemInfo info;
+  memset(&info, 0, sizeof(info));
+  info.size = sizeof(info);
+  if (sceKernelGetSystemInfo(&info) < 0)
+    return;
+  const uint64_t span = now_us - last_us;
+  for (int i = 0; i < 4; i++) {
+    const uint64_t idle = (uint64_t)info.cpuInfo[i].idleClock;
+    /* More than 5 s ago: another stream. */
+    if (last_us != 0 && span > 0 && span < 5000000ULL && idle >= last_idle[i]) {
+      const uint64_t rest = idle - last_idle[i];
+      busy[i] = rest >= span ? 0 : (int)(100u - (uint32_t)(rest * 100u / span));
+    }
+    last_idle[i] = idle;
+  }
+  last_us = now_us;
+}
+
+static uint32_t duplicate_units(void) {
+  const ChiakiVideoReceiver *receiver = context.stream.session.stream_connection.video_receiver;
+  return context.stream.session_init && receiver ? receiver->frame_processor.duplicate_units : 0;
+}
+
 static void host_metrics_session_record(uint64_t now_us) {
   if (!vita_log_full_active())
     return;
   VitaLogStats ls;
   vita_log_take_stats(&ls);
-  char rec[512];
+  int cpu[4];
+  cpu_load(now_us, cpu);
+  char rec[600];
   int n = sceClibSnprintf(
       rec, sizeof(rec),
       "S|%ju|in_fps=%u|disp_fps=%u|rssi=%d|rssi_probe_us=%u|battery=%d|arm_mhz=%d|"
       "log_bytes=%ju|log_dropped=%u|log_ring_max=%u|log_write_max_us=%u|log_part=%u|free_mb=%d|"
-      "ips_masked=%u|log_stopped=%d\n",
+      "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u\n",
       (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
       (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
       scePowerGetArmClockFrequency(), (uintmax_t)ls.bytes_written, ls.lines_dropped,
       ls.ring_used_max, ls.write_max_us, ls.part, (int)ls.free_mb, ls.ips_masked,
-      ls.space_stopped ? 1 : 0);
+      ls.space_stopped ? 1 : 0, cpu[0], cpu[1], cpu[2], cpu[3], duplicate_units());
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -1019,7 +1049,6 @@ void host_metrics_update_latency(void) {
       context.stream.suspend_resync_shots_left = SUSPEND_RESYNC_SHOTS;
       context.stream.suspend_fps_guard = true;
       context.stream.last_rtt_refresh_us = now_us;
-      vitavideo_show_poor_net_indicator();
     }
   }
   context.stream.suspend_tick_last_us = now_us;
@@ -1667,10 +1696,11 @@ void host_metrics_store_last_session(uint32_t duration_s) {
   rec.start_kbps = (int)s_auto_relaunch.start_kbps;
   rec.end_kbps = (int)context.stream.console_target_kbps;
   rec.cause = (int)context.stream.stream_start_cause;
-  rec.internet = context.stream.last_connect_used_psn_holepunch ? 1 : 0;
-  const char *name = context.active_host && context.active_host->hostname[0]
-                         ? context.active_host->hostname
-                         : "Console";
+  rec.internet = route_is_internet(context.stream.last_route) ? 1 : 0;
+  /* 0.1.29: the console's name; its address was kept here, so Home never found its last session. */
+  const char *name = host_label(context.active_host);
+  if (!name[0])
+    name = "Console";
   snprintf(rec.console, sizeof(rec.console), "%s", name);
   const bool saved = date != 0 && session_history_append(VITAPLAY_SESSIONS_FILE, &rec);
   LOGD(

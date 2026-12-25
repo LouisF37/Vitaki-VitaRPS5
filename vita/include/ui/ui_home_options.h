@@ -30,11 +30,11 @@ typedef struct ui_home_options_target_t {
   UiConsoleStatus status;       ///< the card's status
 } UiHomeOptionsTarget;
 
-/** Connects @host, over the PSN route when @force_psn; returns the screen to show. */
-typedef UIScreenType (*UiHomeConnectFn)(VitaChiakiHost *host, bool force_psn);
+/** Connects @host by @route (HOST_ROUTE_AUTO: VitaPlay chooses); returns the screen to show. */
+typedef UIScreenType (*UiHomeConnectFn)(VitaChiakiHost *host, HostRoute route);
 
-/** ui_home_options_init() - Close the column and every popup. @connect is what a Connect row
- * and the Connect via popup run. */
+/** ui_home_options_init() - Close the column and every popup. @connect is what the Connect via
+ * popup and Try again run. */
 void ui_home_options_init(UiHomeConnectFn connect);
 
 /** ui_home_options_reset() - Close the column and the popups at once (Home is being entered). */
@@ -47,17 +47,22 @@ bool ui_home_options_column_open(void);
 bool ui_home_options_popup_open(void);
 
 /**
- * ui_home_options_open_failure() - Open the "Could not connect" popup (C14) for @failure.
- * @failure:   The failed connection (ui_connect_failure_take()).
- * @can_retry: The console is still in Home's list. When false the popup offers no Try again.
- * @can_internet: The console also has an Internet route: the popup offers Use Internet.
+ * ui_home_options_open_failure() - Open the failure card for @failure.
+ * @failure:   The failed connection (ui_connect_failure_take()): with a report, what each way
+ *             answered and what to do; without one, its reason.
+ * @can_retry: The console is still in Home's list. When false the card only closes.
  *
- * Call only while no popup is open. Try again connects the console as Confirm on its row would;
- * Use Internet connects it over the Internet, as Options > Connect via > Internet.
- * Logs the console and the reason once.
+ * Call only while no popup is open. Try again connects as Connect does; Connect via opens the
+ * routes; Sign in asks Home for Settings, Account (ui_home_options_take_sign_in()).
  */
-void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry,
-                                  bool can_internet);
+void ui_home_options_open_failure(const UiConnectFailure *failure, bool can_retry);
+
+/** ui_home_options_take_sign_in() - True once after the failure card's Sign in was chosen. */
+bool ui_home_options_take_sign_in(void);
+
+/** ui_home_options_poll() - Every Home frame: the keyboard of Rename and Direct address. True while
+ * it is open, and on the frame that closes it (Home then takes no input). */
+bool ui_home_options_poll(void);
 
 /** ui_home_options_open() - Open the column on @target's first row (Triangle). */
 void ui_home_options_open(const UiHomeOptionsTarget *target);

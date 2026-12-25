@@ -66,10 +66,6 @@ void ui_glow_init(void) {
   vita2d_texture_set_filters(s_glow, SCE_GXM_TEXTURE_FILTER_LINEAR, SCE_GXM_TEXTURE_FILTER_LINEAR);
 }
 
-vita2d_texture *ui_glow_texture(void) {
-  return s_glow;
-}
-
 void ui_glow_draw_rect(UiRect around, int pad, uint32_t color) {
   if (!s_glow)
     return;

@@ -55,8 +55,16 @@ typedef struct ui_popup_spec_t {
   vita2d_texture *icon;  ///< optional, drawn UI_POPUP_ICON px high before the title
   uint32_t icon_color;  ///< ABGR tint of the icon; 0 reads UI_TEXT (a result popup passes its tone)
   const char *title;
-  const char *subtitle;                       ///< optional
-  const char *body;                           ///< optional, wrapped to UI_POPUP_BODY_LINES
+  const char *subtitle;  ///< optional
+  const char *body;      ///< optional, wrapped to UI_POPUP_BODY_LINES
+  /* VitaPlay 0.1.29: a table between the body and a second text, on a wider card (the failure card
+   * of a connection: what each way answered, then what to do). */
+  bool wide;                                  ///< UI_POPUP_WIDE_W instead of UI_POPUP_W
+  const char *row_labels[UI_POPUP_MAX_ROWS];  ///< borrowed
+  const char *row_values[UI_POPUP_MAX_ROWS];  ///< borrowed, right-aligned
+  int row_count;                              ///< 0 for none
+  bool long_body;                             ///< up to 7 lines of body (a version's notes)
+  const char *after;                          ///< optional, wrapped under the rows
   const char *buttons[UI_POPUP_MAX_BUTTONS];  ///< labels, left to right
   int button_count;                           ///< 0 to UI_POPUP_MAX_BUTTONS
   int default_focus;                          ///< button focused when it opens
@@ -73,8 +81,12 @@ typedef struct ui_popup_t {
   vita2d_texture *icon;
   uint32_t icon_color;
   char title[UI_POPUP_TEXT_MAX];
-  char subtitle[UI_POPUP_TEXT_MAX];             ///< empty for none
-  UiWrapped body;                               ///< count 0 for none
+  char subtitle[UI_POPUP_TEXT_MAX];  ///< empty for none
+  UiWrapped body;                    ///< count 0 for none
+  const char *row_labels[UI_POPUP_MAX_ROWS];
+  const char *row_values[UI_POPUP_MAX_ROWS];
+  int row_count;
+  UiWrapped after;                              ///< count 0 for none
   UiPopupButton buttons[UI_POPUP_MAX_BUTTONS];  ///< the right-most is the primary one
   int button_count;
   int focus;          ///< focused button
@@ -90,6 +102,8 @@ typedef struct ui_popup_t {
   int title_y;
   int subtitle_y;  ///< 0 when there is no subtitle
   int body_y;
+  int rows_y;
+  int after_y;
   UiRect content;  ///< free space between the header text and the button bar
 
   uint64_t enter_start_us;  ///< first frame the popup was shown; 0 until then

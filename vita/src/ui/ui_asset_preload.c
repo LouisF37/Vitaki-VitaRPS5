@@ -58,8 +58,6 @@ static const PreloadEntry PRELOAD_LIST[] = {
     {ASSETS "symbol_circle.png", 1},
     {ASSETS "symbol_ex.png", 1},
     {ASSETS "symbol_square.png", 1},
-    {ASSETS "icon_play.png", 1},
-    {ASSETS "icon_settings.png", 1},
     /* step room_icons: each room at the row, grid and ring size */
     {ICONS "room_tv_38.png", 1},
     {ICONS "room_tv_48.png", 1},
@@ -84,6 +82,8 @@ static const PreloadEntry PRELOAD_LIST[] = {
     {ICONS "popup_warn.png", 2},
     /* step home: the Add console plus, the top bar and the hint row */
     {ICONS "plus.png", 1},
+    {ASSETS "logo_ps5.png", 1},
+    {ASSETS "logo_ps4.png", 1},
     {ICONS "wifi.png", 1},
     {ICONS "wifi_0.png", 1},
     {ICONS "wifi_1.png", 1},

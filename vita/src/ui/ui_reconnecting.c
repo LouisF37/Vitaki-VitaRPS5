@@ -36,7 +36,7 @@ static void update_text(void) {
   if (kbps != s_bitrate_kbps) {
     s_bitrate_kbps = kbps;
     const uint32_t shown = kbps > 0 ? kbps : UI_RECON_DEFAULT_KBPS;
-    snprintf(s_bitrate_text, sizeof(s_bitrate_text), "Retrying at %.2f Mbps",
+    snprintf(s_bitrate_text, sizeof(s_bitrate_text), "Retrying at %.2f Mbit/s",
              (double)((float)shown / KBPS_PER_MBPS));
   }
   const uint32_t attempts = context.stream.loss_retry_attempts;

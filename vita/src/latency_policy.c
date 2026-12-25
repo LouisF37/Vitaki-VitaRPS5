@@ -9,6 +9,8 @@
 #define LATENCY_KBPS_MAX 6000
 #define LATENCY_KBPS_MAX_PLUS 8000
 #define LATENCY_KBPS_EXTREME 10000
+#define LATENCY_KBPS_EXTREME_15 15000
+#define LATENCY_KBPS_EXTREME_20 20000
 
 unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode) {
   switch (mode) {
@@ -24,22 +26,28 @@ unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode) {
       return LATENCY_KBPS_MAX_PLUS;
     case VITA_LATENCY_MODE_EXTREME:
       return LATENCY_KBPS_EXTREME;
+    case VITA_LATENCY_MODE_EXTREME_15:
+      return LATENCY_KBPS_EXTREME_15;
+    case VITA_LATENCY_MODE_EXTREME_20:
+      return LATENCY_KBPS_EXTREME_20;
     case VITA_LATENCY_MODE_BALANCED:
     default:
       return LATENCY_KBPS_BALANCED;
   }
 }
 
-/* Auto away bitrate: three quarters of the home bitrate, rounded to the nearest 100 kbps. */
+/* Auto away bitrate: three quarters of the home bitrate, rounded to the nearest 100 kbps, and never
+ * above the highest step offered away from home. */
 #define AWAY_AUTO_NUM 3
 #define AWAY_AUTO_DEN 4
 #define AWAY_ROUND_KBPS 100
 
 unsigned int latency_policy_away_kbps(VitaChiakiLatencyMode mode, int away_bitrate) {
-  if (away_bitrate >= 0 && away_bitrate < VITA_LATENCY_MODE_COUNT)
+  if (away_bitrate >= 0 && away_bitrate < VITA_AWAY_BITRATE_COUNT)
     return latency_policy_kbps((VitaChiakiLatencyMode)away_bitrate);
   const unsigned int scaled = latency_policy_kbps(mode) * AWAY_AUTO_NUM / AWAY_AUTO_DEN;
-  return (scaled + AWAY_ROUND_KBPS / 2) / AWAY_ROUND_KBPS * AWAY_ROUND_KBPS;
+  const unsigned int rounded = (scaled + AWAY_ROUND_KBPS / 2) / AWAY_ROUND_KBPS * AWAY_ROUND_KBPS;
+  return rounded > LATENCY_KBPS_EXTREME ? LATENCY_KBPS_EXTREME : rounded;
 }
 
 unsigned int latency_policy_start_kbps(VitaChiakiLatencyMode mode, bool psn_remote,

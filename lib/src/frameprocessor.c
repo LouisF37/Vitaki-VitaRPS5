@@ -58,6 +58,7 @@ CHIAKI_EXPORT void chiaki_frame_processor_init(ChiakiFrameProcessor *frame_proce
 	frame_processor->unit_slots_size = 0;
 	frame_processor->flushed = true;
 	frame_processor->stats_reported = true; // virgin processor: nothing to report
+	frame_processor->duplicate_units = 0;
 	chiaki_stream_stats_reset(&frame_processor->stream_stats);
 	/* CHIAKI_NEW uses plain malloc (not calloc), so explicitly zero the monotonic
 	 * counters that chiaki_stream_stats_reset() intentionally leaves untouched. */
@@ -211,7 +212,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_frame_processor_put_unit(ChiakiFrameProcess
 		// When flushed==true, frame_buf may already be compacted and no longer
 		// mapped 1:1 to per-unit slots. In that state we can't safely compare
 		// payload bytes here, so we keep first-arrival data-size validation only.
-		CHIAKI_LOGW(frame_processor->log, "Received duplicate unit");
+		// VitaPlay 0.1.29: counted, not logged. It came 7 to 45 times a second in long sessions,
+		// formatted and written on the receive thread each time.
+		frame_processor->duplicate_units++;
 		return CHIAKI_ERR_SUCCESS;
 	} else {
 		unit->data_size = packet->data_size;

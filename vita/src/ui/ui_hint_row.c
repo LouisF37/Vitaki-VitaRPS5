@@ -12,13 +12,10 @@
 #include "ui/ui_bake.h"
 #include "ui/ui_chrome_layout.h"
 #include "ui/ui_internal.h"
-#include "ui/ui_pill.h"
 #include "ui/ui_text.h"
 #include "ui/ui_theme.h"
 
 #define BADGE_DIR "app0:/assets/glyphs/"
-
-static const char ALERT_TEXT[] = "Network Unstable";
 
 /** The combined D-pad Left/Right hint ("Change") and Up/Down hint. */
 #define ACTION_DPAD_H (UI_BTN_LEFT | UI_BTN_RIGHT)
@@ -116,19 +113,6 @@ void ui_hint_row_init(void) {
   }
 }
 
-/**
- * network_unstable_active() - True while a Network Unstable alert is showing on a menu.
- *
- * True when not streaming, the Show Network Alerts setting on, and the loss alert deadline in the
- * future. The host side sets the deadline on packet-loss bursts.
- */
-static bool network_unstable_active(void) {
-  if (context.stream.is_streaming || !context.config.show_network_indicator)
-    return false;
-  const uint64_t until_us = context.stream.loss_alert_until_us;
-  return until_us != 0 && sceKernelGetProcessTimeWide() < until_us;
-}
-
 /** Texture of a single-glyph action, or NULL when the action has none. */
 static vita2d_texture *glyph_texture(uint32_t action) {
   const bool circle_confirm = context.config.circle_btn_confirm;
@@ -203,15 +187,13 @@ void ui_hint_row_layout(UiHintLayout *layout, const UiHintItem *items, int count
     low[i] = items[i].low_priority;
   }
 
-  layout->alert = network_unstable_active();
-  /* Show Button Hints off: the row keeps only its alert slot. Dropping every item here makes
-   * draw and tap inert for all screens without them testing the setting. */
+  /* Button hints off: dropping every item here makes draw and tap inert for all screens without
+   * them testing the setting. */
   if (!context.config.show_button_hints)
     count = 0;
   /* Beta 3: left-aligned under the content, from x 232, on every screen. */
   const int area_x0 = UI_HINT_X;
-  const int area_x1 =
-      layout->alert ? UI_CONTENT_RIGHT - UI_HINT_ALERT_W - UI_HINT_ALERT_GAP : UI_CONTENT_RIGHT;
+  const int area_x1 = UI_CONTENT_RIGHT;
   const int total = ui_hint_row_fit(widths, low, count, UI_HINT_GAP, area_x1 - area_x0, keep);
 
   (void)total;
@@ -268,12 +250,6 @@ void ui_hint_row_draw(const UiHintLayout *layout) {
     }
     ui_text_draw_face_centered_v(UI_FACE_T14, x, UI_HINT_Y, UI_HINT_H,
                                  ui_color_scale_alpha(UI_TEXT_2, k), item->label);
-  }
-
-  if (layout->alert) {
-    const int w = ui_pill_width(UI_PILL_UNSTABLE, ALERT_TEXT);
-    ui_pill_draw(UI_PILL_UNSTABLE, UI_CONTENT_RIGHT - w, UI_HINT_Y + (UI_HINT_H - UI_PILL_H) / 2, w,
-                 ALERT_TEXT);
   }
 }
 

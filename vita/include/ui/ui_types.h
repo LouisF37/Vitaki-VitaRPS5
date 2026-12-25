@@ -61,21 +61,18 @@ typedef enum console_card_state_t {
  * Console card information
  */
 typedef struct console_card_info_t {
-  char name[32];           // "PS5 - 024"
+  char name[64];           // the player's name for it, else its own (host_label())
   char ip_address[16];     // "192.168.1.100"
   int status;              // 0=Available, 1=Unavailable, 2=Connecting
   ConsoleCardState state;  // Power state: unknown, ready or standby
   bool is_registered;      // Has valid credentials
   bool is_discovered;      // From network discovery
-  bool has_internet;       // Host is reachable over the internet via PSN remote play (mirrors
-                           // VitaChiakiHost.psn_remote_available). True for both a LAN host with a
-                           // merged PSN_REMOTE entry AND a standalone PSN_REMOTE card with no LAN
-                           // route -- callers that need "has both a LAN and an internet route" must
-                           // additionally check host->source != VITA_HOST_SOURCE_PSN_REMOTE.
-  bool is_away;            // VitaPlay beta 3: a paired console that is neither on this network
-                           // nor in the PSN list (Home still shows it, "Not on this network");
-                           // @host is then the config's registered host
-  VitaChiakiHost *host;    // Original vitaki host reference
+  /* VitaPlay 0.1.29: one card for each paired console, wherever it is (docs/design/psn.md "The
+   * routes"). @host is the console found on this network, else the one saved with an address, else
+   * the config's record of its pairing. */
+  bool is_away;          // not found on this network
+  bool is_saved;         // away, and saved with an address typed at pairing
+  VitaChiakiHost *host;  // Original vitaki host reference
 } ConsoleCardInfo;
 
 /**
@@ -97,8 +94,8 @@ typedef struct console_card_cache_t {
 typedef struct connection_overlay_state_t {
   bool active;
   UIConnectionStage stage;
-  UiConnectingFlow flow;  // decided once when the connect begins
-  uint32_t serial;        // connects begun so far
+  HostRoute route;  // the route being tried
+  uint32_t serial;  // connects begun so far
   uint64_t stage_updated_us;
 } ConnectionOverlayState;
 

@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.28**](#0128-late-packets-a-truer-delay-a-faster-way-in) | 22 December 2026 | Late packets, a truer delay, a faster way in | the one to try |
+| [**0.1.29**](#0129-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | the one to try |
+| [**0.1.28**](#0128-late-packets-a-truer-delay-a-faster-way-in) | 22 December 2026 | Late packets, a truer delay, a faster way in | beta |
 | [**0.1.27**](#0127-what-the-real-screen-showed) | 22 December 2026 | What the real screen showed | beta |
 | [**0.1.26**](#0126-beta-3-every-menu-again) | 22 December 2026 | Beta 3: every menu, again | beta |
 | [0.1.25](#0125-beta-3-a-bitrate-that-lasts) | 22 December 2026 | Beta 3: a bitrate that lasts | step |
@@ -91,15 +92,23 @@ the figures above.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.29: One Connect button, a menu worth opening
+
+25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.29) · [full notes](../CHANGELOG.md#0129-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.28...vitaplay-v0.1.29)
+
+**Why:** The first evenings away from home showed what was missing: three ways can lead to a PS5, and the player had to know which one to try, wait a minute and guess why it failed. The rest comes from a review of every screen, of the other streaming apps of the Vita, and of the logs: hidden buttons, settings scattered over seven tabs, a delay in Smooth that a repair can shorten.
+
+**What it brought:** Connect finds the way by itself: home network, direct link, then PlayStation. It says what it does, and why when nothing works. The stream menu has the PS button, the touchpad click, the clock and the battery. Four profiles set the picture in one choice, Settings has five tabs, and consoles can be renamed. New versions download from the app; logs reach a phone by its browser. To test, off: Smooth late draw (repaired), Skip repeated pictures, Keyboard for the PS5.
+
 #### 0.1.28: Late packets, a truer delay, a faster way in
 
-22 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.28) · [full notes](../CHANGELOG.md#0128-2026-12-22) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.27...vitaplay-v0.1.28)
+22 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.28) · [full notes](../CHANGELOG.md#0128-2026-12-22) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.27...vitaplay-v0.1.28)
 
 **Why:** Three causes found by reading the logs, the code of VitaRPS5 and that of chiaki-ng: pictures given up too early, pictures that wait about 31 ms for the screen, and a connection over the Internet that spends its time waiting.
 
 **What it brought:** Six options to test, all off: Late Packet Wait, Extend Damage Reports, Smooth Late Draw, Decoder Catch-up, Faster Internet Connect, Resend Inputs. Always on: a second try when the PS5 wakes up, a connection that survives bad packets, a clear message when a network blocks the way. Real delay now counts up to the screen, so it reads higher than before for the same picture.
 
-**What it showed:** Under test. Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. A review of the code found a fault in Smooth Late Draw: leave it off. The other options are being measured.
+**What it showed:** Playing over the Internet from another Wi-Fi network works once the PS5's ports are open on its box: 60 pictures a second, 7.3 Mbit/s, about a minute to connect. On a network that blocks the way, the message did not say what to do next. A review of the code found a fault in Smooth Late Draw, repaired in 0.1.29. The other options were not measured yet: their tests go on with 0.1.29.
 
 #### 0.1.27: What the real screen showed
 

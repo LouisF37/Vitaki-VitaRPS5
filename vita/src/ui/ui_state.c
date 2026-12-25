@@ -71,17 +71,11 @@ void ui_state_init(void) {
 // Connection Overlay Implementation
 // ============================================================================
 
-void ui_connection_begin(UIConnectionStage stage) {
-  /* The same route rule host_stream() applies: the host is a PSN remote one, or the user chose
-   * Internet (both callers that begin a connect restore that one-shot flag first). */
-  const bool internet =
-      (context.active_host && context.active_host->source == VITA_HOST_SOURCE_PSN_REMOTE) ||
-      context.stream.force_psn_holepunch;
+void ui_connection_begin(UIConnectionStage stage, HostRoute route) {
   connection_overlay.active = true;
   connection_overlay.stage = stage;
-  connection_overlay.flow = ui_connecting_flow_decide(stage, internet);
-  LOGD("Connection begin: flow=%s internet=%d", ui_connecting_flow_name(connection_overlay.flow),
-       internet ? 1 : 0);
+  connection_overlay.route = route;
+  LOGD("Connection begin: route=%s", route_name(route));
   connection_overlay.serial++;
   connection_overlay.stage_updated_us = sceKernelGetProcessTimeWide();
   waking_wait_for_stream_us = 0;
@@ -94,22 +88,22 @@ void ui_connection_set_stage(UIConnectionStage stage) {
   connection_overlay.stage_updated_us = sceKernelGetProcessTimeWide();
 }
 
+void ui_connection_set_route(HostRoute route) {
+  if (connection_overlay.active)
+    connection_overlay.route = route;
+}
+
 void ui_connection_complete(void) {
   connection_overlay.active = false;
   waking_wait_for_stream_us = 0;
 }
 
+/* VitaPlay 0.1.29: this waited for the connection worker to end, on the UI thread, so Cancel froze
+ * the app for as long as PlayStation's servers took (up to a minute). The worker now ends on its
+ * own (host_route_cancel()), and no connection starts while it runs. */
 void ui_connection_cancel(void) {
   connection_overlay.active = false;
   waking_wait_for_stream_us = 0;
-  connection_thread_host = NULL;
-
-  // Terminate connection thread if running
-  if (connection_thread_id >= 0) {
-    sceKernelWaitThreadEnd(connection_thread_id, NULL, NULL);
-    sceKernelDeleteThread(connection_thread_id);
-    connection_thread_id = -1;
-  }
 }
 
 bool ui_connection_is_active(void) {
@@ -120,8 +114,8 @@ UIConnectionStage ui_connection_get_stage(void) {
   return connection_overlay.stage;
 }
 
-UiConnectingFlow ui_connection_get_flow(void) {
-  return connection_overlay.flow;
+HostRoute ui_connection_get_route(void) {
+  return connection_overlay.route;
 }
 
 uint32_t ui_connection_get_serial(void) {
@@ -152,9 +146,10 @@ static int connection_thread_func(SceSize args, void *argp) {
 }
 
 bool ui_connection_start_thread(VitaChiakiHost *host) {
-  // Already running
-  if (connection_thread_id >= 0)
-    return true;
+  if (connection_thread_id >= 0) {
+    LOGW("Connection worker still ending; no new connection yet");
+    return false;
+  }
 
   connection_thread_host = host;
   connection_thread_id =

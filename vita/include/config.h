@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 #include "app_paths.h"
+#include "console_book.h"
+#include "display_mode.h"
 #include "host.h"
 #include "legacy_import.h"
 #include "logging.h"
@@ -11,6 +13,7 @@
 #include "latency_mode.h"
 #include "psn_account_id.h"
 #include "room_icons.h"
+#include "stream_profile.h"
 
 #ifndef CFG_VERSION
 #define CFG_VERSION 1
@@ -51,14 +54,6 @@ typedef enum vita_chiaki_background_t {
 } VitaChiakiBackground;
 
 /// Settings for the app
-/** VitaPlay beta 1: how decoded pictures reach the screen (docs/design/streaming.md, 11.3). */
-typedef enum vita_display_mode_t {
-  VITA_DISPLAY_MODE_CURRENT = 0,  ///< as VitaRPS5 4.2.2: the newest picture once per UI pass
-  VITA_DISPLAY_MODE_SMOOTH = 1,   ///< every picture, oldest first, one per screen refresh
-  VITA_DISPLAY_MODE_LOWEST = 2,   ///< the newest picture as soon as it is decoded
-  VITA_DISPLAY_MODE_COUNT
-} VitaDisplayMode;
-
 typedef struct vita_chiaki_config_t {
   int cfg_version;
   // We use a global PSN Account ID so users only have to enter it once
@@ -137,8 +132,15 @@ typedef struct vita_chiaki_config_t {
   bool decoder_catchup;        // 15.5: the two-step decoder catches up when one picture behind
   bool fast_connect;           // psn.md: Faster Internet Connect
   bool resend_inputs;          // 15.8: resend presses and releases, numbered
-  int auto_relaunch_pct;       // auto relaunch threshold, 50, 60 or 70 percent of the start target
-  int defaults_rev;            // one-time migration marker of the beta 3 defaults (config.c)
+  /* VitaPlay 0.1.29 (docs/design/streaming.md 16). */
+  bool skip_repeats;      // 16.2: Smooth does not queue a picture identical to the one before (off)
+  bool console_keyboard;  // the Vita's keyboard opens when the PS5 waits for text (off)
+  bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
+  uint8_t last_console_mac[6];  // the console of the last stream, zero before the first one
+  int update_checked_day;       // days since 1970 of the last look for a newer VitaPlay
+  char update_seen[16];         // the newer version Home already announced, "" for none
+  int auto_relaunch_pct;        // auto relaunch threshold, 50, 60 or 70 percent of the start target
+  int defaults_rev;             // one-time migration marker of the beta 3 defaults (config.c)
   /* VitaPlay beta 2: the last stream of 30 s or more, for Home ("Last session"). 0 = none. */
   int last_session_date;      // YYYYMMDD, Vita local time
   int last_session_minutes;   // length, rounded
@@ -147,6 +149,9 @@ typedef struct vita_chiaki_config_t {
   int last_session_fps;       // 30 or 60
   VitaChiakiLatencyMode latency_mode;
   int away_bitrate;  // Away Bitrate: VITA_AWAY_BITRATE_AUTO or a VitaChiakiLatencyMode step
+  /* VitaPlay 0.1.29: the player's own picture settings, brought back by the profile Custom. */
+  bool custom_profile_set;
+  StreamProfileValues custom_profile;
   VitaLoggingConfig logging;
   VitaChiakiBackground background;  // Picture behind menus, default Light
   bool background_animation;        // Animations On (default) or Off: Off holds the picture still
@@ -154,6 +159,7 @@ typedef struct vita_chiaki_config_t {
   VitaChiakiTheme theme;            // XMB colour theme, default Ocean
   bool show_button_hints;    // Draw the button hint row on menus (not the in-stream exit hint)
   RoomIconTable room_icons;  // Per-console room icon choices, keyed by console MAC
+  ConsoleBook console_book;  // Names, Internet addresses and routes of the consoles, by MAC
 } VitaChiakiConfig;
 
 /* VitaPlay 0.1.27: the Statistics choice, 0 Off, 1 Light, 2 Full, kept as show_latency and
@@ -167,6 +173,11 @@ static inline void vita_stats_view_set(VitaChiakiConfig *cfg, int view) {
   if (view != 0)
     cfg->stats_light = view == 1;
 }
+
+/** config_profile_values() / config_apply_profile_values() - The five settings a profile holds
+ * (stream_profile.h), read from and written to the config. */
+StreamProfileValues config_profile_values(const VitaChiakiConfig *cfg);
+void config_apply_profile_values(VitaChiakiConfig *cfg, const StreamProfileValues *values);
 
 void config_parse(VitaChiakiConfig *cfg);
 /* What the first-launch import of the VitaRPS5 settings file did during config_parse()
@@ -182,8 +193,6 @@ LegacyImportResult config_legacy_import_result(size_t *bytes_out);
  * Returns a borrowed base64 string, or NULL when there is none. See psn_account_id_in_use().
  */
 const char *config_psn_account_id_in_use(const VitaChiakiConfig *cfg, PsnAccountIdSource *used);
-
-void config_free(VitaChiakiConfig *cfg);
 
 /**
  * Saves the config and waits for the write: true only when the file was really written. For

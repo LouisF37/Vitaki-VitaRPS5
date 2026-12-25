@@ -38,7 +38,6 @@ static const FaceSpec UI_FACE_TABLE[UI_FACE_COUNT] = {
     [UI_FACE_T16] = {UI_T16_SIZE, UI_T16_LINE, UI_T16_WEIGHT},
     [UI_FACE_T20] = {UI_T20_SIZE, UI_T20_LINE, UI_T20_WEIGHT},
     [UI_FACE_T28] = {UI_T28_SIZE, UI_T28_LINE, UI_T28_WEIGHT},
-    [UI_FACE_T40] = {UI_T40_SIZE, UI_T40_LINE, UI_T40_WEIGHT},
     [UI_FACE_T20_REGULAR] = {UI_T20_REGULAR_SIZE, UI_T20_REGULAR_LINE, UI_T20_REGULAR_WEIGHT},
     [UI_FACE_T18] = {UI_T18_SIZE, UI_T18_LINE, UI_T18_WEIGHT},
 };
@@ -284,7 +283,7 @@ static void reset_face_progress(void) {
  * ui_text_init() - Store font pointers and arm the deferred prewarm pass.
  * @regular: Proportional font, or NULL (both metric computation and atlas
  *           prewarm are skipped if either pointer is NULL).
- * @light:   Light-weight font for the T20/T28/T40 faces.  If NULL the faces fall
+ * @light:   Light-weight font for the T20/T28 faces.  If NULL the faces fall
  *           back to the regular font so the UI stays usable.
  *
  * Must be called after fonts are loaded and before ui_text_prewarm_step().
@@ -302,7 +301,7 @@ void ui_text_init(vita2d_font *regular, vita2d_font *light) {
   reset_face_progress();
 
   if (!light)
-    sceClibPrintf("[WARN] ui_text_init: Light font missing — T20/T28/T40 fall back to Regular\n");
+    sceClibPrintf("[WARN] ui_text_init: Light font missing — T20/T28 fall back to Regular\n");
 
   if (!regular) {
     sceClibPrintf(
@@ -436,31 +435,9 @@ int ui_text_face_width(UiFace face, const char *s) {
   return (int)vita2d_font_text_width(f, (unsigned int)UI_FACE_TABLE[face].pt_size, s);
 }
 
-void ui_text_draw_face_px(UiFace face, int px, int x, int baseline_y, unsigned int color,
-                          const char *s) {
-  vita2d_font *f = face_font(face, "ui_text_draw_face_px");
-  if (!f || !s || px <= 0)
-    return;
-  UI_DRAW_STATS_TEXT(
-      vita2d_font_draw_text(f, x, baseline_y, ui_layer_color(color), (unsigned int)px, s));
-}
-
-int ui_text_face_width_px(UiFace face, int px, const char *s) {
-  vita2d_font *f = face_font(face, "ui_text_face_width_px");
-  if (!f || !s || px <= 0)
-    return 0;
-  return (int)vita2d_font_text_width(f, (unsigned int)px, s);
-}
-
 void ui_text_draw_face_centered_v(UiFace face, int x, int box_y, int box_h, unsigned int color,
                                   const char *s) {
   if (!face_font(face, "ui_text_draw_face_centered_v"))
     return;
   ui_text_draw_face(face, x, box_y + (box_h + s_metrics[face].ascent) / 2, color, s);
-}
-
-int ui_text_face_line_height(UiFace face) {
-  if ((int)face < 0 || face >= UI_FACE_COUNT)
-    return 0;
-  return UI_FACE_TABLE[face].line_height;
 }

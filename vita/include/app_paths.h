@@ -13,8 +13,6 @@
 #define VITAPLAY_DATA_DIR "ux0:data/VitaPlay"
 #define VITAPLAY_LOG_DIR "ux0:data/VitaPlay/logs"
 /* VitaPlay: one line per stream for Home's Sessions page (session_history.h). */
-/* The version Help > About shows. */
-#define VITAPLAY_ABOUT_VERSION "0.1"
 #define VITAPLAY_SESSIONS_FILE "ux0:data/VitaPlay/sessions.txt"
 
 /* The official VitaRPS5's settings file, read once by the first-launch import. */

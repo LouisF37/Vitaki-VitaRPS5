@@ -47,7 +47,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->psn_remoteplay_enabled = false;
   cfg->auto_discovery = true;
   cfg->resolution = CHIAKI_VIDEO_RESOLUTION_PRESET_540p;
-  cfg->fps = CHIAKI_VIDEO_FPS_PRESET_30;
+  cfg->fps = CHIAKI_VIDEO_FPS_PRESET_60;
   cfg->controller_map_id = VITAKI_CONTROLLER_MAP_CUSTOM_1;
   for (int i = 0; i < 3; i++) {
     controller_map_storage_set_defaults(&cfg->custom_maps[i]);
@@ -57,7 +57,8 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->stats_light = false;
   cfg->show_network_indicator = true;
   cfg->show_stream_exit_hint = true;
-  cfg->latency_mode = VITA_LATENCY_MODE_MAX;
+  /* VitaPlay 0.1.29: a fresh install starts on the profile Smooth: 8 Mbit/s and 60 fps. */
+  cfg->latency_mode = VITA_LATENCY_MODE_MAX_PLUS;
   cfg->away_bitrate = VITA_AWAY_BITRATE_AUTO;
   cfg->stretch_video = false;
   cfg->send_actual_start_bitrate = true;
@@ -82,6 +83,15 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->decoder_catchup = false;
   cfg->fast_connect = false;
   cfg->resend_inputs = false;
+  /* VitaPlay 0.1.29 (streaming.md 16). */
+  cfg->skip_repeats = false;
+  cfg->console_keyboard = false;
+  cfg->connect_at_launch = false;
+  memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
+  cfg->update_checked_day = 0;
+  cfg->update_seen[0] = '\0';
+  cfg->custom_profile_set = false;
+  memset(&cfg->console_book, 0, sizeof(cfg->console_book));
   cfg->loss_reports = 0; /* CHIAKI_LOSS_REPORTS_ALL until the Sustained only test decides */
   cfg->auto_relaunch_pct = 50;
   cfg->defaults_rev = 0;
@@ -505,6 +515,63 @@ static void parse_background(VitaChiakiConfig *cfg, toml_table_t *settings) {
   free(datum.u.s);
 }
 
+/*
+ * parse_custom_profile — Reads the player's own picture settings (VitaPlay 0.1.29,
+ * stream_profile.h), written as one text "resolution,fps,home,away,display". A value outside its
+ * range drops them all: Custom then keeps the settings as they are.
+ */
+static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) {
+  if (!settings)
+    return;
+  toml_datum_t datum = toml_string_in(settings, "custom_profile");
+  if (datum.ok) {
+    StreamProfileValues v;
+    if (sscanf(datum.u.s, "%d,%d,%d,%d,%d", &v.resolution, &v.fps, &v.home_bitrate, &v.away_bitrate,
+               &v.display_mode) == 5 &&
+        v.resolution >= CHIAKI_VIDEO_RESOLUTION_PRESET_360p &&
+        v.resolution <= CHIAKI_VIDEO_RESOLUTION_PRESET_1080p &&
+        (v.fps == CHIAKI_VIDEO_FPS_PRESET_30 || v.fps == CHIAKI_VIDEO_FPS_PRESET_60) &&
+        v.home_bitrate >= 0 && v.home_bitrate < VITA_LATENCY_MODE_COUNT &&
+        v.away_bitrate >= VITA_AWAY_BITRATE_AUTO && v.away_bitrate < VITA_AWAY_BITRATE_COUNT &&
+        v.display_mode >= 0 && v.display_mode < VITA_DISPLAY_MODE_COUNT) {
+      cfg->custom_profile = v;
+      cfg->custom_profile_set = true;
+    }
+    free(datum.u.s);
+  }
+  datum = toml_string_in(settings, "last_console");
+  if (datum.ok) {
+    unsigned b[6];
+    if (sscanf(datum.u.s, "%2x%2x%2x%2x%2x%2x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6)
+      for (int i = 0; i < 6; i++)
+        cfg->last_console_mac[i] = (uint8_t)b[i];
+    free(datum.u.s);
+  }
+  datum = toml_int_in(settings, "update_checked_day");
+  if (datum.ok)
+    cfg->update_checked_day = (int)datum.u.i;
+  datum = toml_string_in(settings, "update_seen");
+  if (datum.ok) {
+    /* Written back to the file: only what a version is made of. */
+    if (strspn(datum.u.s, "0123456789.") == strlen(datum.u.s))
+      snprintf(cfg->update_seen, sizeof(cfg->update_seen), "%s", datum.u.s);
+    free(datum.u.s);
+  }
+}
+
+StreamProfileValues config_profile_values(const VitaChiakiConfig *cfg) {
+  return (StreamProfileValues){(int)cfg->resolution, (int)cfg->fps, (int)cfg->latency_mode,
+                               cfg->away_bitrate, cfg->display_mode};
+}
+
+void config_apply_profile_values(VitaChiakiConfig *cfg, const StreamProfileValues *values) {
+  cfg->resolution = (ChiakiVideoResolutionPreset)values->resolution;
+  cfg->fps = (ChiakiVideoFPSPreset)values->fps;
+  cfg->latency_mode = (VitaChiakiLatencyMode)values->home_bitrate;
+  cfg->away_bitrate = values->away_bitrate;
+  cfg->display_mode = values->display_mode;
+}
+
 static void normalize_controller_map_id(VitaChiakiConfig *cfg) {
   if (cfg->controller_map_id == VITAKI_CONTROLLER_MAP_CUSTOM_1 ||
       cfg->controller_map_id == VITAKI_CONTROLLER_MAP_CUSTOM_2 ||
@@ -546,6 +613,9 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"decoder_catchup", false, &cfg->decoder_catchup},
       {"fast_connect", false, &cfg->fast_connect},
       {"resend_inputs", false, &cfg->resend_inputs},
+      {"skip_repeats", false, &cfg->skip_repeats},
+      {"console_keyboard", false, &cfg->console_keyboard},
+      {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
       {"ui_sounds", false, &cfg->ui_sounds},
@@ -751,6 +821,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   migrate_beta3_defaults(cfg, &migrated_defaults);
   parse_away_bitrate(cfg, settings);
   parse_background(cfg, settings);
+  parse_custom_profile(cfg, settings);
   parse_theme(cfg, settings);
 
   // Security: runtime logging overrides are compile-time gated.
@@ -766,6 +837,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   config_parse_registered_hosts(cfg, parsed, &migrated_plaintext_host_keys);
   config_parse_manual_hosts(cfg, parsed);
   room_icons_parse(&cfg->room_icons, parsed);
+  console_book_parse(&cfg->console_book, parsed);
   toml_free(parsed);
   persist_migrated_config_if_needed(cfg, migrated_legacy_settings, migrated_root_settings,
                                     migrated_plaintext_tokens, migrated_plaintext_host_keys,
@@ -789,35 +861,6 @@ const char *config_psn_account_id_in_use(const VitaChiakiConfig *cfg, PsnAccount
   }
   return psn_account_id_in_use(cfg->psn_account_id_source, cfg->psn_account_id,
                                cfg->psn_account_id_manual, used);
-}
-
-void config_free(VitaChiakiConfig *cfg) {
-  if (cfg == NULL) {
-    return;
-  }
-  free(cfg->psn_account_id);
-  free(cfg->psn_account_id_manual);
-  free(cfg->psn_oauth_access_token);
-  free(cfg->psn_oauth_refresh_token);
-  free(cfg->psn_oauth_device_code_url);
-  free(cfg->psn_oauth_authorize_url);
-  free(cfg->psn_oauth_token_url);
-  free(cfg->psn_oauth_client_id);
-  free(cfg->psn_oauth_client_secret);
-  free(cfg->psn_oauth_scope);
-  free(cfg->psn_oauth_redirect_uri);
-  free(cfg->psn_client_duid);
-  for (int i = 0; i < MAX_MANUAL_HOSTS; i++) {
-    if (cfg->manual_hosts[i] != NULL) {
-      host_free(cfg->manual_hosts[i]);
-    }
-  }
-  for (int i = 0; i < MAX_REGISTERED_HOSTS; i++) {
-    if (cfg->registered_hosts[i] != NULL) {
-      host_free(cfg->registered_hosts[i]);
-    }
-  }
-  free(cfg);
 }
 
 /**
@@ -969,6 +1012,9 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"decoder_catchup", cfg->decoder_catchup},
       {"fast_connect", cfg->fast_connect},
       {"resend_inputs", cfg->resend_inputs},
+      {"skip_repeats", cfg->skip_repeats},
+      {"console_keyboard", cfg->console_keyboard},
+      {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
       {"ui_sounds", cfg->ui_sounds},
@@ -978,6 +1024,20 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   serialize_bool_settings(fp, bool_settings, sizeof(bool_settings) / sizeof(bool_settings[0]));
   fprintf(fp, "latency_mode = \"%s\"\n", serialize_latency_mode(cfg->latency_mode));
   fprintf(fp, "away_bitrate = \"%s\"\n", serialize_away_bitrate(cfg->away_bitrate));
+  {
+    const StreamProfileValues *v = &cfg->custom_profile;
+    if (cfg->custom_profile_set)
+      fprintf(fp, "custom_profile = \"%d,%d,%d,%d,%d\"\n", v->resolution, v->fps, v->home_bitrate,
+              v->away_bitrate, v->display_mode);
+    const uint8_t *m = cfg->last_console_mac;
+    if (m[0] | m[1] | m[2] | m[3] | m[4] | m[5])
+      fprintf(fp, "last_console = \"%02x%02x%02x%02x%02x%02x\"\n", m[0], m[1], m[2], m[3], m[4],
+              m[5]);
+    if (cfg->update_checked_day > 0)
+      fprintf(fp, "update_checked_day = %d\n", cfg->update_checked_day);
+    if (cfg->update_seen[0])
+      fprintf(fp, "update_seen = \"%s\"\n", cfg->update_seen);
+  }
   fprintf(fp, "background_scene = \"%s\"\n", serialize_background_scene(cfg->background));
   fprintf(fp, "theme = %d\n", (int)cfg->theme);
 
@@ -1005,6 +1065,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   config_serialize_manual_hosts(fp, cfg);
   const bool hosts_ok = config_serialize_registered_hosts(fp, cfg);
   room_icons_serialize(fp, &cfg->room_icons);
+  console_book_serialize(fp, &cfg->console_book);
   const bool format_ok = hosts_ok && (ferror(fp) == 0);
   /* fclose() finalizes data/len for a memory stream, so it is needed even after an error. */
   if (fclose(fp) != 0 || !format_ok) {

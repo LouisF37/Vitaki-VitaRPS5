@@ -21,6 +21,10 @@ set(VITARPS5_CONFIG_SOURCES
     ../vita/src/config_migration.c
     ../vita/src/config_values.c
     ../vita/src/latency_policy.c
+    ../vita/src/console_book.c
+    ../vita/src/route_plan.c
+    ../vita/src/stream_profile.c
+    ../vita/src/ip_address.c
     ../vita/src/config_hosts.c
     ../vita/src/room_icons.c
     ../vita/src/psn_account_id.c
@@ -144,6 +148,7 @@ add_test(NAME vitarps5_ui_zone_select_tests COMMAND ui_zone_select_tests)
 add_executable(ui_connecting_flow_tests
     ui_connecting_flow_tests.c
     ../vita/src/ui/ui_connecting_flow.c
+    ../vita/src/route_plan.c
 )
 
 target_include_directories(ui_connecting_flow_tests PRIVATE
@@ -462,6 +467,10 @@ add_executable(manual_host_discovery_tests
     ../vita/src/discovery_host.c
     ../vita/src/host_storage.c
     ../vita/src/config_hosts.c
+    ../vita/src/console_book.c
+    ../vita/src/room_icons.c
+    ../vita/src/route_plan.c
+    ../vita/src/ip_address.c
     ../vita/third_party/tomlc99/toml.c
     ../lib/src/base64.c
 )
@@ -475,26 +484,6 @@ target_include_directories(manual_host_discovery_tests PRIVATE
 )
 
 add_test(NAME vitarps5_manual_host_discovery_tests COMMAND manual_host_discovery_tests)
-
-# ui_connection_ip_tests.c checks that a PSN console's Console IP is its display address, never
-# its name (issue #94). Standalone binary with its own main(); run natively (see the file header).
-add_executable(ui_connection_ip_tests
-    ui_connection_ip_tests.c
-    ../vita/src/ui/ui_value_labels.c
-    ../vita/src/latency_policy.c
-    ../vita/src/ui/ui_console_status.c
-    ../vita/src/ip_address.c
-)
-
-target_include_directories(ui_connection_ip_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/manual_hosts
-    ${VITARPS5_ROOT}/vita/include
-    ${VITARPS5_ROOT}/lib/include
-    ${VITARPS5_ROOT}/lib/src
-    ${VITARPS5_ROOT}/vita/third_party
-)
-
-add_test(NAME vitarps5_ui_connection_ip_tests COMMAND ui_connection_ip_tests)
 
 # audio_receiver_tests.c drives the lib audio receiver with recording sinks and checks the lost-frame
 # concealment (#440). Standalone binary with its own main(); run natively (see the file header).
@@ -766,3 +755,21 @@ target_include_directories(ui_sound_synth_tests PRIVATE
 target_link_libraries(ui_sound_synth_tests PRIVATE m)
 
 add_test(NAME vitaplay_ui_sound_synth_tests COMMAND ui_sound_synth_tests)
+
+# VitaPlay 0.1.29: the pure parts of the connection, the profiles, the alerts, the log page and the
+# update. One standalone binary each; run natively.
+foreach(vitaplay_test route_plan stream_profile stream_alert repeat_detect log_page update_info console_book)
+    add_executable(${vitaplay_test}_tests ${vitaplay_test}_tests.c ../vita/src/${vitaplay_test}.c)
+    target_include_directories(${vitaplay_test}_tests PRIVATE
+        ${VITARPS5_ROOT}/vita/include
+        ${VITARPS5_ROOT}/lib/include
+        ${VITARPS5_ROOT}/vita/third_party
+    )
+    add_test(NAME vitarps5_${vitaplay_test}_tests COMMAND ${vitaplay_test}_tests)
+endforeach()
+target_sources(update_info_tests PRIVATE ../vita/src/json_string.c)
+target_sources(console_book_tests PRIVATE
+    ../vita/src/ip_address.c
+    ../vita/src/route_plan.c
+    ../vita/third_party/tomlc99/toml.c
+)

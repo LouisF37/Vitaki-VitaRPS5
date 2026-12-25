@@ -3,9 +3,12 @@
 #include <string.h>
 #include <time.h>
 
+#include <psp2/kernel/threadmgr.h>
+
 #include "context.h"
 #include "config.h"
 #include "host.h"
+#include "host_route.h"
 #include "psn_auth.h"
 #include "psn_remote.h"
 #include "ui/ui_state.h"
@@ -16,12 +19,24 @@
  * compile when CHIAKI_CAN_USE_HOLEPUNCH is OFF. */
 static char g_psn_remote_last_error[160] = "";
 
+/* VitaPlay 0.1.29: the same failure as one of the few cases a player can act on (route_plan.h). */
+static RouteOutcome g_psn_remote_outcome = ROUTE_PSN_FAILED;
+
 static void psn_remote_set_error(const char *message) {
   if (!message || !message[0]) {
     g_psn_remote_last_error[0] = '\0';
     return;
   }
   snprintf(g_psn_remote_last_error, sizeof(g_psn_remote_last_error), "%s", message);
+}
+
+static void psn_remote_fail(RouteOutcome outcome, const char *message) {
+  g_psn_remote_outcome = outcome;
+  psn_remote_set_error(message);
+}
+
+RouteOutcome psn_remote_last_outcome(void) {
+  return g_psn_remote_outcome;
 }
 
 #if CHIAKI_CAN_USE_HOLEPUNCH
@@ -264,12 +279,89 @@ static PsnHostAddResult add_psn_host_from_device(const ChiakiHolepunchDeviceInfo
 }
 #endif
 
+#if CHIAKI_CAN_USE_HOLEPUNCH
+/* VitaPlay 0.1.29: the session being prepared, so Cancel can end its waits. The lock is held for a
+ * few instructions at a time: the worker clears the pointer before it frees the session. */
+static ChiakiHolepunchSession s_preparing = NULL;
+static volatile int s_preparing_lock = 0;
+
+static void preparing_lock(void) {
+  while (__sync_lock_test_and_set(&s_preparing_lock, 1))
+    sceKernelDelayThread(100);
+}
+
+static void preparing_set(ChiakiHolepunchSession session) {
+  preparing_lock();
+  s_preparing = session;
+  __sync_lock_release(&s_preparing_lock);
+}
+
+/* The device id PlayStation knows the console by: from the consoles listed at start-up, or asked
+ * for now. Two PS5 on one account are told apart by name, as when they were listed. */
+static bool find_console_uid(const VitaChiakiHost *host, const char *token, uint8_t uid[32]) {
+  if (!psn_uid_is_zero(host->psn_device_uid)) {
+    memcpy(uid, host->psn_device_uid, 32);
+    return true;
+  }
+  for (int i = 0; i < MAX_CONTEXT_HOSTS; i++) {
+    const VitaChiakiHost *h = context.hosts[i];
+    if (h && !psn_uid_is_zero(h->psn_device_uid) &&
+        memcmp(h->server_mac, host->server_mac, sizeof(h->server_mac)) == 0) {
+      memcpy(uid, h->psn_device_uid, 32);
+      return true;
+    }
+  }
+  ChiakiHolepunchDeviceInfo *devices = NULL;
+  size_t count = 0;
+  if (psn_remote_fetch_devices(token, &devices, &count) != 0)
+    return false;
+  const char *name = host->registered_state ? host->registered_state->server_nickname : "";
+  const ChiakiHolepunchDeviceInfo *found = NULL;
+  size_t usable = 0;
+  for (size_t i = 0; i < count; i++) {
+    if (!devices[i].remoteplay_enabled)
+      continue;
+    usable++;
+    if (!found || strcmp(devices[i].device_name, name) == 0)
+      found = &devices[i];
+  }
+  const bool ok = found && (usable == 1 || strcmp(found->device_name, name) == 0);
+  if (ok)
+    memcpy(uid, found->device_uid, 32);
+  LOGD("PSN remote: console id asked for now: consoles=%u usable=%u found=%d", (unsigned)count,
+       (unsigned)usable, ok ? 1 : 0);
+  chiaki_holepunch_free_device_list(&devices);
+  return ok;
+}
+#endif
+
+void psn_remote_cancel_prepare(void) {
+#if CHIAKI_CAN_USE_HOLEPUNCH
+  preparing_lock();
+  if (s_preparing)
+    chiaki_holepunch_main_thread_cancel(s_preparing, false);
+  __sync_lock_release(&s_preparing_lock);
+#endif
+}
+
+int psn_remote_wait_seconds(void) {
+#if CHIAKI_CAN_USE_HOLEPUNCH
+  const time_t now = time(NULL);
+  if (now == (time_t)-1 || (uint64_t)now >= s_ws_retry_not_before_unix)
+    return 0;
+  return (int)(s_ws_retry_not_before_unix - (uint64_t)now);
+#else
+  return 0;
+#endif
+}
+
 int psn_remote_prepare_connect_host(VitaChiakiHost *host
 #if CHIAKI_CAN_USE_HOLEPUNCH
                                     ,
                                     ChiakiHolepunchSession *out_session
 #endif
 ) {
+  g_psn_remote_outcome = ROUTE_PSN_FAILED;
   if (!host) {
     LOGE("PSN remote prepare failed: missing host");
     psn_remote_set_error("Missing selected PSN host.");
@@ -287,29 +379,31 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
   }
   *out_session = NULL;
 
-  /* Check host/token validity before the Sony rate-limit gate so a missing
+  /* Check token and console validity before the Sony rate-limit gate so a missing
    * device UID or an expired/unrefreshable OAuth token surfaces its own
    * actionable error instead of being masked by a stale "Sony rate limit"
    * message from an unrelated prior 403 (optional fix from GH #204 review). */
-  if (psn_uid_is_zero(host->psn_device_uid)) {
-    LOGE("PSN remote prepare failed: missing PSN device UID");
-    psn_remote_set_error(
-        "Selected PSN host is missing device identity. Refresh the PSN host list.");
-    return 1;
-  }
-
   uint64_t now_unix = (uint64_t)time(NULL);
   if (!psn_auth_token_is_valid(now_unix) && !psn_auth_refresh_token_if_needed(now_unix, false)) {
     LOGE("PSN remote prepare failed: OAuth token invalid and refresh failed");
-    psn_remote_set_error("PSN session expired. Re-authenticate in Profile.");
+    psn_remote_fail(ROUTE_NOT_SIGNED_IN,
+                    "Your PlayStation sign-in expired. Sign in again in Settings, Account.");
     return 1;
   }
   const char *token = psn_auth_access_token();
   if (!token || !token[0]) {
     LOGE("PSN remote prepare failed: missing OAuth access token");
-    psn_remote_set_error("Missing PSN access token. Re-authenticate in Profile.");
+    psn_remote_fail(ROUTE_NOT_SIGNED_IN, "Sign in to PlayStation again in Settings, Account.");
     return 1;
   }
+
+  uint8_t device_uid[32];
+  if (!find_console_uid(host, token, device_uid)) {
+    LOGE("PSN remote prepare failed: missing PSN device UID");
+    psn_remote_fail(ROUTE_PSN_NOT_LISTED, "This console is not on your PlayStation account.");
+    return 1;
+  }
+  token = psn_auth_access_token();
 
   /* time(NULL) failure (returns (time_t)-1) is treated as "cannot evaluate
    * the gate" and falls through without blocking the attempt, matching the
@@ -320,11 +414,10 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     if (now_unix_gate < s_ws_retry_not_before_unix) {
       uint64_t remaining_sec = s_ws_retry_not_before_unix - now_unix_gate;
       char message[160];
-      snprintf(message, sizeof(message),
-               "PSN cooldown active (Sony rate limit). Retry in %llu sec.",
+      snprintf(message, sizeof(message), "PlayStation asks to wait %llu s before another try.",
                (unsigned long long)remaining_sec);
       LOGE("PSN remote prepare failed: %s", message);
-      psn_remote_set_error(message);
+      psn_remote_fail(ROUTE_PSN_WAIT, message);
       return 1;
     }
   }
@@ -337,6 +430,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     psn_remote_set_error("Failed to initialize PSN remote session.");
     return 1;
   }
+  preparing_set(session);
 
   ChiakiErrorCode err = chiaki_holepunch_upnp_discover(session);
   if (err != CHIAKI_ERR_SUCCESS) {
@@ -344,6 +438,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     char msg[160];
     snprintf(msg, sizeof(msg), "UPnP discovery failed: %s", chiaki_error_string(err));
     psn_remote_set_error(msg);
+    preparing_set(NULL);
     chiaki_holepunch_session_discard(session);
     return 1;
   }
@@ -383,9 +478,9 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
          * promise a shorter or longer wait than PSN_WS_RETRY_GATE_MAX_SEC
          * actually enforces. */
         char message[160];
-        snprintf(message, sizeof(message),
-                 "PSN cloud connection was rejected by Sony. Retry in %ld sec.", wait_sec);
-        psn_remote_set_error(message);
+        snprintf(message, sizeof(message), "PlayStation asks to wait %ld s before another try.",
+                 wait_sec);
+        psn_remote_fail(ROUTE_PSN_WAIT, message);
       } else {
         psn_remote_set_error("PSN cloud connection was rejected by Sony.");
       }
@@ -394,6 +489,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     } else {
       psn_remote_set_error("Failed to create PSN remote session.");
     }
+    preparing_set(NULL);
     chiaki_holepunch_session_discard(session);
     return 1;
   }
@@ -404,6 +500,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("PSN remote prepare failed: create_offer: %s", chiaki_error_string(err));
     psn_remote_set_error("Failed to prepare PSN remote connection.");
+    preparing_set(NULL);
     chiaki_holepunch_session_fini(session);
     return 1;
   }
@@ -411,28 +508,43 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
   ChiakiHolepunchConsoleType console_type = chiaki_target_is_ps5(host->target)
                                                 ? CHIAKI_HOLEPUNCH_CONSOLE_TYPE_PS5
                                                 : CHIAKI_HOLEPUNCH_CONSOLE_TYPE_PS4;
-  err = chiaki_holepunch_session_start(session, host->psn_device_uid, console_type);
+  err = chiaki_holepunch_session_start(session, device_uid, console_type);
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("PSN remote prepare failed: session_start: %s", chiaki_error_string(err));
-    psn_remote_set_error("Failed to start PSN remote session.");
+    if (err == CHIAKI_ERR_TIMEOUT || err == CHIAKI_ERR_HOST_DOWN)
+      psn_remote_fail(ROUTE_NO_ANSWER, "Your PS5 did not answer over the Internet.");
+    else
+      psn_remote_set_error("Failed to start PSN remote session.");
+    preparing_set(NULL);
     chiaki_holepunch_session_fini(session);
     return 1;
   }
 
+  ui_connection_set_stage(UI_CONNECTION_STAGE_PSN_PUNCH_CTRL);
   err = chiaki_holepunch_session_punch_hole(session, CHIAKI_HOLEPUNCH_PORT_TYPE_CTRL);
+  /* VitaPlay 0.1.29: the console told PlayStation its public address, whether or not the punch
+   * went through. The direct link uses it (host_route.h). */
+  {
+    char console_addr[PSN_SELECTED_ADDR_SIZE] = {0};
+    chiaki_holepunch_session_get_console_public_addr(session, console_addr, sizeof(console_addr));
+    host_route_learn_address(host, console_addr);
+  }
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("PSN remote prepare failed: punch ctrl: %s", chiaki_error_string(err));
     /* VitaPlay 0.1.28 (docs/design/psn.md): say what went wrong in words the player can act on. */
     if (chiaki_holepunch_session_probe_failed(session))
-      psn_remote_set_error(
+      psn_remote_fail(
+          ROUTE_BLOCKED,
           "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's "
           "hotspot.");
     else if (err == CHIAKI_ERR_TIMEOUT)
-      psn_remote_set_error(
+      psn_remote_fail(
+          ROUTE_NO_ANSWER,
           "Your PS5 did not answer over the Internet. Check that it is on, or in rest mode with "
           "\"Stay connected to the Internet\" on.");
     else
       psn_remote_set_error("Failed to establish PSN control channel.");
+    preparing_set(NULL);
     chiaki_holepunch_session_fini(session);
     return 1;
   }
@@ -442,11 +554,13 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
   if (!selected_addr[0]) {
     LOGE("PSN remote prepare failed: holepunch did not return a host address");
     psn_remote_set_error("PSN holepunch did not return a host address.");
+    preparing_set(NULL);
     chiaki_holepunch_session_fini(session);
     return 1;
   }
   snprintf(context.stream.psn_selected_addr, PSN_SELECTED_ADDR_SIZE, "%s", selected_addr);
 
+  preparing_set(NULL);
   *out_session = session;
   psn_remote_set_error("");
   return 0;

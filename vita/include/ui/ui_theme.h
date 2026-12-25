@@ -125,9 +125,6 @@ static inline uint32_t ui_rgb_alpha(UiRgb c, uint8_t a) {
 #define UI_T28_SIZE 28
 #define UI_T28_LINE 32
 #define UI_T28_WEIGHT UI_WEIGHT_LIGHT
-#define UI_T40_SIZE 40
-#define UI_T40_LINE 48
-#define UI_T40_WEIGHT UI_WEIGHT_LIGHT
 /* The focused list title (#329): T20 metrics in Regular weight, so the row layout does not move. */
 #define UI_T20_REGULAR_SIZE UI_T20_SIZE
 #define UI_T20_REGULAR_LINE UI_T20_LINE
@@ -143,7 +140,6 @@ typedef enum ui_face_t {
   UI_FACE_T16,
   UI_FACE_T20,
   UI_FACE_T28,
-  UI_FACE_T40,
   UI_FACE_T20_REGULAR,
   UI_FACE_T18,
   UI_FACE_COUNT
@@ -329,7 +325,7 @@ typedef enum ui_face_t {
 /** Opacity of the Home layers (top bar, categories, list, detail) while the column is open. */
 #define UI_OPTS_BEHIND_PCT 20
 /** Most rows the column holds (Connect, Connect via, Re-pair, and room for Change icon). */
-#define UI_OPTS_MAX_ROWS 4
+#define UI_OPTS_MAX_ROWS 6
 /** Bytes kept of the console name shown as the column's title. */
 #define UI_OPTS_NAME_MAX 64
 
@@ -343,6 +339,10 @@ typedef enum ui_face_t {
 #define UI_POPUP_X 256
 #define UI_POPUP_W 448
 #define UI_POPUP_PAD 16
+/* VitaPlay 0.1.29: the card with a table (ui_popup.h): 544 wide, rows of 32. */
+#define UI_POPUP_WIDE_W 544
+#define UI_POPUP_ROW_H 32
+#define UI_POPUP_MAX_ROWS 3
 #define UI_POPUP_S_Y 144
 #define UI_POPUP_S_H 256
 #define UI_POPUP_M_Y 96
@@ -356,6 +356,7 @@ typedef enum ui_face_t {
 /** Space between the last header line (title or subtitle) and the body. */
 #define UI_POPUP_BODY_GAP 8
 #define UI_POPUP_BODY_LINES 3
+#define UI_POPUP_LONG_LINES 7 /* 0.1.29: what a new version brings */
 /** FIT: space between the body and the buttons. */
 #define UI_POPUP_FIT_GAP 28
 #define UI_POPUP_BUTTON_GAP 16
@@ -419,6 +420,7 @@ typedef enum ui_face_t {
 #define UI_SHAPE_H_BAR_LARGE 56
 #define UI_SHAPE_H_BUTTON 48
 #define UI_SHAPE_H_PILL 32
+#define UI_SHAPE_H_ALERT 40 /* 0.1.29: the alerts over the game */
 #define UI_SHAPE_H_TRACK 24
 
 /* ============================================================================
@@ -427,11 +429,6 @@ typedef enum ui_face_t {
 
 #define UI_PILL_H UI_SHAPE_H_PILL
 #define UI_PILL_PAD UI_S2
-#define UI_PILL_DOT_R 6
-#define UI_PILL_DOT_GAP UI_S1
-/** The unstable pill pulses its opacity between 100% and UI_PILL_PULSE_MIN_PCT over this period. */
-#define UI_PILL_PULSE_MS 1400
-#define UI_PILL_PULSE_MIN_PCT 55
 /** Space either side of a button glyph drawn inside a plain pill's label. */
 #define UI_PILL_GLYPH_MARGIN 2
 
@@ -513,26 +510,8 @@ typedef enum ui_face_t {
 /** Gap between the two badges of the combined L R glyph. */
 #define UI_HINT_LR_GAP 4
 #define UI_HINT_DIM_PCT 45
-/** Right slot reserved for the Network Unstable pill. */
-#define UI_HINT_ALERT_W 200
-/** Hints never run closer than this to the alert slot. */
-#define UI_HINT_ALERT_GAP UI_S2
 /** The most hints one row can hold. */
 #define UI_HINT_MAX_ITEMS 8
-
-/* ============================================================================
- * Type logo (ui_type_logo.c): "PS5" or "PS4" in Poppins 40 (UI_FACE_T40), centred on its ink.
- * ============================================================================ */
-
-/* Height of Poppins' capitals and figures at 40 px (cap height 0.70 em), above the baseline. */
-#define UI_LOGO_CAP_H 28
-/* The figure's own size and how far it is tucked towards the S (VitaPlay 0.1.28, ui_type_logo.c):
- * measured on the 2x-baked atlas so its top and foot meet the capitals' and the S-to-figure gap
- * matches P-to-S. */
-#define UI_LOGO_FIG5_PX 38
-#define UI_LOGO_FIG4_PX 39
-#define UI_LOGO_FIG5_TUCK 2
-#define UI_LOGO_FIG4_TUCK 0
 
 /* ============================================================================
  * C07 PageShell frame (ui_page_frame.c)
@@ -753,12 +732,11 @@ typedef enum ui_face_t {
  * intro) and lasts UI_SPLASH_DISSOLVE_MS. Measured from D: Home starts to show
  * UI_SPLASH_UI_START_MS later, reaches full opacity after another UI_SPLASH_UI_FADE_MS, and only
  * then takes input. */
-#define UI_SPLASH_LOGO_IN_MS 300.0f
-#define UI_SPLASH_LOGO_SCALE_START 0.97f
-#define UI_SPLASH_MIN_HOLD_MS 1600.0f
-#define UI_SPLASH_DISSOLVE_MS 450.0f
+#define UI_SPLASH_LOGO_IN_MS 200.0f
+#define UI_SPLASH_MIN_HOLD_MS 700.0f /* 0.1.29: was 1600, longer than the loading */
+#define UI_SPLASH_DISSOLVE_MS 300.0f
 #define UI_SPLASH_UI_START_MS 0.0f
-#define UI_SPLASH_UI_FADE_MS 450.0f
+#define UI_SPLASH_UI_FADE_MS 300.0f
 
 /** Depth of the splash's vertices (vita2d draws 2D shapes at z = 0.5). */
 #define UI_SPLASH_Z 0.5f
@@ -935,6 +913,20 @@ typedef enum ui_face_t {
 #define UI_CN_STEPS_Y 192
 #define UI_CN_STEP_PITCH 32
 #define UI_CN_BAR_W 512
+#define UI_CN_TIP_Y 376
+#define UI_CN_TIP_H 72
+/* The passcode's card (ui_passcode.c, VitaPlay 0.1.29, mock-up 07). */
+#define UI_PC_X 256
+#define UI_PC_Y 132
+#define UI_PC_W 448
+#define UI_PC_H 280
+#define UI_PC_TEXT_X 328
+#define UI_PC_BOX_Y 252
+#define UI_PC_BOX_W 48
+#define UI_PC_BOX_H 56
+#define UI_PC_BOX_PITCH 64
+#define UI_PC_BTN_W 120
+#define UI_PC_BTN_Y 340
 /* VitaPlay Reconnecting screen (ui_reconnecting.c): one centred card. */
 #define UI_RC_CARD_W 440
 #define UI_RC_CARD_H 128

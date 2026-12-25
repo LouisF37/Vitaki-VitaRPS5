@@ -2,8 +2,8 @@
  * @file ui_console_cards.c
  * @brief Console card rendering and state management
  *
- * Data source for the Home console list: host mapping, the cached/sorted/filtered
- * console list, the selected console, and the console filter. Drawing lives in
+ * Data source for the Home console list: host mapping, the cached and sorted console list and the
+ * selected console. Drawing lives in
  * ui_home.c / ui_xmb_list.c.
  */
 
@@ -18,10 +18,9 @@
 #include "ui/ui_console_rows.h"
 #include "ui/ui_console_status.h"
 #include "ui/ui_text.h"
-#include "ui/ui_filter_keyboard.h"
 #include "context.h"
 #include "host.h"
-#include "psn_auth.h"
+#include "host_route.h"
 
 // ============================================================================
 // Local State
@@ -32,9 +31,6 @@ static int selected_console_index = 0;
 
 /** Console card cache to prevent flickering during discovery updates */
 static ConsoleCardCache card_cache = {0};
-
-/** Consoles known before the filter is applied (the "M" of "N found of M"). */
-static int total_console_count = 0;
 
 /** Set by ui_cards_mark_dirty() (called from host_storage.c/discovery.c/psn_remote.c on host
  * removal) to force the next ui_cards_update_cache() call to bypass the throttle. Writers just
@@ -48,41 +44,28 @@ static int total_console_count = 0;
 static volatile bool cards_dirty = false;
 
 // ============================================================================
-// Filter State
-// ============================================================================
-
-#define FILTER_MAX_LEN (UI_FILTER_TEXT_MAX - 1)
-static char filter_text[FILTER_MAX_LEN + 1] = {0};
-static int filter_len = 0;
-static bool filter_active = false;
-
-/** Title of the system keyboard the Home filter opens. */
-static const char FILTER_KEYBOARD_TITLE[] = "Filter Consoles";
-
-// ============================================================================
 // Initialization
 // ============================================================================
 
 void ui_cards_init(void) {
   selected_console_index = 0;
   memset(&card_cache, 0, sizeof(card_cache));
-  total_console_count = 0;
   cards_dirty = false;
-  /* Reset filter state */
-  filter_text[0] = '\0';
-  filter_len = 0;
-  filter_active = false;
 }
 
 // ============================================================================
 // Host Mapping
 // ============================================================================
 
-UiConsoleState ui_cards_classify(const ConsoleCardInfo *card, bool token_ok, bool cooldown,
+bool ui_cards_reachable_away(const ConsoleCardInfo *card) {
+  return card->is_away && (card->is_saved || host_route_reachable_away(card->host));
+}
+
+UiConsoleState ui_cards_classify(const ConsoleCardInfo *card, bool cooldown,
                                  UiConsoleMessage message) {
   return ui_console_classify(card->is_registered, card->is_discovered,
                              card->state == CONSOLE_CARD_STATE_STANDBY,
-                             card->has_internet && token_ok, cooldown, message);
+                             ui_cards_reachable_away(card), cooldown, message);
 }
 
 UiConsoleMessage ui_cards_message(const ConsoleCardInfo *card) {
@@ -99,33 +82,17 @@ void ui_cards_map_host(VitaChiakiHost *host, ConsoleCardInfo *card) {
 
   bool discovered = (host->type & DISCOVERED) && (host->discovery_state);
   bool registered = host->type & REGISTERED;
-  bool psn_remote = host->source == VITA_HOST_SOURCE_PSN_REMOTE;
   bool at_rest =
       discovered && host->discovery_state_snapshot == CHIAKI_DISCOVERY_HOST_STATE_STANDBY;
 
   /* Read only the inline snapshot fields the discovery thread snprintf's in place --
    * never discovery_state->host_name/host_addr or registered_state->server_nickname,
    * which are upstream heap structs another thread can free/re-strdup concurrently. */
-  if (host->display_name[0] || host->hostname[0]) {
-    snprintf(card->name, sizeof(card->name), "%s",
-             host->display_name[0] ? host->display_name : host->hostname);
-    /* A PSN host's hostname is its console name, not an address: show the seed's last known
-     * address, or nothing (the detail panel then says "Unknown"). */
-    snprintf(card->ip_address, sizeof(card->ip_address), "%s",
-             psn_remote ? host->display_address : host->hostname);
-  } else {
-    snprintf(card->name, sizeof(card->name), "%s", "Unknown");
-    card->ip_address[0] = '\0';
-  }
+  const char *label = host_label(host);
+  snprintf(card->name, sizeof(card->name), "%s", label[0] ? label : "Unknown");
+  snprintf(card->ip_address, sizeof(card->ip_address), "%s", host->hostname);
 
-  // Map host state to console state
-  if (psn_remote && registered) {
-    card->status = 0;  // Available
-    card->state = CONSOLE_CARD_STATE_READY;
-  } else if (psn_remote) {
-    card->status = 1;  // Unavailable (not registered)
-    card->state = CONSOLE_CARD_STATE_UNKNOWN;
-  } else if (discovered && !at_rest) {
+  if (discovered && !at_rest) {
     card->status = 0;  // Available
     card->state = CONSOLE_CARD_STATE_READY;
   } else if (at_rest) {
@@ -139,7 +106,8 @@ void ui_cards_map_host(VitaChiakiHost *host, ConsoleCardInfo *card) {
   card->is_registered = registered;
   card->is_discovered = discovered;
   card->host = host;
-  card->has_internet = host->psn_remote_available;
+  card->is_away = !discovered;
+  card->is_saved = !discovered && (host->type & MANUALLY_ADDED) && host->hostname[0];
 }
 
 // ============================================================================
@@ -177,35 +145,28 @@ void ui_cards_update_cache(bool force_update) {
     return;
   }
 
-  /* Count current valid hosts and apply filter */
+  /* Count current valid hosts */
   int num_hosts = 0;
-  int num_known = 0;
   ConsoleCardInfo temp_cards[MAX_CONTEXT_HOSTS];
 
   for (int i = 0; i < MAX_CONTEXT_HOSTS; i++) {
-    if (context.hosts[i]) {
+    /* The entries of the PlayStation list are only read for their id (psn_remote.c): the console's
+     * own card, below, stands for it. */
+    if (context.hosts[i] && context.hosts[i]->source != VITA_HOST_SOURCE_PSN_REMOTE) {
       ConsoleCardInfo temp = {0};
       ui_cards_map_host(context.hosts[i], &temp);
       /* Home lists paired consoles only; unpaired ones live in the Pair new device popup. */
       if (!temp.is_registered)
         continue;
-      num_known++;
-      /* Apply filter if active */
-      if (filter_active && filter_len > 0) {
-        if (!ui_console_matches_filter(temp.name, temp.ip_address, filter_text))
-          continue;
-      }
       temp_cards[num_hosts] = temp;
       num_hosts++;
     }
   }
 
-  /* VitaPlay beta 3: a paired console that nothing lists (away from home, not signed in to PSN, or
-   * the PSN list not in yet) still shows, as "Not on this network", so Home never says "No console
-   * yet" for a Vita that has one. 0.1.27: a card is listed already when one has its MAC or its
-   * name, so an old registration of a console found under the same name, or a second registration
-   * of the same name, adds no card (0.1.26 showed two "Not found" beside the real one).
-   */
+  /* A paired console that is not on this network has its card too, so Home never says "No console
+   * yet" for a Vita that has one. A card is listed already when one has its MAC or its name, so an
+   * old registration of a console found under the same name, or a second registration of the same
+   * name, adds no card (0.1.26 showed two "Not found" beside the real one). */
   for (size_t r = 0; r < context.config.num_registered_hosts && num_hosts < MAX_CONTEXT_HOSTS;
        r++) {
     VitaChiakiHost *reg = context.config.registered_hosts[r];
@@ -223,16 +184,7 @@ void ui_cards_update_cache(bool force_update) {
     }
     if (listed)
       continue;
-    num_known++;
-    if (filter_active && filter_len > 0 &&
-        !ui_console_matches_filter(temp.name, temp.ip_address, filter_text))
-      continue;
     temp.is_registered = true;
-    temp.is_discovered = false;
-    temp.has_internet = false;
-    temp.is_away = true;
-    temp.state = CONSOLE_CARD_STATE_UNKNOWN;
-    temp.status = 1;
     temp_cards[num_hosts++] = temp;
   }
 
@@ -248,16 +200,15 @@ void ui_cards_update_cache(bool force_update) {
     temp_cards[j + 1] = key;
   }
 
-  /* Update cache — allow 0 results when filter is active (to show "no matches"), or when
+  /* Update cache — allow 0 results when
    * this rebuild was explicitly requested (force_update) or triggered by a dirty-flagged
    * host removal (was_dirty). Without those two, a removal that empties the list would hit
    * neither condition below, so the write (and last_update_time) would be skipped and the
    * stale, now-empty-list-worthy cache would keep re-triggering a rebuild every frame
    * instead of converging. Bare `num_hosts > 0` stays as the unforced throttle path so
    * ordinary polling doesn't flicker the grid to empty on a transient zero-host read. */
-  if (num_hosts > 0 || filter_active || force_update || was_dirty) {
+  if (num_hosts > 0 || force_update || was_dirty) {
     card_cache.num_cards = num_hosts;
-    total_console_count = num_known;
     if (num_hosts > 0)
       memcpy(card_cache.cards, temp_cards, sizeof(ConsoleCardInfo) * num_hosts);
     card_cache.last_update_time = current_time;
@@ -269,77 +220,6 @@ void ui_cards_update_cache(bool force_update) {
       selected_console_index = card_cache.num_cards - 1;
     }
   }
-}
-
-// ============================================================================
-// Filter IME Dialog
-// ============================================================================
-
-/**
- * ui_cards_clear_filter() - Drop the filter text and show every console again.
- */
-void ui_cards_clear_filter(void) {
-  filter_text[0] = '\0';
-  filter_len = 0;
-  filter_active = false;
-  ui_cards_update_cache(true);
-}
-
-/**
- * ui_cards_edit_filter() - Open the system keyboard with the current filter text prefilled.
- *
- * Done with empty text clears the filter; Cancel leaves it as it was (see the poll below).
- */
-void ui_cards_edit_filter(void) {
-  ui_filter_keyboard_open(FILTER_KEYBOARD_TITLE, filter_text);
-}
-
-/**
- * ui_cards_open_filter() - Start shortcut: clear an active filter, otherwise open the keyboard.
- */
-void ui_cards_open_filter(void) {
-  if (ui_filter_keyboard_running())
-    return;
-  if (filter_active)
-    ui_cards_clear_filter();
-  else
-    ui_cards_edit_filter();
-}
-
-/**
- * ui_cards_poll_filter_ime() - Poll IME dialog state
- *
- * Call each frame to check for user input completion.
- * Handles Enter (confirm) and Cancel/Close (discard) actions.
- */
-void ui_cards_poll_filter_ime(void) {
-  char typed[UI_FILTER_TEXT_MAX];
-  const UiFilterKeyboardResult result = ui_filter_keyboard_poll(typed, sizeof(typed));
-  if (result != UI_FILTER_KB_DONE && result != UI_FILTER_KB_CANCEL)
-    return;
-
-  /* Done applies the typed text (empty clears the filter); Cancel keeps the filter as it was. */
-  if (result == UI_FILTER_KB_DONE) {
-    snprintf(filter_text, sizeof(filter_text), "%s", typed);
-    filter_len = (int)strlen(filter_text);
-    filter_active = (filter_len > 0);
-  }
-
-  /* Force cache refresh to apply filter */
-  ui_cards_update_cache(true);
-  /* Clamp selection */
-  if (selected_console_index >= card_cache.num_cards && card_cache.num_cards > 0) {
-    selected_console_index = card_cache.num_cards - 1;
-  }
-}
-
-/**
- * ui_cards_is_filter_active() - Check if filter is active
- *
- * Returns: true if console filter is currently applied
- */
-bool ui_cards_is_filter_active(void) {
-  return filter_active;
 }
 
 // ============================================================================
@@ -370,12 +250,4 @@ ConsoleCardInfo *ui_cards_get_card(int index) {
   if (index < 0 || index >= card_cache.num_cards)
     return NULL;
   return &card_cache.cards[index];
-}
-
-int ui_cards_get_total_count(void) {
-  return total_console_count;
-}
-
-const char *ui_cards_get_filter_text(void) {
-  return filter_text;
 }

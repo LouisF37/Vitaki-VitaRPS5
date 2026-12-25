@@ -110,7 +110,13 @@ void ui_options_column_draw(const UiOptionsColumn *col) {
   for (int i = 0; i < col->count; i++) {
     UiRect r = col->row_visible[i];
     r.x += dx;
-    ui_kit_row(r, col->rows[i].label, NULL, UI_KIT_ROW_ACTION, false, i == col->focus,
+    if (col->rows[i].danger) {
+      ui_kit_card(r, i == col->focus);
+      ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_HM_ROW_PAD, r.y, r.h, UI_ERR,
+                                   col->rows[i].label);
+      continue;
+    }
+    ui_kit_row(r, col->rows[i].label, col->rows[i].value, UI_KIT_ROW_ACTION, false, i == col->focus,
                col->rows[i].disabled);
   }
 }

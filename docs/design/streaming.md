@@ -918,6 +918,8 @@ The contents follow the audit of chiaki-ng, VitaRPS5 and the logs of 14 to 22/12
 
 ### 15.4 Smooth Late Draw
 
+*Repaired in 0.1.29: see 16.1. The figure of 1.5 ms below was the fault.*
+
 **Why.** In Smooth the swap waits for the vertical blank, vita2d has three buffers and two pending swaps, and the UI thread claims the next picture as soon as the previous swap returns. In the logs of 22/12 the display queue ran two deep for 80 to 91 % of pictures, so a picture waited about 31 ms between its swap (where Real delay stopped, before 15.6) and the screen; the model (refresh number at the swap, one queued swap shown per vblank) matched the logs within 2.1 to 2.6 ms (median). Simulated on six sequences of those logs, claiming each picture about 7 ms before the vblank that shows it, with Smooth Catch-up after 2 s instead of 20 refreshes, gave 58 to 63 ms from first packet to screen against 75 to 81 today, with the same number of pauses of 50 ms or more.
 
 **What it does** (`vita_video_late_draw_pass()`, `video.c`, called by the UI loop in Smooth with the switch on, `ui.c`). One pass per refresh: wait for the vblank (`sceDisplayWaitVblankStart()`), sleep until `LATE_DRAW_MARGIN_US` = 7 ms before the next one, then claim the oldest waiting picture and draw it (`vita_video_render_latest_frame()`, unchanged); a picture not ready then is drawn as soon as it is, polling every 1 ms, until `LATE_DRAW_LAST_CALL_US` = 1.5 ms before the vblank. A swap that misses its vblank is shown at the next and the pass after waits for that one, so the queue does not stay deeper. Smooth Catch-up's limit becomes `SMOOTH_BACKLOG_LIMIT_LATE` = 120 claims (2 s). Totals at stream stop: `late_draw_passes=N late_draw_empty=N` on `DISPLAY/MODE totals` (passes with no picture to draw).
@@ -941,3 +943,64 @@ Faster Internet Connect, the control channel that survives bad packets and lost 
 **Why** (chiaki-ng bfbb296, c938844, bc397a7, 698e0ec). Presses and releases go in feedback history packets, once, over UDP with no acknowledgement; the sticks go in state packets, resent every 200 ms at most. Each history packet carries the last events, but its header said 0 in the byte where the console expects the event count less one, so the console takes only the newest event: a lost packet loses its event for good, and a lost release leaves the button held until it is pressed again.
 
 **What it does** (`feedbacksender.c`, `chiaki_takion_send_feedback_history_count()`, `takion.c`). With the switch on (`ChiakiFeedbackSender.resend_inputs_live`, read live): the header carries the event count less one; every event still takes the next sequence number (VitaPlay sends one packet per event), so the console applies the events it has not applied; after each packet the buffer keeps the 8 newest events (`FEEDBACK_HISTORY_RESEND_EVENT_COUNT`); the touchpad's events go before the buttons', so a touchpad click lands where the finger is; and while nothing new comes, the last packet is sent again with its own number at +20, 50, 100 and 200 ms (a resend changes nothing unless the original was lost; at most 4 small packets per input change). A wake made only for a resend sends no state packet before the usual 200 ms. Off, everything is as before.
+
+## 16. VitaPlay 0.1.29: late draw repaired, repeated pictures, alerts, lighter log
+
+Every new behaviour is a switch, off by default, on the page Settings > Advanced > Test options (config names in brackets). The setting names changed with this version; the code and the config file keep the old ones: Quality Preset is now *Quality*, FPS Target *Frame rate*, Latency Mode *Bitrate at home*, Away Bitrate *Bitrate away*, Display Mode *Display* (its value Current is now *As VitaRPS5*).
+
+### 16.1 Smooth late draw, repaired (`smooth_late_draw`)
+
+**What was wrong.** Two things, found by reading 15.4's code against the logs, before anyone had played with it.
+
+- The last call was 1.5 ms before the vblank, but drawing and swapping a picture takes 4.0 to 4.4 ms (median to 99 %, 6.4 at most). A picture claimed between 4.4 and 1.5 ms before the vblank missed it, was shown a refresh later, and pushed the next one: the queue the pass is meant to empty filled again.
+- With the usual decoder the claim takes the decoder's lock, which the decode thread holds for a whole decode. The pass then woke up on time and drew late.
+
+**What it does now** (`video.c`). `LATE_DRAW_LAST_CALL_US` is 5 ms; and the pass is taken only while the two-step decoder runs (`vita_video_late_draw_possible()`), which releases the lock between its reads (15.5). Otherwise *Smooth* draws as if the switch were off.
+
+**Simulated** on the pictures of three recorded sessions (decoder output times and vblank phase of the log; first packet to screen, median; pauses of 50 ms or more a minute). Not measured on a Vita yet.
+
+| Session | As logged | Late draw | Late draw and 16.2 |
+|---|---|---|---|
+| A | 81.2 ms · 6.3 | 64.5 ms · 8.7 | 52.5 ms · 22.8 |
+| B | - | 59.6 ms · 3.1 | 50.1 ms · 6.0 |
+| C | - | 66.0 ms · 8.1 | 53.2 ms · 17.0 |
+
+**How to judge it**: A-B-A, ten minutes each. `PIPE/LATENCY` for the delay, `late_draw_passes` and `late_draw_empty` of `DISPLAY/MODE totals`, and the pauses in the `V|` records.
+
+### 16.2 Skip repeated pictures (`skip_repeats`)
+
+**Why.** The PS5 always sends the frame rate it was asked for. A game that runs at 30 fps is sent at 60 as pairs: a new picture, then the same one again, three to ten times smaller. In *Smooth* the copies wait in the same queue as the new pictures and are shown one refresh each, so a queue that has grown by two pictures stays two refreshes late although half of what waits says nothing new. *Smooth catch-up* only drops one picture every 20 refreshes of backlog, and it may drop a new one.
+
+**What it does.** `repeat_detect.c` (pure, `test/repeat_detect_tests.c`) says which pictures repeat, from their sizes alone: a side of the pair is called a repeat only once the sizes have alternated for a while, so a 60 fps game is left alone. The receive thread writes the answer in a ring of 64 words, one per picture number. At the claim, once two pictures or more have waited 12 claims in a row (`SKIP_REPEATS_LIMIT`), the oldest waiting repeat is taken out. `repeats_skipped=` on `DISPLAY/MODE totals`.
+
+**The price** (table above): in a 30 fps game every new picture then stays on the screen for one refresh or three instead of two, so the motion is less even: two to two and a half times as many pauses of 50 ms. This is why it is a switch of its own and not a part of 16.1.
+
+### 16.3 Alerts in plain words (`stream_alert.c`)
+
+"Network Unstable" said the same thing whatever happened. Once a second, `stream_alerts_tick()` (pure, `test/stream_alert_tests.c`) looks at what the stream knows and gives at most one cause:
+
+| Alert | When |
+|---|---|
+| Battery at 15 %, then 5 % | not charging; also with the network alerts off |
+| Weak Wi-Fi | pictures lost, signal under 50 % |
+| Slow Internet | pictures lost over the Internet, signal fine |
+| Busy Wi-Fi | pictures lost at home, signal fine |
+| Your console is late | nothing lost, and ten pictures a second or more missing for 5 s |
+| Lowered picture | the console's bitrate stayed low (14.3's rule); says how to restore it |
+
+It stays 6 s, and the same one does not come back within a minute. *Alerts during the game* (Settings > On screen, config `show_network_indicator`, on) turns the network ones off. `video_overlay.c` draws the pill at (24, 472), 40 px high.
+
+### 16.4 The log: duplicates counted, and the processor
+
+- **Duplicate units.** Over a repeated Wi-Fi frame, the core wrote one warning per packet received twice: up to a third of the lines of a session. `ChiakiFrameProcessor.duplicate_units` counts them instead, and the `S|` record gives the total (`duplicates=`).
+- **Processor.** `S|` has `cpu=a,b,c,d`: how busy each core was in the last second, in percent, from the system's own idle clocks (`sceKernelGetSystemInfo()`), -1 when not known. Cores 0 to 2 are the application's. It answers the question every idea of optimisation starts from: which core has nothing left.
+
+### 16.5 Bitrates of 15 and 20 Mbit/s
+
+Two more steps of *Bitrate at home* (`VITA_LATENCY_MODE_EXTREME_15` and `_20`, `latency_mode.h`), for the squares of dark scenes. *Bitrate away* stops at 10, and its *Auto* never asks more than 10. Whether the Vita's Wi-Fi and decoder hold them, and whether the PS5 grants them, is what the test must say: `PIPE/CONSOLE` gives the bitrate it aims at.
+
+### 16.6 The stream menu and the passcode
+
+- **PS button and Touchpad click** in the stream menu press the button for 120 ms on the console, through the input thread (`host_input.c`), and close the menu.
+- **While the Vita's keyboard is open** (*Keyboard for the PS5*, `console_keyboard`; `stream_keyboard.c`), the game receives nothing from the pad. The console's messages come on the control thread with its lock held: they are only noted there, and the UI thread opens the keyboard and answers. The system draws the keyboard into the picture about to be shown (`stream_keyboard_before_swap()`). `ctrl.c` asserted that the lengths in these messages were right; it checks them now.
+- **Passcode of a PS5 profile**: `CHIAKI_EVENT_LOGIN_PIN_REQUEST` had no handler on the Vita, so the session waited for ever. `ui_passcode.c` asks for the four digits, on *Connecting* or on *Reconnecting*, and sends them from the UI thread. They are kept in memory until the player is back on Home, so that a relaunch does not ask again, and never written.

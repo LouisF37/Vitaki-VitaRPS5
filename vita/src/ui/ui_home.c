@@ -30,10 +30,13 @@
 #include "context.h"
 #include "host.h"
 #include "host_input.h"
+#include "host_route.h"
+#include "launch_request.h"
 #include "psn_auth.h"
-#include "psn_background_refresh.h"
 #include "session_history.h"
+#include "update_check.h"
 #include "version.h"
+#include "vita_radio.h"
 #include "ui/home_nav.h"
 #include "ui/ui_background.h"
 #include "ui/ui_component.h"
@@ -47,6 +50,7 @@
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
 #include "ui/ui_kit.h"
+#include "ui/ui_log_share.h"
 #include "ui/ui_mic.h"
 #include "ui/ui_motion.h"
 #include "ui/ui_pair_hosts.h"
@@ -61,6 +65,7 @@
 #include "ui/ui_toast.h"
 #include "ui/ui_top_bar.h"
 #include "ui/ui_type_logo.h"
+#include "ui/ui_update.h"
 
 /* ============================================================================
  * Sections and copy
@@ -71,7 +76,8 @@ static const char *const SECTION_LABELS[HOME_SEC_COUNT] = {"Consoles", "Sessions
 static const char *const SECTION_ICONS[HOME_SEC_COUNT] = {
     "nav_consoles", "nav_sessions", "nav_controller", "nav_settings", "nav_help", "nav_quit"};
 
-/* Help: six topics, each a few numbered steps (a head and a line) or, for About, plain lines. */
+/* Help: a few topics, each up to four numbered steps (a head and a line) or, for About, plain
+ * lines. */
 typedef struct {
   const char *head;
   const char *text;
@@ -83,43 +89,49 @@ typedef struct {
   int count;
 } HelpTopic;
 
-#define HELP_COUNT 6
-#define HELP_ABOUT 5
+#define HELP_COUNT 7
+#define HELP_ABOUT 6
 static const HelpTopic HELP[HELP_COUNT] = {
     {"Getting started",
      {{"Pair once", "Consoles, Add console, then Link Device on the PS5."},
-      {"Connect", "Choose your console and press Cross."},
+      {"Connect", "Choose your console and press Cross. VitaPlay finds the way."},
       {"Stream menu", "L + R + Start, or three fingers on the screen."},
       {"Quit a stream", "Stream menu, Quit stream."}},
      4},
     {"Play away from home",
      {{"Sign in once", "Settings, Account, PlayStation Network."},
       {"Before you leave", "PS5 in rest mode, with \"Stay connected to the Internet\" on."},
-      {"Away", "Your PS5 shows \"Internet\": press Connect."},
-      {"If the picture freezes", "Lower Away Bitrate one step."}},
+      {"Away", "Press Connect, as at home. The first time takes up to a minute."},
+      {"If the picture freezes", "Lower Bitrate away one step."}},
+     4},
+    {"Open your box's ports",
+     {{"Why", "Some Wi-Fi block PlayStation's way in. A direct link gets past most of them."},
+      {"Fix the address", "On your box, give the PS5 a fixed local address."},
+      {"Forward to the PS5", "TCP 9295; UDP 9296, 9297, 9302 and 9303."},
+      {"Direct address", "Learned by itself, or typed in the console's Options."}},
      4},
     {"In-game controls",
-     {{"Stream menu", "L + R + Start, or three fingers on the front screen."},
+     {{"PS button", "Select + Start, or the stream menu."},
+      {"Touchpad", "The front screen; a tap clicks it. L2 and R2: the rear pad."},
       {"Microphone", "Hold L + R + Select to mute or unmute."},
-      {"Touch", "The front screen is the touchpad; the rear one gives L2 and R2."},
-      {"Your layout", "Settings, Controller, Edit Layout."}},
+      {"Your layout", "Controller, Edit layout."}},
      4},
     {"Picture and delay",
-     {{"540p", "The Vita's own screen: the sharpest and the fastest."},
-      {"Smooth", "Every picture, one per refresh. Lowest Latency: the newest at once."},
-      {"Statistics", "Stream menu: delay, bitrate, damaged pictures, Wi-Fi."},
-      {"Measure delay", "Stream menu, in a PS5 menu: press left or right."}},
+     {{"Profile", "Settings, Stream: one choice sets the five picture settings."},
+      {"540p", "The Vita's own screen: the sharpest and the fastest."},
+      {"Statistics", "Stream menu: pictures shown, delay, bitrate, Wi-Fi."},
+      {"Measure delay", "Stream menu, Tests, in a PS5 menu: press left or right."}},
      4},
     {"Troubleshooting",
-     {{"Freezes", "Come closer to the box; 5 GHz Wi-Fi; Bluetooth off."},
-      {"Picture got worse", "Stream menu, Relaunch now: full quality again."},
-      {"Console not found", "Same network, PS5 in rest mode, Remote Play on."},
-      {"Away from home", "Sign in to PSN in Settings, Account."}},
+     {{"Freezes", "Come closer to the box; turn Bluetooth and Wi-Fi power saving off."},
+      {"Picture got worse", "Stream menu, Restore full quality."},
+      {"Console not found", "Same network, PS5 on or in rest mode, Remote Play on."},
+      {"Ask for help", "Settings, Advanced, Send logs to a phone."}},
      4},
     {"About", {{0}}, 0},
 };
 static const char *const ABOUT_LINES[] = {
-    "VitaPlay " VITAPLAY_ABOUT_VERSION ", Remote Play for PS5 and PS4.",
+    "VitaPlay " VITAKI_FORK_VERSION_STRING ", Remote Play for PS5 and PS4.",
     "Built on Chiaki and Vitaki, with code from VitaRPS5 by Mauricio and its contributors.",
     "Free software, AGPL 3.0.",
     "Source: github.com/LouisF37/VitaPlay",
@@ -132,7 +144,6 @@ static const char HINT_ENTER[] = "Enter";
 static const char HINT_SECTIONS[] = "Sections";
 static const char HINT_BACK[] = "Back";
 static const char HINT_CONNECT[] = "Connect";
-static const char HINT_WAKE[] = "Wake";
 static const char HINT_PLEASE_WAIT[] = "Please wait";
 static const char HINT_QUICK[] = "Quick settings";
 static const char HINT_CONSOLE_OPTIONS[] = "Console options";
@@ -143,18 +154,14 @@ static const char HINT_DETAILS[] = "Details";
 static const char HINT_ADD[] = "Add console";
 static const char HINT_QUIT[] = "Quit";
 static const char HINT_SIGN_IN[] = "Sign in to PSN";
-static const char HINT_LOOK[] = "Look over the Internet";
 static const char BANNER_DEFAULT_REASON[] = "Connection interrupted";
 static const char NO_CONSOLE_TITLE[] = "No console yet";
 static const char NO_CONSOLE_TEXT[] =
     "Add your PS5 or PS4 to play. The Vita and the console must "
     "be on the same network.";
 static const char AWAY_TEXT_SIGNED_OUT[] =
-    "To play away from home, sign in to PlayStation Network once. The PS5 will then show up here "
-    "with Internet.";
-static const char AWAY_TEXT_SIGNED_IN[] =
-    "Not found on the Internet yet. Check that the PS5 is in rest mode and stays connected to the "
-    "Internet, then look again.";
+    "At home, check that it is on, or in rest mode. To play away from home, sign in to "
+    "PlayStation Network once.";
 static const char NO_SESSION_TEXT[] = "Your streams will show here.";
 static const char ADD_TITLE[] = "Add a console";
 static const char *const ADD_STEPS[3] = {"Find", "Pair", "Done"};
@@ -174,7 +181,7 @@ static const char ADD_TEXT_PAIR_PS4[] =
     "The PS4 shows a code: type it on the left. The Vita and the PS4 must be on the same network.";
 static const char ADD_SEARCHING[] = "Searching your network...";
 static const char ADD_NONE[] = "No console found yet. Is it on, on the same network?";
-static const char ADD_OFF[] = "Auto Discovery is off: enter the address instead.";
+static const char ADD_OFF[] = "Find consoles is off: enter the address instead.";
 static const char ADD_ENTER_IP[] = "Enter an IP address";
 static const char QUIT_ROW[] = "Quit VitaPlay";
 static const char QUIT_TEXT[] = "Close the app. Your settings are saved.";
@@ -194,7 +201,6 @@ static UiRect s_card_hit[UI_LIST_MAX_ITEMS + 1];
 static UiRect s_row_hit[HOME_NAV_MAX_ROWS];
 static int s_card_first = 0;
 static UiConsoleStatus s_status[UI_LIST_MAX_ITEMS];
-static bool s_internet[UI_LIST_MAX_ITEMS];
 static int s_console_count = 0;
 static uint64_t s_enter_us = 0;
 static int s_shown_section = -1;
@@ -228,7 +234,7 @@ static const char *s_wrap_card_src = NULL;
 static UiWrapped s_help_wrap[4];
 static int s_help_wrapped_topic = -1;
 
-static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn);
+static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route);
 
 /* ============================================================================
  * Setup
@@ -243,6 +249,7 @@ void ui_home_init(void) {
   s_plus = ui_load_png_linear("app0:/assets/icons/plus.png");
   home_nav_init(&s_nav);
   s_nav.zone = HOME_ZONE_CONTENT; /* the focus starts on Connect: one press of Cross plays */
+  ui_type_logo_init();
   ui_top_bar_init();
   ui_hint_row_init();
   ui_mic_init();
@@ -267,16 +274,14 @@ void ui_home_on_enter(void) {
  * ============================================================================ */
 
 static void classify_consoles(const VitaChiakiHost *cooldown) {
-  const bool token_ok = psn_auth_token_is_valid((uint64_t)time(NULL));
   s_console_count = ui_cards_get_count();
   if (s_console_count > UI_LIST_MAX_ITEMS)
     s_console_count = UI_LIST_MAX_ITEMS;
   for (int i = 0; i < s_console_count; i++) {
     const ConsoleCardInfo *card = ui_cards_get_card(i);
-    UiConsoleState st = ui_cards_classify(card, token_ok, cooldown && card->host == cooldown,
-                                          ui_cards_message(card));
+    UiConsoleState st =
+        ui_cards_classify(card, cooldown && card->host == cooldown, ui_cards_message(card));
     s_status[i] = st.status;
-    s_internet[i] = st.internet_route;
   }
 }
 
@@ -292,9 +297,10 @@ static const ConsoleCardInfo *selected_card(void) {
   return sel >= 0 ? ui_cards_get_card(sel) : NULL;
 }
 
-static bool card_is_away(int i) {
+/* The console is not on this network and nothing can reach it from here yet. */
+static bool out_of_reach(int i) {
   const ConsoleCardInfo *c = ui_cards_get_card(i);
-  return c && c->is_away;
+  return c && c->is_away && !ui_cards_reachable_away(c);
 }
 
 static uint32_t status_colour(UiConsoleStatus status) {
@@ -311,26 +317,29 @@ static uint32_t status_colour(UiConsoleStatus status) {
   }
 }
 
-/* The words of a console's state on Home: PlayStation's "Rest mode", and for a console nothing
- * lists, "Not on this network" on the large card and "Not here" on its small one, which has no
- * room for the long form (0.1.27: "Not found" said the console was lost). */
+/* The words of a console's state on Home: PlayStation's "Rest mode", and for a console nothing can
+ * reach, "Not on this network" on the large card and "Not here" on its small one, which has no room
+ * for the long form. */
 static const char *status_word(int i, bool hero) {
-  if (card_is_away(i))
+  if (out_of_reach(i))
     return hero ? "Not on this network" : "Not here";
   if (s_status[i] == UI_CONSOLE_STANDBY)
     return "Rest mode";
   return ui_console_status_label(s_status[i]);
 }
 
-static bool psn_signed_in(void) {
-  return psn_auth_token_is_valid((uint64_t)time(NULL));
+/* The way Connect goes, after the state of the large card: "Ready · Home network". */
+static const char *status_route(const ConsoleCardInfo *c, int i) {
+  if (out_of_reach(i))
+    return NULL;
+  if (!c->is_away)
+    return "Home network";
+  return c->is_saved ? "Saved address" : "Over the Internet";
 }
 
 static const char *connect_verb(int i) {
-  if (card_is_away(i))
-    return psn_signed_in() ? HINT_LOOK : HINT_SIGN_IN;
-  if (s_status[i] == UI_CONSOLE_STANDBY)
-    return HINT_WAKE;
+  if (out_of_reach(i))
+    return HINT_SIGN_IN;
   if (s_status[i] == UI_CONSOLE_COOLDOWN)
     return HINT_PLEASE_WAIT;
   return HINT_CONNECT;
@@ -343,13 +352,13 @@ static int listed_console_index(const VitaChiakiHost *host) {
   return -1;
 }
 
-static UIScreenType connect_console(VitaChiakiHost *host, bool force_psn) {
+static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route) {
   const int index = listed_console_index(host);
-  if (index < 0 || card_is_away(index))
+  if (index < 0)
     return UI_SCREEN_TYPE_MAIN;
   ui_cards_set_selected_index(index);
-  context.stream.force_psn_holepunch = force_psn;
-  return ui_screens_connect_host(host);
+  update_check_cancel(); /* the network is the connection's from here */
+  return ui_screens_connect_host(host, route);
 }
 
 static UiHomeOptionsTarget options_target(void) {
@@ -390,15 +399,8 @@ static void go_sign_in(void) {
   open_settings_tab(UI_SETTINGS_TAB_ACCOUNT);
 }
 
-static void look_over_internet(void) {
-  if (psn_background_refresh_begin(PSN_REFRESH_PROFILE, NULL))
-    ui_toast_show("Looking for your consoles over the Internet...", UI_TOAST_PLAIN);
-  else
-    ui_toast_show("Could not look over the Internet now", UI_TOAST_ERR);
-}
-
 static bool popup_open(void) {
-  return ui_home_options_popup_open() || ui_pair_ip_active();
+  return ui_home_options_popup_open() || ui_pair_ip_active() || ui_update_popup_open();
 }
 
 /* ============================================================================
@@ -511,19 +513,16 @@ static const VitaChiakiHost *cooldown_host(const char **banner_reason) {
  * Input
  * ============================================================================ */
 
-/** The primary button of the console card: connect, or for a console away, sign in or look. */
+/** The primary button of the console card: connect, or sign in when nothing can reach it. */
 static UIScreenType run_primary(int i) {
   const ConsoleCardInfo *card = ui_cards_get_card(i);
   if (!card)
     return UI_SCREEN_TYPE_MAIN;
-  if (card->is_away) {
-    if (psn_signed_in())
-      look_over_internet();
-    else
-      go_sign_in();
+  if (out_of_reach(i)) {
+    go_sign_in();
     return UI_SCREEN_TYPE_MAIN;
   }
-  return connect_console(card->host, false);
+  return connect_console(card->host, HOST_ROUTE_AUTO);
 }
 
 static UIScreenType activate(void) {
@@ -768,7 +767,7 @@ static UIScreenType settings_input(const UiInput *in) {
     return UI_SCREEN_TYPE_MAIN;
   }
   /* The side menu stays reachable by touch while the page has the focus. */
-  if (ui_touch_tap(in)) {
+  if (ui_touch_tap(in) && !ui_log_share_is_open()) {
     for (int i = 0; i < HOME_SEC_COUNT; i++) {
       if (ui_rect_contains(s_menu_hit[i], in->touch.x, in->touch.y)) {
         s_nav.section = (HomeSection)i;
@@ -796,7 +795,7 @@ static UIScreenType quick_input(const UiInput *in) {
       return sel >= 0 ? run_primary(sel) : UI_SCREEN_TYPE_MAIN;
     }
     case UI_QUICK_ALL_SETTINGS:
-      open_settings_tab(UI_SETTINGS_TAB_VIDEO);
+      open_settings_tab(UI_SETTINGS_TAB_STREAM);
       note_section_change();
       return UI_SCREEN_TYPE_MAIN;
     default:
@@ -807,6 +806,10 @@ static UIScreenType quick_input(const UiInput *in) {
 static UIScreenType update_input(const UiInput *in) {
   if (ui_pair_ip_active())
     return ui_pair_ip_input(in);
+  if (ui_update_popup_open()) {
+    ui_update_input(in);
+    return UI_SCREEN_TYPE_MAIN;
+  }
   if (ui_home_options_popup_open() || ui_home_options_column_open()) {
     const UiHomeOptionsTarget t = options_target();
     return ui_home_options_input(in, &t);
@@ -830,11 +833,9 @@ static void open_pending_failure(void) {
   if (!ui_connect_failure_take(&failure))
     return;
   const int i = listed_console_index(failure.host);
-  /* Use Internet: the console has an Internet route besides the local one that just failed. */
-  const ConsoleCardInfo *card = i >= 0 ? ui_cards_get_card(i) : NULL;
-  const bool internet =
-      card && card->has_internet && card->host && card->host->source != VITA_HOST_SOURCE_PSN_REMOTE;
-  ui_home_options_open_failure(&failure, i >= 0, internet);
+  if (i >= 0)
+    ui_cards_set_selected_index(i); /* Connect via, on the card, is about this console */
+  ui_home_options_open_failure(&failure, i >= 0);
 }
 
 /* ============================================================================
@@ -924,14 +925,19 @@ static void mbps_text(char *out, size_t size, int kbps) {
  * Draw: Consoles
  * ============================================================================ */
 
-static void draw_psn_chip(int dy) {
-  const PsnAuthState st = psn_auth_state((uint64_t)time(NULL));
+/* The chip at the right of the title, only when there is something to know: the sign-in under way
+ * or over, a setting of the Vita that harms the Wi-Fi. */
+static void draw_notice_chip(int dy) {
+  const char *text = NULL;
   if (psn_auth_device_login_active())
-    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_WARN, "PSN signing in");
-  else if (st == PSN_AUTH_STATE_TOKEN_VALID)
-    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_OK, "PSN signed in");
-  else
-    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_WARN, "PSN not signed in");
+    text = "Signing in to PlayStation: Settings, Account";
+  else if (context.config.psn_remoteplay_enabled &&
+           psn_auth_state((uint64_t)time(NULL)) == PSN_AUTH_STATE_ERROR)
+    text = "PlayStation sign-in expired: Settings, Account";
+  else if (!(text = vita_radio_notice()))
+    text = ui_update_notice();
+  if (text)
+    ui_kit_chip(UI_HM_CONTENT_RIGHT, UI_HM_CHIP_Y + dy, UI_WARN, text);
 }
 
 static void draw_tile(UiRect tile, const ConsoleCardInfo *c) {
@@ -947,8 +953,8 @@ static void draw_tile(UiRect tile, const ConsoleCardInfo *c) {
     return;
   }
   const bool ps5 = c->host && chiaki_target_is_ps5(c->host->target);
-  ui_type_logo_draw(ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4, tile,
-                    c->is_away ? UI_TEXT_3 : UI_TEXT);
+  const bool lost = c->is_away && !ui_cards_reachable_away(c);
+  ui_type_logo_draw(ps5 ? UI_TYPE_LOGO_PS5 : UI_TYPE_LOGO_PS4, tile, lost ? UI_TEXT_3 : UI_TEXT);
 }
 
 static void draw_hero(int dy) {
@@ -987,43 +993,41 @@ static void draw_hero(int dy) {
   const char *word = status_word(sel, true);
   ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_2, word);
   x += ui_text_face_width(UI_FACE_T16, word);
-  if (!c->is_away) {
-    if (c->is_discovered) {
-      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, " \xC2\xB7 Local network");
-      x += ui_text_face_width(UI_FACE_T16, " \xC2\xB7 Local network");
-    }
-    if (s_internet[sel]) {
-      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, " \xC2\xB7 ");
-      x += ui_text_face_width(UI_FACE_T16, " \xC2\xB7 ");
-      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_INTERNET, "Internet");
-    }
+  const char *route = status_route(c, sel);
+  if (route) {
+    char tail[48];
+    snprintf(tail, sizeof(tail), " \xC2\xB7 %s", route);
+    ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, tail);
   }
   const SessionRecord *last = last_session_of(c->name);
-  if (c->is_away) {
-    /* Not on this network: when it was last seen, and what to do. */
-    if (last) {
-      char when[32], seen[48];
-      when_text(when, sizeof(when), last->date, last->hhmm);
-      snprintf(seen, sizeof(seen), " \xC2\xB7 Last played %s", when);
-      ui_text_draw_face_centered_v(UI_FACE_T16, x, sy, 24, UI_TEXT_3, seen);
-    }
-    const char *text = psn_signed_in() ? AWAY_TEXT_SIGNED_IN : AWAY_TEXT_SIGNED_OUT;
-    if (s_wrap_hero_src != text) {
-      s_wrap_hero_src = text;
-      ui_kit_wrap(text, UI_FACE_T14, text_w, 3, &s_wrap_hero);
+  if (out_of_reach(sel)) {
+    /* Not on this network, and nothing leads to it from here: what to do. */
+    if (s_wrap_hero_src != AWAY_TEXT_SIGNED_OUT) {
+      s_wrap_hero_src = AWAY_TEXT_SIGNED_OUT;
+      ui_kit_wrap(AWAY_TEXT_SIGNED_OUT, UI_FACE_T14, text_w, 3, &s_wrap_hero);
     }
     ui_kit_wrapped(&s_wrap_hero, UI_FACE_T14, tx, hero.y + UI_HM_HERO_SETUP_DY, 22, UI_TEXT_2);
     b0.w = UI_HM_BTN_WIDE_W;
   } else {
     /* What the next connection uses, and Triangle to change it. */
     const int ly = hero.y + UI_HM_HERO_SETUP_DY;
-    const char *summary = ui_settings_summary(s_internet[sel] && !c->is_discovered);
+    const char *summary = ui_settings_summary(c->is_away && !c->is_saved);
     ui_text_draw_face_centered_v(UI_FACE_T16, tx, ly, 24, UI_TEXT_2, summary);
     int cx = tx + ui_text_face_width(UI_FACE_T16, summary) + UI_S3;
     ui_hint_row_glyph_draw(UI_BTN_OPTIONS, cx, ly, 24, UI_TEXT);
     cx += ui_hint_row_glyph_width(UI_BTN_OPTIONS) + 6;
     ui_text_draw_face_centered_v(UI_FACE_T14, cx, ly, 24, UI_TEXT_3, "Change");
-    if (last) {
+    const HostRoute worked = c->is_away
+                                 ? console_book_route(&context.config.console_book,
+                                                      c->host->server_mac, host_route_network())
+                                 : HOST_ROUTE_AUTO;
+    if (worked == HOST_ROUTE_DIRECT || worked == HOST_ROUTE_PSN) {
+      ui_text_draw_face_centered_v(UI_FACE_T14, tx, hero.y + UI_HM_HERO_LAST_DY, 24, UI_TEXT_3,
+                                   worked == HOST_ROUTE_DIRECT
+                                       ? "The direct link worked last time on this Wi-Fi"
+                                       : "PlayStation worked last time on this Wi-Fi: up to a "
+                                         "minute");
+    } else if (last) {
       char when[32], line[112], shown[16];
       when_text(when, sizeof(when), last->date, last->hhmm);
       snprintf(shown, sizeof(shown), "%d.%d", last->shown_x10 / 10, last->shown_x10 % 10);
@@ -1096,7 +1100,7 @@ static void draw_console_cards(int dy) {
                                      20.0f / (float)vita2d_texture_get_height(icon),
                                      ui_layer_color(UI_TEXT_3));
     ui_text_draw_face_centered_v(UI_FACE_T16, r.x + UI_S2, r.y + 52, 24,
-                                 c->is_away ? UI_TEXT_2 : UI_TEXT, c->name);
+                                 out_of_reach(i) ? UI_TEXT_2 : UI_TEXT, c->name);
     ui_kit_dot(r.x + UI_S2 + 4, r.y + 92, status_colour(s_status[i]));
     ui_text_draw_face_centered_v(UI_FACE_T14, r.x + UI_S2 + 16, r.y + 80, 24, UI_TEXT_2,
                                  status_word(i, false));
@@ -1191,7 +1195,7 @@ static const char *cause_text(int cause) {
     case HOST_START_AUTO_RELAUNCH:
       return "Auto relaunch";
     case HOST_START_RELAUNCH_NOW:
-      return "Relaunch now";
+      return "Restore full quality";
     case HOST_START_RECONNECT:
       return "Reconnect";
     default:
@@ -1366,7 +1370,7 @@ static void draw_section(void) {
         draw_add(dy);
       } else {
         ui_kit_title("Consoles", dy);
-        draw_psn_chip(dy);
+        draw_notice_chip(dy);
         draw_hero(dy);
         draw_console_cards(dy);
       }
@@ -1398,6 +1402,8 @@ static void draw_section(void) {
 static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
   if (ui_pair_ip_active())
     return ui_pair_ip_hints(out);
+  if (ui_update_popup_open())
+    return ui_update_hints(out);
   int n = ui_home_options_hints(out);
   if (n > 0)
     return n;
@@ -1461,12 +1467,62 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
 }
 
 /* ============================================================================
+ * Connect at launch
+ * ============================================================================ */
+
+/* VitaPlay 0.1.29: Connect at launch (Settings, Stream) and the LiveArea's Connect button go
+ * straight to the console played last. The console has this long to be found on the network; after
+ * it, the way through the Internet is taken. Any button or touch before that stays on Home. */
+#define LAUNCH_WAIT_US (3500 * 1000ULL)
+
+static bool s_launch_wanted = false;
+static uint64_t s_launch_since_us = 0;
+
+void ui_home_request_launch_connect(void) {
+  s_launch_wanted = true;
+  s_launch_since_us = 0;
+}
+
+static UIScreenType connect_at_launch(void) {
+  if (!s_launch_wanted)
+    return UI_SCREEN_TYPE_MAIN;
+  const uint64_t now = sceKernelGetProcessTimeWide();
+  if (s_launch_since_us == 0)
+    s_launch_since_us = now;
+  const UiInput *raw = ui_input_snapshot();
+  if (raw->pressed || raw->touch.pressed || popup_open() || s_nav.section != HOME_SEC_CONSOLES) {
+    s_launch_wanted = false;
+    LOGD("HOME/LAUNCH connect left for the player");
+    return UI_SCREEN_TYPE_MAIN;
+  }
+  int found = -1;
+  for (int i = 0; i < s_console_count && found < 0; i++) {
+    const ConsoleCardInfo *c = ui_cards_get_card(i);
+    if (c->host && memcmp(c->host->server_mac, context.config.last_console_mac, 6) == 0)
+      found = i;
+  }
+  /* A Vita that has not played yet: its only console. */
+  static const uint8_t NONE[6] = {0};
+  if (found < 0 && s_console_count == 1 &&
+      memcmp(context.config.last_console_mac, NONE, sizeof(NONE)) == 0)
+    found = 0;
+  const bool here = found >= 0 && !ui_cards_get_card(found)->is_away;
+  if (!here && now - s_launch_since_us < LAUNCH_WAIT_US)
+    return UI_SCREEN_TYPE_MAIN;
+  s_launch_wanted = false;
+  LOGD("HOME/LAUNCH found=%d here=%d", found >= 0, here);
+  if (found < 0 || out_of_reach(found))
+    return UI_SCREEN_TYPE_MAIN;
+  return connect_console(ui_cards_get_card(found)->host, HOST_ROUTE_AUTO);
+}
+
+/* ============================================================================
  * Frame
  * ============================================================================ */
 
 UIScreenType ui_home_frame(void) {
   const bool frozen = ui_freeze_is_ready();
-  const bool keyboard = ui_settings_poll();
+  const bool keyboard = ui_settings_poll() | ui_home_options_poll();
 
   UiInput in = {0};
   if (!keyboard)
@@ -1499,9 +1555,18 @@ UIScreenType ui_home_frame(void) {
     }
   }
 
-  const UIScreenType next = update_input(&in);
+  UIScreenType next = update_input(&in);
+  if (launch_request_connect())
+    ui_home_request_launch_connect();
+  if (next == UI_SCREEN_TYPE_MAIN)
+    next = connect_at_launch();
+  if (ui_home_options_take_sign_in())
+    go_sign_in();
   if (next == UI_SCREEN_TYPE_MAIN)
     open_pending_failure();
+  ui_update_tick(next == UI_SCREEN_TYPE_MAIN && s_nav.section == HOME_SEC_CONSOLES &&
+                 !popup_open() && !ui_home_options_column_open() && !ui_settings_quick_is_open() &&
+                 !s_add_open && !s_launch_wanted && !ui_connection_overlay_active());
   note_section_change();
 
   const bool capturing = ui_freeze_is_capturing();
@@ -1518,6 +1583,7 @@ UIScreenType ui_home_frame(void) {
     ui_settings_overlay_draw();
     ui_home_options_draw_popup();
     ui_pair_ip_draw();
+    ui_update_draw();
   }
   if (capturing) {
     s_hints.count = 0;
