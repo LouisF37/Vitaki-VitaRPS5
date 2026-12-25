@@ -28,6 +28,15 @@
 #include <chiaki/session.h>
 #include <time.h>
 
+/* VitaPlay 0.1.31: a connection that went on without the session id (Faster connect) and ended
+ * before its first picture. The console is then asked the usual way until the app is started again.
+ */
+static volatile bool s_early_start_refused = false;
+
+void host_note_early_start_refused(void) {
+  s_early_start_refused = true;
+}
+
 /* VitaPlay beta 2: copy the live test switches into the session (docs/design/streaming.md 12).
  * Called after chiaki_session_init() and whenever the stream menu flips one; the core reads them
  * live. Any thread: each is one aligned word. */
@@ -40,7 +49,8 @@ void host_apply_live_tests(void) {
   session->late_packet_wait = context.config.late_packet_wait;
   session->extend_damage_reports = context.config.extend_damage_reports;
   session->resend_inputs = context.config.resend_inputs;
-  session->fast_connect = context.config.fast_connect;
+  session->fast_connect =
+      context.config.fast_connect && (session->holepunch_session || !s_early_start_refused);
 }
 
 static void request_stream_stop(const char *reason);
@@ -410,7 +420,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
   chiaki_connect_info.send_actual_start_bitrate = context.config.send_actual_start_bitrate;
   chiaki_connect_info.submit_on_missing_ref = context.config.submit_on_missing_ref;
   chiaki_connect_info.ps5 = chiaki_target_is_ps5(host->target);
-  chiaki_connect_info.enable_keyboard = context.config.console_keyboard;
+  /* VitaPlay 0.1.31 (chiaki-ng 64f3baa): the PS5 closes a session that comes through PlayStation
+   * when it is told that a keyboard is there. */
+  chiaki_connect_info.enable_keyboard = context.config.console_keyboard && !psn_remote;
 #if CHIAKI_CAN_USE_HOLEPUNCH
   if (psn_remote) {
     const char *account_id_b64 = config_psn_account_id_in_use(&context.config, NULL);
@@ -524,7 +536,12 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     result = STREAM_START_REFUSED;
     goto cleanup;
   }
-  vita_h264_start();
+  if (!vita_h264_start()) {
+    host_set_hint(host, "Not enough memory for the picture. Close VitaPlay and open it again.",
+                  true, HINT_DURATION_CREDENTIAL_US);
+    result = STREAM_START_REFUSED;
+    goto cleanup;
+  }
 
   context.stream.session_start_us = sceKernelGetProcessTimeWide();
   context.stream.first_decode_frame_count = 0;
@@ -606,6 +623,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
   err = chiaki_thread_create(&context.stream.input_thread, host_input_thread_func, &context.stream);
   if (err != CHIAKI_ERR_SUCCESS) {
     LOGE("Failed to create input thread");
+    host_set_hint(host, "The controls did not start. Close VitaPlay and open it again.", true,
+                  HINT_DURATION_CREDENTIAL_US);
+    request_stream_stop("no input thread");
   }
 
   result = STREAM_START_OK;

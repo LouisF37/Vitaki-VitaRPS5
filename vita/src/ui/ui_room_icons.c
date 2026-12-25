@@ -57,13 +57,10 @@ bool ui_room_icon_set_for_host(const VitaChiakiHost *host, int icon) {
   if (!host)
     return false;
   RoomIconTable *table = &context.config.room_icons;
-  const int previous = room_icons_get(table, host->server_mac);
   if (!room_icons_set(table, host->server_mac, icon))
     return false;
-  if (!config_serialize(&context.config)) {
-    LOGE("Failed to save room icon choice for console; keeping icon %d", previous);
-    room_icons_set(table, host->server_mac, previous);
-    return false;
-  }
+  /* VitaPlay 0.1.31: by the writer thread, as the other settings. The menus stopped about 100 ms.
+   */
+  config_serialize_async(&context.config);
   return true;
 }

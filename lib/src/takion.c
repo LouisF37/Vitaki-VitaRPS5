@@ -122,6 +122,10 @@
 #define TAKION_PACKET_BASE_TYPE_MASK 0xf
 
 #define TAKION_EXPECT_TIMEOUT_MS 5000
+/** VitaPlay 0.1.31: the two requests of the handshake are sent again while no answer comes. Sent once,
+ * a single lost packet cost the whole 5 s and the connection. */
+#define TAKION_HANDSHAKE_RESEND_MS 500
+#define TAKION_HANDSHAKE_ERROR_PAUSE_MS 200
 
 /* ENOBUFS (and platform equivalents) from recv() is a transient kernel/driver
  * condition, not a dead link -- retry with a short sleep instead of tearing
@@ -285,8 +289,8 @@ static ChiakiErrorCode takion_send_message_init(ChiakiTakion *takion, TakionMess
 static ChiakiErrorCode takion_send_message_cookie(ChiakiTakion *takion, uint8_t *cookie);
 static ChiakiErrorCode takion_recv_transient_backoff(ChiakiStopPipe *stop_pipe, uint64_t delay_ms);
 static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *buf_size, uint64_t timeout_ms);
-static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, TakionMessagePayloadInitAck *payload);
-static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion);
+static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, TakionMessagePayloadInitAck *payload, uint64_t timeout_ms);
+static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion, uint64_t timeout_ms);
 static void takion_handle_packet_av(ChiakiTakion *takion, uint8_t base_type, uint8_t *buf, size_t buf_size);
 static ChiakiErrorCode takion_read_extra_sock_messages(ChiakiTakion *takion);
 static uint32_t takion_drop_data_queue_locked(ChiakiTakion *takion);
@@ -1059,6 +1063,19 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_feedback_history_count(ChiakiTa
 	return err;
 }
 
+/** Whether to send a request of the handshake again after @err. A port that is not open yet answers
+ * with an error at once: that one is given a moment. */
+static bool takion_handshake_again(ChiakiTakion *takion, ChiakiErrorCode err, uint64_t give_up_ms)
+{
+	if(err == CHIAKI_ERR_SUCCESS || err == CHIAKI_ERR_CANCELED || chiaki_time_now_monotonic_ms() >= give_up_ms)
+		return false;
+	if(err != CHIAKI_ERR_TIMEOUT
+		&& chiaki_stop_pipe_sleep(&takion->stop_pipe, TAKION_HANDSHAKE_ERROR_PAUSE_MS) == CHIAKI_ERR_CANCELED)
+		return false;
+	CHIAKI_LOGI(takion->log, "Takion handshake: no answer yet (%s), asking again", chiaki_error_string(err));
+	return true;
+}
+
 static ChiakiErrorCode takion_handshake(ChiakiTakion *takion, uint32_t *seq_num_remote_initial)
 {
 	ChiakiErrorCode err;
@@ -1071,19 +1088,19 @@ static ChiakiErrorCode takion_handshake(ChiakiTakion *takion, uint32_t *seq_num_
 	init_payload.outbound_streams = TAKION_OUTBOUND_STREAMS;
 	init_payload.inbound_streams = TAKION_INBOUND_STREAMS;
 	init_payload.initial_seq_num = takion->seq_num_local;
-	err = takion_send_message_init(takion, &init_payload);
-	if(err != CHIAKI_ERR_SUCCESS)
-	{
-		CHIAKI_LOGE(takion->log, "Takion failed to send init");
-		return err;
-	}
-
-	CHIAKI_LOGI(takion->log, "Takion sent init");
-
 	// INIT_ACK <-
 
 	TakionMessagePayloadInitAck init_ack_payload;
-	err = takion_recv_message_init_ack(takion, &init_ack_payload);
+	uint64_t give_up_ms = chiaki_time_now_monotonic_ms() + TAKION_EXPECT_TIMEOUT_MS;
+	do
+	{
+		err = takion_send_message_init(takion, &init_payload);
+		if(err == CHIAKI_ERR_SUCCESS)
+		{
+			CHIAKI_LOGI(takion->log, "Takion sent init");
+			err = takion_recv_message_init_ack(takion, &init_ack_payload, TAKION_HANDSHAKE_RESEND_MS);
+		}
+	} while(takion_handshake_again(takion, err, give_up_ms));
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(takion->log, "Takion failed to receive init ack");
@@ -1110,19 +1127,18 @@ static ChiakiErrorCode takion_handshake(ChiakiTakion *takion, uint32_t *seq_num_
 
 	// COOKIE ->
 
-	err = takion_send_message_cookie(takion, init_ack_payload.cookie);
-	if(err != CHIAKI_ERR_SUCCESS)
-	{
-		CHIAKI_LOGE(takion->log, "Takion failed to send cookie");
-		return err;
-	}
-
-	CHIAKI_LOGI(takion->log, "Takion sent cookie");
-
-
 	// COOKIE_ACK <-
 
-	err = takion_recv_message_cookie_ack(takion);
+	give_up_ms = chiaki_time_now_monotonic_ms() + TAKION_EXPECT_TIMEOUT_MS;
+	do
+	{
+		err = takion_send_message_cookie(takion, init_ack_payload.cookie);
+		if(err == CHIAKI_ERR_SUCCESS)
+		{
+			CHIAKI_LOGI(takion->log, "Takion sent cookie");
+			err = takion_recv_message_cookie_ack(takion, TAKION_HANDSHAKE_RESEND_MS);
+		}
+	} while(takion_handshake_again(takion, err, give_up_ms));
 	if(err != CHIAKI_ERR_SUCCESS)
 	{
 		CHIAKI_LOGE(takion->log, "Takion failed to receive cookie ack");
@@ -2750,11 +2766,11 @@ static ChiakiErrorCode takion_send_message_cookie(ChiakiTakion *takion, uint8_t 
 	return chiaki_takion_send_raw(takion, message, sizeof(message));
 }
 
-static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, TakionMessagePayloadInitAck *payload)
+static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, TakionMessagePayloadInitAck *payload, uint64_t timeout_ms)
 {
 	uint8_t message[1 + TAKION_MESSAGE_HEADER_SIZE + 0x10 + TAKION_COOKIE_SIZE];
 	size_t received_size = sizeof(message);
-	ChiakiErrorCode err = takion_recv(takion, message, &received_size, TAKION_EXPECT_TIMEOUT_MS);
+	ChiakiErrorCode err = takion_recv(takion, message, &received_size, timeout_ms);
 	if(err != CHIAKI_ERR_SUCCESS)
 		return err;
 
@@ -2797,18 +2813,19 @@ static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, Takion
 	return CHIAKI_ERR_SUCCESS;
 }
 
-static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion)
+static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion, uint64_t timeout_ms)
 {
 	uint8_t message[1 + TAKION_MESSAGE_HEADER_SIZE];
 	size_t received_size = sizeof(message);
-	ChiakiErrorCode err = takion_recv(takion, message, &received_size, TAKION_EXPECT_TIMEOUT_MS);
+	ChiakiErrorCode err = takion_recv(takion, message, &received_size, timeout_ms);
 	if(err != CHIAKI_ERR_SUCCESS)
 		return err;
 
-	if(message[0xd] == TAKION_CHUNK_TYPE_INIT_ACK)
+	while(message[0xd] == TAKION_CHUNK_TYPE_INIT_ACK)
 	{
 		CHIAKI_LOGI(takion->log, "Received second init ack, looking for cookie ack in next message");
-		err = takion_recv(takion, message, &received_size, TAKION_EXPECT_TIMEOUT_MS);
+		received_size = sizeof(message);
+		err = takion_recv(takion, message, &received_size, timeout_ms);
 		if(err != CHIAKI_ERR_SUCCESS)
 			return err;
 	}

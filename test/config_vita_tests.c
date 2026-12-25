@@ -20,8 +20,8 @@ void chiaki_log(ChiakiLog *log, ChiakiLogLevel level, const char *fmt, ...) {
 }
 
 /* Stand-in for the real host_free (host.c). The real one frees registered_state and leaves a zeroed
- * husk because of stale pointers elsewhere in the app; no test here holds such pointers, so this one
- * frees the struct. hostname is an inline array in VitaChiakiHost, not a heap pointer. */
+ * husk because of stale pointers elsewhere in the app; no test here holds such pointers, so this
+ * one frees the struct. hostname is an inline array in VitaChiakiHost, not a heap pointer. */
 void host_free(VitaChiakiHost *host) {
   if (!host)
     return;
@@ -74,7 +74,8 @@ void copy_host(VitaChiakiHost *h_dest, VitaChiakiHost *h_src, bool copy_hostname
     memcpy(h_dest, h_src, sizeof(*h_dest));
 }
 
-void copy_host_registered_state(ChiakiRegisteredHost *rstate_dest, const ChiakiRegisteredHost *rstate_src) {
+void copy_host_registered_state(ChiakiRegisteredHost *rstate_dest,
+                                const ChiakiRegisteredHost *rstate_src) {
   if (rstate_dest && rstate_src)
     memcpy(rstate_dest, rstate_src, sizeof(*rstate_dest));
 }
@@ -523,10 +524,11 @@ static void test_old_config_gets_new_field_defaults(void) {
  * back to Light, or the removed keys being written back. */
 static void test_beta3_defaults_migration(void) {
   reset_config_file();
-  write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
-                    "heartbeat_reply = false\nsmooth_catchup = false\nfaster_input = false\n"
-                    "report_zero_loss = true\nfast_idr_request = true\n"
-                    "background_scene = \"halo\"\n");
+  write_config_text(
+      "[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+      "heartbeat_reply = false\nsmooth_catchup = false\nfaster_input = false\n"
+      "report_zero_loss = true\nfast_idr_request = true\n"
+      "background_scene = \"halo\"\n");
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
   assert(cfg.heartbeat_reply && cfg.smooth_catchup && cfg.faster_input);
@@ -548,8 +550,9 @@ static void test_beta3_defaults_migration(void) {
 
   /* A hand-edited Loss reports out of range keeps All. */
   reset_config_file();
-  write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
-                    "defaults_rev = 1\nloss_reports = 7\nbackground_scene = \"legacy\"\n");
+  write_config_text(
+      "[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+      "defaults_rev = 1\nloss_reports = 7\nbackground_scene = \"legacy\"\n");
   VitaChiakiConfig odd;
   init_cfg(&odd);
   assert(odd.loss_reports == 0 && odd.background == VITA_BACKGROUND_LEGACY);
@@ -752,8 +755,7 @@ static void test_manual_account_id_and_choice_survive_save_and_load(void) {
  * user's choice to turn it on at the next start. */
 static void test_motion_deadband_defaults_off_and_survives_save_and_load(void) {
   reset_config_file();
-  write_config_text(
-      "[general]\nversion = 1\n\n[settings]\nshow_network_indicator = false\n");
+  write_config_text("[general]\nversion = 1\n\n[settings]\nshow_network_indicator = false\n");
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
   assert(cfg.show_network_indicator == false);
@@ -770,8 +772,7 @@ static void test_motion_deadband_defaults_off_and_survives_save_and_load(void) {
  * turn it off (kept while the microphone is off) coming back on at the next start. */
 static void test_show_mic_button_defaults_on_and_survives_save_and_load(void) {
   reset_config_file();
-  write_config_text(
-      "[general]\nversion = 1\n\n[settings]\nshow_network_indicator = false\n");
+  write_config_text("[general]\nversion = 1\n\n[settings]\nshow_network_indicator = false\n");
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
   assert(cfg.show_mic_button == true);
@@ -820,8 +821,9 @@ static void test_background_survives_save_and_load(void) {
  * written again. Everyone moves to the new default, Light; the next save drops the old keys. */
 static void test_old_blur_keys_are_ignored_and_dropped(void) {
   reset_config_file();
-  write_config_text("[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
-                    "background = 1\nbackground_blur = 2\nbackground_blur_glyphs = 3\n");
+  write_config_text(
+      "[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+      "background = 1\nbackground_blur = 2\nbackground_blur_glyphs = 3\n");
   VitaChiakiConfig cfg;
   init_cfg(&cfg);
   assert(cfg.background == VITA_BACKGROUND_LUMIERE);
@@ -1006,6 +1008,36 @@ static void test_pairing_keys_are_encrypted_and_survive_save_and_load(void) {
   assert(rstate->rp_key_type == 2);
 }
 
+/* catches: a console whose name holds a quote or a backslash making the whole file unreadable
+ * (every pairing lost at the next save), and an unreadable file not kept. */
+static void test_any_console_name_survives_and_an_unreadable_file_is_kept(void) {
+  token_crypto_set_test_device_id(DEVICE_ID_A);
+  reset_config_file();
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  add_test_registered_host(&cfg);
+  static const char name[] = "The \"big\" one \\o/ \xc3\xa9\t.";
+  char *nickname = cfg.registered_hosts[0]->registered_state->server_nickname;
+  memcpy(nickname, name, sizeof(name));
+  assert(config_serialize(&cfg));
+  VitaChiakiConfig loaded;
+  init_cfg(&loaded);
+  assert(loaded.num_registered_hosts == 1);
+  assert(strcmp(loaded.registered_hosts[0]->registered_state->server_nickname, name) == 0);
+
+  static const char broken[] = "[general]\nversion = 1\n\n[settings]\nname = \"a \"b\" c\"\n";
+  write_config_text(broken);
+  context.start_message = NULL;
+  init_cfg(&loaded);
+  assert(loaded.num_registered_hosts == 0 && context.start_message != NULL);
+  char kept[sizeof(broken)] = "";
+  FILE *fp = fopen(CFG_FILENAME CFG_UNREADABLE_SUFFIX, "rb");
+  assert(fp && fread(kept, 1, sizeof(kept), fp) == sizeof(broken) - 1);
+  fclose(fp);
+  assert(strcmp(kept, broken) == 0);
+  remove(CFG_FILENAME CFG_UNREADABLE_SUFFIX);
+}
+
 /* catches: users losing their console pairing on upgrade (a plain-text host not loading), or the
  * plain-text keys staying in the file because the migration rewrite never ran. */
 static void test_plaintext_pairing_keys_migrate_to_encrypted(void) {
@@ -1113,6 +1145,7 @@ void run_token_crypto_tests(void);
 
 int main(void) {
   token_crypto_set_test_device_id(DEVICE_ID_A);
+  test_any_console_name_survives_and_an_unreadable_file_is_kept();
   test_latency_mode_roundtrip_every_step();
   test_away_bitrate_roundtrip_and_default();
   test_legacy_section_migration();

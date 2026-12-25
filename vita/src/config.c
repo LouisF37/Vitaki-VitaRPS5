@@ -14,6 +14,7 @@
 #include "room_icons.h"
 #include "ui/ui_draw_stats.h"
 #include "token_crypto.h"
+#include "toml_write.h"
 #include "util.h"
 
 typedef struct bool_setting_spec_t {
@@ -244,6 +245,23 @@ static bool config_parse_file_with_queue_fix(toml_table_t **parsed_out) {
                 "Recovered invalid logging.queue_depth entry, resetting to default (%u)",
                 VITA_LOG_DEFAULT_QUEUE_DEPTH);
   }
+}
+
+/* VitaPlay 0.1.31: the next save replaces the file that could not be read. It is kept aside first,
+ * so that the pairings in it are not lost, and the player is told. */
+static void keep_unreadable_config(void) {
+  FILE *in = fopen(CFG_FILENAME, "rb");
+  FILE *out = in ? fopen(CFG_FILENAME CFG_UNREADABLE_SUFFIX, "wb") : NULL;
+  char buf[1024];
+  size_t n;
+  while (out && (n = fread(buf, 1, sizeof(buf), in)) > 0)
+    fwrite(buf, 1, n, out);
+  if (out)
+    fclose(out);
+  if (in)
+    fclose(in);
+  LOGE("The settings file cannot be read; a copy is in %s", CFG_FILENAME CFG_UNREADABLE_SUFFIX);
+  context.start_message = "Your settings could not be read. A copy was kept on the memory card.";
 }
 
 static bool config_validate_general_section(toml_table_t *parsed) {
@@ -774,6 +792,7 @@ void config_parse(VitaChiakiConfig *cfg) {
 
   toml_table_t *parsed = NULL;
   if (!config_parse_file_with_queue_fix(&parsed)) {
+    keep_unreadable_config();
     /* Parse failure: cfg still holds only config_set_defaults() values (no
      * tokens were read), so there is nothing pre-fix to migrate. Mark as
      * current for the same reason as the fresh-install branch above. */
@@ -784,6 +803,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   }
 
   if (!config_validate_general_section(parsed)) {
+    keep_unreadable_config();
     /* Invalid [general] table: bail before any PSN token fields are parsed.
      * Same rationale as the two early-outs above. */
     cfg->psn_auth_provenance = PSN_AUTH_PROVENANCE_CURRENT;
@@ -884,10 +904,10 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   fprintf(fp, "resolution = \"%s\"\n", serialize_resolution_preset(cfg->resolution));
   fprintf(fp, "fps = %d\n", cfg->fps);
   if (cfg->psn_account_id) {
-    fprintf(fp, "psn_account_id = \"%s\"\n", cfg->psn_account_id);
+    toml_write_string(fp, "psn_account_id", cfg->psn_account_id);
   }
   if (cfg->psn_account_id_manual) {
-    fprintf(fp, "psn_account_id_manual = \"%s\"\n", cfg->psn_account_id_manual);
+    toml_write_string(fp, "psn_account_id_manual", cfg->psn_account_id_manual);
   }
   fprintf(fp, "psn_account_id_source = \"%s\"\n",
           cfg->psn_account_id_source == PSN_ACCOUNT_ID_SOURCE_MANUAL
@@ -942,28 +962,28 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
             (unsigned long long)cfg->psn_oauth_expires_at_unix);
   }
   if (cfg->psn_oauth_device_code_url) {
-    fprintf(fp, "psn_oauth_device_code_url = \"%s\"\n", cfg->psn_oauth_device_code_url);
+    toml_write_string(fp, "psn_oauth_device_code_url", cfg->psn_oauth_device_code_url);
   }
   if (cfg->psn_oauth_authorize_url) {
-    fprintf(fp, "psn_oauth_authorize_url = \"%s\"\n", cfg->psn_oauth_authorize_url);
+    toml_write_string(fp, "psn_oauth_authorize_url", cfg->psn_oauth_authorize_url);
   }
   if (cfg->psn_oauth_token_url) {
-    fprintf(fp, "psn_oauth_token_url = \"%s\"\n", cfg->psn_oauth_token_url);
+    toml_write_string(fp, "psn_oauth_token_url", cfg->psn_oauth_token_url);
   }
   if (cfg->psn_oauth_client_id) {
-    fprintf(fp, "psn_oauth_client_id = \"%s\"\n", cfg->psn_oauth_client_id);
+    toml_write_string(fp, "psn_oauth_client_id", cfg->psn_oauth_client_id);
   }
   if (cfg->psn_oauth_client_secret) {
-    fprintf(fp, "psn_oauth_client_secret = \"%s\"\n", cfg->psn_oauth_client_secret);
+    toml_write_string(fp, "psn_oauth_client_secret", cfg->psn_oauth_client_secret);
   }
   if (cfg->psn_oauth_scope) {
-    fprintf(fp, "psn_oauth_scope = \"%s\"\n", cfg->psn_oauth_scope);
+    toml_write_string(fp, "psn_oauth_scope", cfg->psn_oauth_scope);
   }
   if (cfg->psn_oauth_redirect_uri) {
-    fprintf(fp, "psn_oauth_redirect_uri = \"%s\"\n", cfg->psn_oauth_redirect_uri);
+    toml_write_string(fp, "psn_oauth_redirect_uri", cfg->psn_oauth_redirect_uri);
   }
   if (cfg->psn_client_duid) {
-    fprintf(fp, "psn_client_duid = \"%s\"\n", cfg->psn_client_duid);
+    toml_write_string(fp, "psn_client_duid", cfg->psn_client_duid);
   }
   /* Unconditional: the migration marker must land on disk even for configs
    * with no PSN tokens/DUID yet, so a fresh install never re-runs the
@@ -1036,7 +1056,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
     if (cfg->update_checked_day > 0)
       fprintf(fp, "update_checked_day = %d\n", cfg->update_checked_day);
     if (cfg->update_seen[0])
-      fprintf(fp, "update_seen = \"%s\"\n", cfg->update_seen);
+      toml_write_string(fp, "update_seen", cfg->update_seen);
   }
   fprintf(fp, "background_scene = \"%s\"\n", serialize_background_scene(cfg->background));
   fprintf(fp, "theme = %d\n", (int)cfg->theme);
@@ -1057,7 +1077,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
   fprintf(fp, "enabled = %s\n", cfg->logging.enabled ? "true" : "false");
   fprintf(fp, "force_error_logging = %s\n", cfg->logging.force_error_logging ? "true" : "false");
   fprintf(fp, "profile = \"%s\"\n", vita_logging_profile_to_string(cfg->logging.profile));
-  fprintf(fp, "path = \"%s\"\n", cfg->logging.path);
+  toml_write_string(fp, "path", cfg->logging.path);
   // SCE libc used on Vita ignores %zu, so cast explicitly for portability.
   fprintf(fp, "queue_depth = %lu\n", (unsigned long)cfg->logging.queue_depth);
 #endif

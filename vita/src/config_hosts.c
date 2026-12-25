@@ -8,6 +8,7 @@
 #include "context.h"
 #include "host.h"
 #include "token_crypto.h"
+#include "toml_write.h"
 #include "util.h"
 
 /* Both pairing keys are exactly CHIAKI_SESSION_AUTH_SIZE / rp_key bytes (16) of raw data. */
@@ -336,7 +337,7 @@ void config_serialize_manual_hosts(FILE *fp, const VitaChiakiConfig *cfg) {
     }
 
     fprintf(fp, "\n\n[[manual_hosts]]\n");
-    fprintf(fp, "hostname = \"%s\"\n", host->hostname);
+    toml_write_string(fp, "hostname", host->hostname);
     serialize_b64(fp, "server_mac", mac, 6);
   }
 }
@@ -379,7 +380,7 @@ bool config_serialize_registered_hosts(FILE *fp, const VitaChiakiConfig *cfg) {
 
     fprintf(fp, "\n\n[[registered_hosts]]\n");
     serialize_b64(fp, "server_mac", host->server_mac, 6);
-    fprintf(fp, "server_nickname = \"%s\"\n", rhost->server_nickname);
+    toml_write_string(fp, "server_nickname", rhost->server_nickname);
     serialize_target(fp, "target", rhost->target);
     fprintf(fp, "rp_key_type = %u\n", rhost->rp_key_type);
     if (!serialize_encrypted_pairing_key(fp, "rp_key_enc", rhost->rp_key,

@@ -59,6 +59,7 @@ typedef struct chiaki_ctrl_t
 
 	size_t recv_buf_size;
 	uint64_t crypt_counter_local;
+	bool features_enabled; // VitaPlay 0.1.31: ctrl_enable_features() ran in this session
 	uint64_t crypt_counter_remote;
 	uint32_t keyboard_text_counter;
 	/* VitaPlay 0.1.28 (docs/design/psn.md): over PSN, when our last heartbeat reply left (0 until

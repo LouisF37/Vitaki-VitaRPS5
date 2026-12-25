@@ -3098,7 +3098,7 @@ static void *decode_thread_func(void *user) {
   return NULL;
 }
 
-void vita_h264_start() {
+bool vita_h264_start(void) {
   active_video_thread = true;
   chiaki_mutex_init(&mtx, false);
   frame_ready_for_display = false;
@@ -3216,6 +3216,7 @@ void vita_h264_start() {
   }
 
   vitavideo_overlay_on_stream_start();
+  return decode_thread_started;
 }
 
 /* #418: vita_h264_stop() waits without a bound for the UI thread to leave

@@ -513,6 +513,9 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     LOGE("PSN remote prepare failed: session_start: %s", chiaki_error_string(err));
     if (err == CHIAKI_ERR_TIMEOUT || err == CHIAKI_ERR_HOST_DOWN)
       psn_remote_fail(ROUTE_NO_ANSWER, "Your PS5 did not answer over the Internet.");
+    else if (err == CHIAKI_ERR_DISCONNECTED)
+      psn_remote_fail(ROUTE_PSN_FAILED,
+                      "PlayStation closed the connection before your PS5 answered. Try again.");
     else
       psn_remote_set_error("Failed to start PSN remote session.");
     preparing_set(NULL);
@@ -537,6 +540,11 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
           ROUTE_BLOCKED,
           "This network blocks the direct link to your PS5. Try another Wi-Fi or your phone's "
           "hotspot.");
+    else if (chiaki_holepunch_session_console_ended(session))
+      psn_remote_fail(ROUTE_REFUSED, "Your PS5 refused the connection. Try again in a moment.");
+    else if (err == CHIAKI_ERR_DISCONNECTED)
+      psn_remote_fail(ROUTE_PSN_FAILED,
+                      "PlayStation closed the connection before your PS5 answered. Try again.");
     else if (err == CHIAKI_ERR_TIMEOUT)
       psn_remote_fail(
           ROUTE_NO_ANSWER,

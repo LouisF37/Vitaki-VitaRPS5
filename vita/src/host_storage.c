@@ -8,10 +8,9 @@
 #include "ui/ui_console_cards.h"
 #include "ui/ui_state.h"
 
+/* VitaPlay 0.1.31: by the writer thread, as the other settings. The menus stopped about 100 ms. */
 static void persist_config_or_warn(void) {
-  if (!config_serialize(&context.config)) {
-    LOGE("Failed to save config after host list update");
-  }
+  config_serialize_async(&context.config);
 }
 
 static int count_nonnull_context_hosts(void) {

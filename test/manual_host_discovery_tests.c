@@ -40,16 +40,19 @@ static uint64_t fake_now_us = NOW_US;
 
 /* ---- Stubs for platform calls and modules outside the code under test ---- */
 
-uint64_t sceKernelGetProcessTimeWide(void) { return fake_now_us; }
+uint64_t sceKernelGetProcessTimeWide(void) {
+  return fake_now_us;
+}
 void ui_cards_mark_dirty(void) {}
-bool ui_state_connection_thread_active(void) { return false; }
+bool ui_state_connection_thread_active(void) {
+  return false;
+}
 bool host_in_active_use(const VitaChiakiHost *host) {
   (void)host;
   return false;
 }
-bool config_serialize(VitaChiakiConfig *cfg) {
+void config_serialize_async(VitaChiakiConfig *cfg) {
   (void)cfg;
-  return true;
 }
 ChiakiErrorCode chiaki_discovery_service_init(ChiakiDiscoveryService *service,
                                               ChiakiDiscoveryServiceOptions *options,
@@ -59,7 +62,9 @@ ChiakiErrorCode chiaki_discovery_service_init(ChiakiDiscoveryService *service,
   (void)log;
   return CHIAKI_ERR_SUCCESS;
 }
-void chiaki_discovery_service_fini(ChiakiDiscoveryService *service) { (void)service; }
+void chiaki_discovery_service_fini(ChiakiDiscoveryService *service) {
+  (void)service;
+}
 ChiakiTarget chiaki_discovery_host_system_version_target(ChiakiDiscoveryHost *host) {
   (void)host;
   return CHIAKI_TARGET_PS5_1;
@@ -77,9 +82,19 @@ void chiaki_log(ChiakiLog *log, ChiakiLogLevel level, const char *fmt, ...) {
 /* The same trivial helpers as vita/src/util.c (that file pulls in Vita-only headers). */
 /* config_hosts.c encrypts/decrypts registered-host pairing keys; these tests only serialize manual
  * hosts, so the crypto is never reached. */
-char *token_crypto_encrypt(const char *plaintext, const char *kind) { (void)plaintext; (void)kind; return NULL; }
-char *token_crypto_decrypt(const char *b64_blob, const char *kind) { (void)b64_blob; (void)kind; return NULL; }
-size_t get_base64_size(size_t in) { return ((4 * in / 3) + 3) & ~3; }
+char *token_crypto_encrypt(const char *plaintext, const char *kind) {
+  (void)plaintext;
+  (void)kind;
+  return NULL;
+}
+char *token_crypto_decrypt(const char *b64_blob, const char *kind) {
+  (void)b64_blob;
+  (void)kind;
+  return NULL;
+}
+size_t get_base64_size(size_t in) {
+  return ((4 * in / 3) + 3) & ~3;
+}
 void parse_b64(const char *val, uint8_t *dest, size_t len) {
   chiaki_base64_decode(val, get_base64_size(len), dest, &len);
 }

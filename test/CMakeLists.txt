@@ -525,6 +525,30 @@ target_include_directories(core_link_tests PRIVATE
 target_link_libraries(core_link_tests PRIVATE Threads::Threads)
 add_test(NAME vitarps5_core_link_tests COMMAND core_link_tests)
 
+# takion_link_tests.c (VitaPlay 0.1.31) runs the real Takion thread against a small console on the
+# loopback: lost handshake requests, a control message that comes late. Standalone binary.
+add_executable(takion_link_tests
+    takion_link_tests.c
+    ../lib/src/takion.c
+    ../lib/src/takionsendbuffer.c
+    ../lib/src/reorderqueue.c
+    ../lib/src/gkcrypt.c
+    ../lib/src/packetstats.c
+    ../lib/src/log.c
+    ../lib/src/redact.c
+    ../lib/src/thread.c
+    ../lib/src/time.c
+    ../lib/src/stoppipe.c
+    ../lib/src/random.c
+)
+target_include_directories(takion_link_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+    ${VITARPS5_ROOT}/lib/include
+    ${VITARPS5_ROOT}/lib/src
+)
+target_link_libraries(takion_link_tests PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME vitarps5_takion_link_tests COMMAND takion_link_tests)
+
 # touchpad_gesture_tests.c has its own main() and tests the front-touch touchpad click timing
 # (single tap, two-finger tap, drag). Cross-compiled but never run by ./tools/build.sh test; the
 # native command is at the top of the file.

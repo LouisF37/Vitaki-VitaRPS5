@@ -82,6 +82,9 @@ typedef struct vita_chiaki_context_t {
    * Circles and rings are polygons whose edges only MSAA smooths; the session log says which (H
    * record stream_start, ui_msaa). */
   bool ui_msaa;
+  /* VitaPlay 0.1.31: what did not start at launch, in the player's words, or NULL. Shown once on
+   * Home. Until then the app went on, or closed, without a word. */
+  const char *start_message;
   VitaChiakiMessageLog *mlog;
 } VitaChiakiContext;
 

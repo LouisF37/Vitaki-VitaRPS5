@@ -22,6 +22,8 @@
 #ifndef CFG_FILENAME
 #define CFG_FILENAME VITAPLAY_DATA_DIR "/chiaki.toml"
 #endif
+/* VitaPlay 0.1.31: ends the name of the copy of a settings file that could not be read. */
+#define CFG_UNREADABLE_SUFFIX ".unreadable"
 
 /* 1 = tokens minted with 48-char upstream duid in authorize URL (GH #204).
  * Configs at a lower provenance value predate the duid fix and have their

@@ -462,9 +462,10 @@ CHIAKI_EXPORT bool stun_port_allocation_test(ChiakiLog *log, char *address, uint
         else
         {
             CHIAKI_LOGI(log, "Calculating packet allocation based on 4 responses with the same address");
-            uint16_t increment0 = port2 - port1;
-            uint16_t increment1 = port3 - port2;
-            uint16_t increment2 = port4 - port3;
+            // VitaPlay 0.1.31: signed, as in the other cases: some boxes give their ports downwards
+            int32_t increment0 = (int32_t)port2 - port1;
+            int32_t increment1 = (int32_t)port3 - port2;
+            int32_t increment2 = (int32_t)port4 - port3;
             if((increment0 == increment1) && (increment1 == increment2))
             {
                 *allocation_increment = increment0;
@@ -594,52 +595,63 @@ static bool stun_get_external_address_from_server(ChiakiLog *log, StunServer *se
         return false;
     }
 
+    /* VitaPlay 0.1.31: the late answer of the server asked before used to be taken for this one's and
+     * made it fail. Answers to another request are now left aside, until the time is up. */
     uint8_t binding_resp[256];
-    CHIAKI_SSIZET_TYPE received = recvfrom(*sock, (CHIAKI_SOCKET_BUF_TYPE)binding_resp, sizeof(binding_resp), 0, NULL, NULL);
-    if (received < 0) {
-        CHIAKI_LOGE(log, "remote/stun.h: Failed to receive STUN response, error was " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
-        /* Timeout or transient receive error: leave the socket open. The socket is owned
-         * by the caller (chiaki_holepunch_session_create_offer) and is reused for the actual NAT
-         * hole-punch after STUN completes. Closing it here kills the entire session.
-         * The outer retry loop in stun_get_external_address / stun_port_allocation_test
-         * will simply try the next server using the same socket. */
-        return false;
-    }
-
-
-    if (*(uint16_t*)(&binding_resp[0]) != htons(STUN_MSG_TYPE_BINDING_RESPONSE)) {
-        CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid message type");
-        return false;
+    CHIAKI_SSIZET_TYPE received;
+    const uint64_t give_up_ms = chiaki_time_now_monotonic_ms() + STUN_REPLY_TIMEOUT_SEC * 1000;
+    while (true)
+    {
+        received = recvfrom(*sock, (CHIAKI_SOCKET_BUF_TYPE)binding_resp, sizeof(binding_resp), 0, NULL, NULL);
+        if (received < 0) {
+            CHIAKI_LOGE(log, "remote/stun.h: Failed to receive STUN response, error was " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
+            /* Timeout or transient receive error: leave the socket open. The socket is owned
+             * by the caller (chiaki_holepunch_session_create_offer) and is reused for the actual NAT
+             * hole-punch after STUN completes. Closing it here kills the entire session.
+             * The outer retry loop in stun_get_external_address / stun_port_allocation_test
+             * will simply try the next server using the same socket. */
+            return false;
+        }
+        if (received >= STUN_HEADER_SIZE
+            && *(uint16_t*)(&binding_resp[0]) == htons(STUN_MSG_TYPE_BINDING_RESPONSE)
+            && *(int*)(&binding_resp[4]) == htonl(STUN_MAGIC_COOKIE)
+            && memcmp(&binding_resp[8], &binding_req[8], STUN_TRANSACTION_ID_LENGTH) == 0)
+            break;
+        CHIAKI_LOGW(log, "remote/stun.h: left aside a packet of %d bytes that does not answer this request", (int)received);
+        if (chiaki_time_now_monotonic_ms() >= give_up_ms)
+            return false;
     }
 
     // Verify length stored in binding_resp[2] is correct
     size_t expected_size = ntohs(*(uint16_t*)(&binding_resp[2])) + STUN_HEADER_SIZE;
-    if (received != ntohs(*(uint16_t*)(&binding_resp[2])) + STUN_HEADER_SIZE) {
-        CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid length: %d received, %d expected", received, expected_size);
-        return false;
-    }
-
-    if (*(int*)(&binding_resp[4]) != htonl(STUN_MAGIC_COOKIE)) {
-        CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid magic cookie");
-        return false;
-    }
-
-    if (memcmp(&binding_resp[8], &binding_req[8], STUN_TRANSACTION_ID_LENGTH) != 0) {
-        CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid transaction ID");
+    if ((size_t)received != expected_size) {
+        CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid length: %d received, %d expected", (int)received, (int)expected_size);
         return false;
     }
 
     //uint16_t response_attrs_length = ntohs(*(uint16_t*)(&binding_resp[2]));
-    uint16_t response_pos = STUN_HEADER_SIZE;
-    while (response_pos < received)
+    // VitaPlay 0.1.31 (chiaki-ng 473364a, a7831ec): never past what was received, and attributes are
+    // padded to four bytes, so a server that begins with its name is understood too.
+    size_t response_pos = STUN_HEADER_SIZE;
+    while (response_pos + 4 <= (size_t)received)
     {
         uint16_t attr_type = ntohs(*(uint16_t*)(&binding_resp[response_pos]));
         uint16_t attr_length = ntohs(*(uint16_t*)(&binding_resp[response_pos + 2]));
 
+        if (attr_length > (size_t)received - response_pos - 4)
+        {
+            CHIAKI_LOGE(log, "remote/stun.h: Received STUN response with invalid data");
+            return false;
+        }
         if (attr_type != STUN_ATTRIB_MAPPED_ADDRESS && attr_type != STUN_ATTRIB_XOR_MAPPED_ADDRESS)
         {
-            response_pos += sizeof(attr_type) + sizeof(attr_length) + attr_length;
+            response_pos += 4 + (((size_t)attr_length + 3) & ~(size_t)3);
             continue;
+        }
+        if (attr_length < (binding_resp[response_pos + 5] == STUN_MAPPED_ADDR_FAMILY_IPV6 ? 20 : 8))
+        {
+            CHIAKI_LOGE(log, "remote/stun.h: Received STUN mapped address with invalid length %u", attr_length);
+            return false;
         }
 
         bool xored = attr_type == STUN_ATTRIB_XOR_MAPPED_ADDRESS;

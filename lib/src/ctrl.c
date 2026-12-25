@@ -153,6 +153,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_ctrl_init(ChiakiCtrl *ctrl, ChiakiSession *
 	ctrl->msg_queue = NULL;
 	ctrl->keyboard_text_counter = 0;
 	ctrl->heartbeat_rep_last_ms = 0;
+	ctrl->features_enabled = false;
 	ctrl->sock = CHIAKI_INVALID_SOCKET;
 
 	ChiakiErrorCode err = chiaki_stop_pipe_init(&ctrl->notif_pipe);
@@ -733,16 +734,18 @@ CHIAKI_EXPORT ChiakiErrorCode ctrl_message_set_fallback_session_id(ChiakiCtrl *c
 		CHIAKI_LOGE(ctrl->session->log, "Couldn't base64 encode rand_bytes for fallback session Id with error: %s", chiaki_error_string(err));
 		return err;
 	}
+	// VitaPlay 0.1.31: checked and written under the mutex, as the session thread and this one may both come here
+	chiaki_mutex_lock(&ctrl->session->state_mutex);
 	if(ctrl->session->ctrl_session_id_received)
 	{
+		chiaki_mutex_unlock(&ctrl->session->state_mutex);
 		CHIAKI_LOGW(ctrl->session->log, "Aleady received session Id don't need fallback.");
 		return err;
 	}
 	memcpy(ctrl->session->session_id, fallback_session_id, sizeof(fallback_session_id));
-	CHIAKI_LOGI(ctrl->session->log, "Ctrl set fallback session Id %s", fallback_session_id);
-	chiaki_mutex_lock(&ctrl->session->state_mutex);
 	ctrl->session->ctrl_session_id_received = true;
 	chiaki_mutex_unlock(&ctrl->session->state_mutex);
+	CHIAKI_LOGI(ctrl->session->log, "Ctrl set fallback session Id %s", fallback_session_id);
 	chiaki_cond_signal(&ctrl->session->state_cond);
 	return err;
 }
@@ -805,6 +808,10 @@ static void ctrl_message_received(ChiakiCtrl *ctrl, uint16_t msg_type, uint8_t *
 
 CHIAKI_EXPORT void ctrl_enable_features(ChiakiCtrl *ctrl)
 {
+	// VitaPlay 0.1.31: once. Going on without the session id called it twice.
+	if(ctrl->features_enabled)
+		return;
+	ctrl->features_enabled = true;
 	if(ctrl->session->connect_info.enable_dualsense)
 	{
 		CHIAKI_LOGI(ctrl->session->log, "Enabling DualSense features");
@@ -881,12 +888,18 @@ static void ctrl_message_received_session_id(ChiakiCtrl *ctrl, uint8_t *payload,
 		return;
 	}
 
+	chiaki_mutex_lock(&ctrl->session->state_mutex);
+	if(ctrl->session->ctrl_session_id_received)
+	{
+		chiaki_mutex_unlock(&ctrl->session->state_mutex);
+		CHIAKI_LOGW(ctrl->session->log, "Received the Session Id after going on without it");
+		return;
+	}
 	memcpy(ctrl->session->session_id, payload, payload_size);
 	ctrl->session->session_id[payload_size] = '\0';
-	CHIAKI_LOGI(ctrl->session->log, "Ctrl received valid Session Id: %s", ctrl->session->session_id);
-	chiaki_mutex_lock(&ctrl->session->state_mutex);
 	ctrl->session->ctrl_session_id_received = true;
 	chiaki_mutex_unlock(&ctrl->session->state_mutex);
+	CHIAKI_LOGI(ctrl->session->log, "Ctrl received valid Session Id: %s", ctrl->session->session_id);
 	chiaki_cond_signal(&ctrl->session->state_cond);
 }
 
@@ -898,6 +911,9 @@ static void ctrl_message_received_heartbeat_req(ChiakiCtrl *ctrl, uint8_t *paylo
 	CHIAKI_LOGI(ctrl->session->log, "Ctrl received Heartbeat, sending reply");
 	ctrl_message_send(ctrl, CTRL_MESSAGE_TYPE_HEARTBEAT_REP, NULL, 0);
 	ctrl->heartbeat_rep_last_ms = chiaki_time_now_monotonic_ms();
+	// VitaPlay 0.1.31: in case the session id we did not wait for never comes
+	if(ctrl->session->started_early)
+		ctrl_enable_features(ctrl);
 }
 
 static void ctrl_message_received_switch_to_stream_connection(ChiakiCtrl *ctrl, uint8_t *payload, size_t payload_size)

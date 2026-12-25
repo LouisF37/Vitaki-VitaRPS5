@@ -160,8 +160,15 @@ void host_handle_quit_event(ChiakiEvent *event) {
   const bool never_streamed = !had_streamed && !user_stop_requested && !recovery_trigger &&
                               !restart_context && !remote_in_use && !remote_crash &&
                               context.active_host;
-  if (never_streamed)
+  if (never_streamed && context.stream.session.started_early && !host_route_cancelled()) {
+    // VitaPlay 0.1.31: the same route once more, waiting for the console this time
+    LOGW("ROUTE/EARLY the start without the session id failed (%s); same route, the usual way",
+         reason_label);
+    host_note_early_start_refused();
+    host_route_again();
+  } else if (never_streamed) {
     host_route_note(context.stream.last_route, route_outcome_of(event->quit.reason));
+  }
   const bool next_route = never_streamed && !host_route_cancelled() && host_route_has_next();
   if (!next_route)
     ui_connection_cancel();

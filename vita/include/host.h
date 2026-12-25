@@ -104,6 +104,10 @@ int host_stream(VitaChiakiHost *host);
 void host_cancel_stream_request(void);
 /** VitaPlay beta 2: copy the live test switches from the config into the running session. */
 void host_apply_live_tests(void);
+
+/** host_note_early_start_refused() - The console did not take a connection that Faster connect had
+ * started without waiting for the session id: wait for it until the app is started again. */
+void host_note_early_start_refused(void);
 void host_finalize_deferred_session(void);
 bool mac_addrs_match(MacAddr *a, MacAddr *b);
 /* Saves @new_hostname as a manual host of @rhost's console. Returns true when the address is saved

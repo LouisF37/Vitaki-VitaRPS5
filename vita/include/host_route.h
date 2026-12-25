@@ -41,6 +41,9 @@ void host_route_repeat(HostRoute route);
 /** host_route_next() - Take the next route of the plan, or HOST_ROUTE_AUTO when it is over. */
 HostRoute host_route_next(void);
 
+/** host_route_again() - Put the route just taken back at the head of the plan. */
+void host_route_again(void);
+
 /** host_route_has_next() - The plan has another route. */
 bool host_route_has_next(void);
 

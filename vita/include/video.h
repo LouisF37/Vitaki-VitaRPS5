@@ -41,7 +41,8 @@
 // Takion recv (USER_0) at the highest user priority tier used in this codebase.
 #define VITA_DECODE_THREAD_PRIORITY 64
 
-void vita_h264_start();
+/** Start the decode thread. False when its queue or the thread could not be made. */
+bool vita_h264_start(void);
 void vita_h264_stop();
 
 int vita_h264_setup(int width, int height);

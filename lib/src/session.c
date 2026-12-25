@@ -617,7 +617,7 @@ static void *session_thread_func(void *arg)
 		QUIT(quit);
 
 	err = chiaki_cond_timedwait_pred(&session->state_cond, &session->state_mutex, SESSION_EXPECT_TIMEOUT_MS,
-		(session->rudp && session->fast_connect) ? session_check_state_pred_ctrl_login : session_check_state_pred_ctrl_start, session);
+		session->fast_connect ? session_check_state_pred_ctrl_login : session_check_state_pred_ctrl_start, session);
 	CHECK_STOP(quit_ctrl);
 
 	if(session->ctrl_failed)
@@ -694,13 +694,28 @@ static void *session_thread_func(void *arg)
 
 		if(!session->ctrl_session_id_received)
 		{
-			CHIAKI_LOGE(session->log, "Ctrl did not receive session id");
+			/* VitaPlay 0.1.31, Faster connect at home and by the direct link (docs/design/psn.md): the
+			 * console says that it accepts the connection, then takes about 1.8 s more to send a
+			 * session id that was "invalid" in every recorded connection, so that we make one
+			 * ourselves. We make it at once. What follows the id on the control channel is still
+			 * sent when the console's message comes (ctrl.c). If the console is not ready, the
+			 * handshake asks again until it is; if the start fails, the app connects once more the
+			 * usual way (host_quit.c). */
+			const bool early = session->fast_connect && !session->rudp && session->ctrl_login_success;
+			if(early)
+			{
+				CHIAKI_LOGI(session->log, "Going on without waiting for the session id");
+				session->started_early = true;
+			}
+			else
+				CHIAKI_LOGE(session->log, "Ctrl did not receive session id");
 			chiaki_mutex_unlock(&session->state_mutex);
 			err = ctrl_message_set_fallback_session_id(&session->ctrl);
 			chiaki_mutex_lock(&session->state_mutex);
 			if(err != CHIAKI_ERR_SUCCESS)
 				goto ctrl_failed;
-			ctrl_enable_features(&session->ctrl);
+			if(!early)
+				ctrl_enable_features(&session->ctrl);
 		}
 
 		if(!session->ctrl_session_id_received)

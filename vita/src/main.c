@@ -143,7 +143,7 @@ static int vita_init() {
 unsigned int _newlib_heap_size_user = 64 * 1024 * 1024;
 
 int main(int argc, char *argv[]) {
-  vita_init();
+  const int init_failed = vita_init();
 
   // Note: Power management is configured in vita_init() (scePowerSet* calls)
   // Note: Input thread is created per-stream in host.c when streaming starts
@@ -154,12 +154,16 @@ int main(int argc, char *argv[]) {
   sceIoMkdir(VITAPLAY_LOG_DIR, 0777);
 
   vita_chiaki_init_context();
+  if (init_failed) {
+    LOGE("vita_init failed: a system module did not start");
+    context.start_message = "Part of the Vita did not start. Restart it if you cannot connect.";
+  }
   if (context.config.auto_discovery) {
     LOGD("Starting discovery");
     ChiakiErrorCode err = start_discovery(NULL, NULL);
     if (err != CHIAKI_ERR_SUCCESS) {
-      LOGD("Failed to start discovery: %d\n", err);
-      sceKernelExitProcess(err);
+      LOGE("Failed to start discovery: %d (%s)", err, chiaki_error_string(err));
+      context.start_message = "Could not look for consoles on this Wi-Fi. Restart VitaPlay.";
     }
   }
 

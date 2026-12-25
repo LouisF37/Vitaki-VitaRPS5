@@ -33,7 +33,7 @@ typedef struct {
   bool timeout_fired;
   bool user_cancelled;
   HostRegistrationLibEvent lib_event;
-  bool stored_ok;
+  ChiakiRegisteredHost registered;  // what the console answered, for the UI thread to store
   HostRegistrationResult result;
 } RegistrationAttempt;
 
@@ -98,11 +98,12 @@ static VitaChiakiHost *table_record(VitaChiakiHost *host) {
   return record;
 }
 
-/* Stores a successful registration on the active host and persists the config.
+/* Stores a successful registration on the active host and persists the config. UI thread only:
+ * until 0.1.30 the registration thread did it, while the menus were reading the same tables.
  * Returns true only when the host is in the registered-host table and the config file was
  * written, because only then does the pairing survive a restart. The host is marked REGISTERED
  * only on that path. On false the caller reports FAILED, never PAIRED. */
-static bool store_registration(const ChiakiRegistEvent *event) {
+static bool store_registration(const ChiakiRegisteredHost *registered) {
   VitaChiakiHost *host = context.active_host;
   if (!host) {
     LOGE("Registration callback missing active host");
@@ -110,7 +111,7 @@ static bool store_registration(const ChiakiRegistEvent *event) {
   }
   const char *name = host->display_name[0] ? host->display_name : host->hostname;
 
-  if (!host_update_registered_state_from_event(host, event->registered_host))
+  if (!host_update_registered_state_from_event(host, registered))
     return false;
 
   VitaChiakiHost *record = table_record(host);
@@ -133,6 +134,10 @@ static bool store_registration(const ChiakiRegistEvent *event) {
   if (!in_table) {
     if (context.config.num_registered_hosts >= MAX_REGISTERED_HOSTS) {
       LOGE("Max registered hosts reached; could not store the registration of \"%s\".", name);
+      if (record != host) {
+        free(record->registered_state);
+        free(record);
+      }
       return false;
     }
     context.config.registered_hosts[context.config.num_registered_hosts++] = record;
@@ -152,18 +157,17 @@ static bool store_registration(const ChiakiRegistEvent *event) {
 static void regist_cb(ChiakiRegistEvent *event, void *user) {
   LOGD("regist event %d", event->type);
   HostRegistrationLibEvent lib_event = HOST_REGISTRATION_LIB_FAILED;
-  bool stored_ok = false;
 
-  if (event->type == CHIAKI_REGIST_EVENT_TYPE_FINISHED_SUCCESS) {
+  if (event->type == CHIAKI_REGIST_EVENT_TYPE_FINISHED_SUCCESS && event->registered_host) {
     lib_event = HOST_REGISTRATION_LIB_SUCCESS;
-    stored_ok = store_registration(event);
   } else if (event->type == CHIAKI_REGIST_EVENT_TYPE_FINISHED_CANCELED) {
     lib_event = HOST_REGISTRATION_LIB_CANCELED;
   }
 
   chiaki_mutex_lock(&attempt_mutex);
   attempt.lib_event = lib_event;
-  attempt.stored_ok = stored_ok;
+  if (lib_event == HOST_REGISTRATION_LIB_SUCCESS)
+    attempt.registered = *event->registered_host;
   attempt.phase = ATTEMPT_LIB_DONE;
   chiaki_mutex_unlock(&attempt_mutex);
 }
@@ -221,8 +225,11 @@ void host_registration_poll(void) {
   if (phase == ATTEMPT_LIB_DONE) {
     // regist_cb has returned from its locked section and lib's thread is exiting: joining is brief.
     chiaki_regist_fini(&regist);
-    report_result(host_registration_resolve(attempt.lib_event, attempt.stored_ok,
-                                            attempt.timeout_fired, attempt.user_cancelled),
+    const bool stored_ok = attempt.lib_event == HOST_REGISTRATION_LIB_SUCCESS &&
+                           store_registration(&attempt.registered);
+    memset(&attempt.registered, 0, sizeof(attempt.registered));
+    report_result(host_registration_resolve(attempt.lib_event, stored_ok, attempt.timeout_fired,
+                                            attempt.user_cancelled),
                   lib_event_label(attempt.lib_event));
   }
 }

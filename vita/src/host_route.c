@@ -150,6 +150,11 @@ HostRoute host_route_next(void) {
   return s_plan_next < s_plan_count ? s_plan[s_plan_next++] : HOST_ROUTE_AUTO;
 }
 
+void host_route_again(void) {
+  if (s_plan_next > 0)
+    s_plan_next--;
+}
+
 bool host_route_has_next(void) {
   return s_plan_next < s_plan_count;
 }

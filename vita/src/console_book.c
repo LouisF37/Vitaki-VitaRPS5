@@ -3,6 +3,7 @@
 /* What is known about each console, and which route worked where (see console_book.h). */
 
 #include "console_book.h"
+#include "toml_write.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -297,9 +298,9 @@ void console_book_serialize(FILE *fp, const ConsoleBook *book) {
     fprintf(fp, "\n\n[[console_notes]]\n");
     write_mac(fp, n->mac);
     if (n->name[0])
-      fprintf(fp, "name = \"%s\"\n", n->name);
+      toml_write_string(fp, "name", n->name);
     if (n->address[0]) {
-      fprintf(fp, "address = \"%s\"\n", n->address);
+      toml_write_string(fp, "address", n->address);
       fprintf(fp, "address_typed = %s\n", n->address_typed ? "true" : "false");
     }
   }

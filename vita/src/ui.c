@@ -647,6 +647,8 @@ void init_ui() {
  */
 void draw_ui() {
   init_ui();
+  if (context.start_message)
+    ui_toast_show(context.start_message, UI_TOAST_ERR);
   SceCtrlData ctrl;
   memset(&ctrl, 0, sizeof(ctrl));
 
