@@ -1,4 +1,5 @@
 #include "context.h"
+#include "ctrl_wake.h"
 #include "debug_tools.h"
 #include "front_touch_zone.h"
 #include "host_input.h"
@@ -1064,8 +1065,9 @@ void *host_input_thread_func(void *user) {
 
       uint64_t diff_time_us = sceKernelGetProcessTimeWide() - start_time_us;
       uint64_t loop_budget_us = (uint64_t)ms_per_loop * 1000ULL;
+      ctrl_wake_use(context.config.fast_display);
       if (diff_time_us < loop_budget_us)
-        usleep((useconds_t)(loop_budget_us - diff_time_us));
+        ctrl_wake_sleep((uint32_t)(loop_budget_us - diff_time_us));
 
     } else {
       usleep(1000);
@@ -1074,6 +1076,7 @@ void *host_input_thread_func(void *user) {
 
   /* VitaPlay 0.1.31: the motion sensors and the rear pad used to stay on in the menus after a
    * stream, until the app was closed. */
+  ctrl_wake_use(false);
   sceMotionStopSampling();
   sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_STOP);
 

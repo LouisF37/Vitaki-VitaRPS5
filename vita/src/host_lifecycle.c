@@ -22,9 +22,9 @@ void host_shutdown_media_pipeline(void) {
   vita_h264_stop();
   sceKernelDelayThread(2000);
 
-  chiaki_opus_decoder_fini(&context.stream.opus_decoder);
   vita_h264_cleanup();
-  vita_audio_cleanup();
+  vita_audio_cleanup(); /* before the decoder: with Light reception the audio thread uses it */
+  chiaki_opus_decoder_fini(&context.stream.opus_decoder);
   context.stream.media_initialized = false;
   context.stream.inputs_ready = false;
   context.stream.fast_restart_active = false;

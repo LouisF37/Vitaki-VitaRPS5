@@ -16,6 +16,7 @@
 #include "config_internal.h"
 #include "discovery.h"
 #include "audio.h"
+#include "audio_light.h"
 #include "psn_auth.h"
 #include "psn_remote.h"
 #include "video.h"
@@ -50,6 +51,9 @@ void host_apply_live_tests(void) {
   session->late_packet_wait = context.config.late_packet_wait;
   session->extend_damage_reports = context.config.extend_damage_reports;
   session->resend_inputs = context.config.resend_inputs;
+  /* VitaPlay 0.1.32 (streaming.md 18). light_receive is read when the stream connects. */
+  session->light_receive = context.config.light_receive;
+  session->buttons_first = context.config.fast_display;
   session->fast_connect = context.config.fast_connect &&
                           (context.stream.last_route == HOST_ROUTE_PSN || !s_early_start_refused);
 }
@@ -522,6 +526,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
   chiaki_opus_decoder_init(&context.stream.opus_decoder, &context.log);
   chiaki_opus_decoder_set_cb(&context.stream.opus_decoder, vita_audio_init, vita_audio_cb, NULL);
   chiaki_opus_decoder_get_sink(&context.stream.opus_decoder, &audio_sink);
+  audio_light_begin(context.config.light_receive, &context.stream.opus_decoder, &audio_sink);
+  chiaki_gkcrypt_set_fast(context.config.light_receive, &context.log);
   chiaki_session_set_audio_sink(&context.stream.session, &audio_sink);
   context.stream.media_initialized = true;
   chiaki_session_set_video_sample_cb(&context.stream.session, host_video_cb, NULL);
@@ -551,7 +557,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[960];
+    char rec[1120];
     const StreamProfileValues values = config_profile_values(&context.config);
     int n = sceClibSnprintf(
         rec, sizeof(rec),
@@ -563,7 +569,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s|"
         "late_wait=%d|extend_reports=%d|late_draw=%d|decoder_catchup=%d|fast_connect=%d|"
         "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d|plain_picture=%d|speed=%d|"
-        "auto_test=%d\n",
+        "auto_test=%d|light_receive=%d|fast_display=%d|draw_margin_us=%u\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
         profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
@@ -583,7 +589,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.fast_connect ? 1 : 0, context.config.resend_inputs ? 1 : 0,
         context.config.skip_repeats ? 1 : 0, stream_profile_label(stream_profile_of(&values)),
         context.config.console_keyboard ? 1 : 0, context.config.plain_picture ? 1 : 0,
-        context.config.speed, context.config.auto_test);
+        context.config.speed, context.config.auto_test, context.config.light_receive ? 1 : 0,
+        context.config.fast_display ? 1 : 0, vita_video_draw_margin_us());
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

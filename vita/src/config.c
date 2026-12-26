@@ -93,6 +93,10 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->plain_picture = false;
   cfg->speed = 0;
   cfg->auto_test = 0;
+  /* VitaPlay 0.1.32 (streaming.md 18). */
+  cfg->light_receive = false;
+  cfg->fast_display = false;
+  cfg->short_draw_margin = false;
   cfg->connect_at_launch = false;
   memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
   cfg->update_checked_day = 0;
@@ -646,6 +650,9 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"skip_repeats", false, &cfg->skip_repeats},
       {"console_keyboard", false, &cfg->console_keyboard},
       {"plain_picture", false, &cfg->plain_picture},
+      {"light_receive", false, &cfg->light_receive},
+      {"fast_display", false, &cfg->fast_display},
+      {"short_draw_margin", false, &cfg->short_draw_margin},
       {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
@@ -1048,6 +1055,9 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"skip_repeats", cfg->skip_repeats},
       {"console_keyboard", cfg->console_keyboard},
       {"plain_picture", cfg->plain_picture},
+      {"light_receive", cfg->light_receive},
+      {"fast_display", cfg->fast_display},
+      {"short_draw_margin", cfg->short_draw_margin},
       {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},

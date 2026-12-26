@@ -655,7 +655,15 @@ static void run_scenario(const char *name) {
     for (int i = 0; i < 6; i++)
       press(SCE_CTRL_DOWN);
     press(SCE_CTRL_CROSS);
-    shot("n5-speed");
+    shot("n5-draw-margin");
+    press(SCE_CTRL_CIRCLE);
+    press(SCE_CTRL_DOWN);
+    shot("n6-faster-display");
+    press(SCE_CTRL_DOWN);
+    shot("n7-light-reception");
+    press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    shot("n8-speed");
   } else if (strcmp(name, "controller") == 0) {
     goto_controller();
     press(SCE_CTRL_DOWN);

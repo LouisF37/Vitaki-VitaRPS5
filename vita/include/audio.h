@@ -45,6 +45,10 @@ void vita_audio_init(unsigned int channels, unsigned int rate, void *user);
  * returns. Never blocks and never touches the sound hardware. */
 void vita_audio_cb(int16_t *buf, size_t samples_count, void *user);
 
+/* VitaPlay 0.1.32, Light reception (audio_light.h): the same for a frame that is still encoded,
+ * samples_count samples per channel once decoded. buf NULL and size 0: a lost frame. */
+void vita_audio_packet(const uint8_t *buf, size_t size, size_t samples_count);
+
 /* Stops and joins the audio thread, then frees its buffers. The receive thread must no longer be
  * able to call vita_audio_cb (the session has quit). Safe to call when audio never started. */
 void vita_audio_cleanup();

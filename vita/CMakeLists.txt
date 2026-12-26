@@ -32,6 +32,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/util.c
     src/host.c
     src/host_input.c
+    src/ctrl_wake.c
     src/front_touch_zone.c
     src/touchpad_gesture.c
     src/motion_frame.c
@@ -91,6 +92,8 @@ add_executable(${VITA_APP_NAME}.elf
     src/sps_rewrite.c
     src/video_overlay.c
     src/audio.c
+    src/audio_light.c
+    src/pcm_convert.c
     src/audio_queue.c
     src/logging.c
     src/slog.c

@@ -679,6 +679,8 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(!cfg.late_packet_wait && !cfg.extend_damage_reports && !cfg.smooth_late_draw);
   assert(!cfg.decoder_catchup && !cfg.fast_connect && !cfg.resend_inputs);
   assert(!cfg.plain_picture && cfg.speed == 0 && cfg.auto_test == 0);
+  assert(!cfg.light_receive && !cfg.fast_display && !cfg.short_draw_margin);
+  cfg.light_receive = cfg.fast_display = cfg.short_draw_margin = true;
   cfg.plain_picture = true;
   cfg.speed = 2;
   cfg.auto_test = 3;
@@ -702,6 +704,7 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(again.late_packet_wait && again.extend_damage_reports && again.smooth_late_draw);
   assert(again.decoder_catchup && again.fast_connect && again.resend_inputs);
   assert(again.plain_picture && again.speed == 2 && again.auto_test == 3);
+  assert(again.light_receive && again.fast_display && again.short_draw_margin);
 }
 
 /* catches: the removed Force 30 FPS key breaking load of other settings or being written back. */

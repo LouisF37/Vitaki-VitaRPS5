@@ -763,6 +763,48 @@ static void speed_change(int step) {
 static const SettingPicker SPEED_PICKER = {VITA_SPEED_COUNT, speed_current, speed_option_label,
                                            SPEED_DETAILS,    NULL,          NOTE_AT_ONCE};
 
+/* VitaPlay 0.1.32 */
+static const char *const DRAW_MARGIN_LABELS[] = {"7 ms", "5 ms"};
+static const char *const DRAW_MARGIN_DETAILS[] = {"As until now",
+                                                  "Fresher picture, less time to draw"};
+static int draw_margin_current(void) {
+  return context.config.short_draw_margin ? 1 : 0;
+}
+static const char *draw_margin_option_label(int i) {
+  return DRAW_MARGIN_LABELS[i];
+}
+static const char *draw_margin_text(void) {
+  return DRAW_MARGIN_LABELS[draw_margin_current()];
+}
+static void draw_margin_change(int step) {
+  (void)step;
+  context.config.short_draw_margin = !context.config.short_draw_margin;
+  ui_settings_persist_config();
+}
+static const SettingPicker DRAW_MARGIN_PICKER = {
+    2, draw_margin_current, draw_margin_option_label, DRAW_MARGIN_DETAILS, NULL, NOTE_AT_ONCE};
+
+static bool fast_display_is_on(void) {
+  return context.config.fast_display;
+}
+
+static void fast_display_change(int step) {
+  (void)step;
+  context.config.fast_display = !context.config.fast_display;
+  host_apply_live_tests();
+  ui_settings_persist_config();
+}
+
+static bool light_receive_is_on(void) {
+  return context.config.light_receive;
+}
+
+static void light_receive_change(int step) {
+  (void)step;
+  context.config.light_receive = !context.config.light_receive;
+  ui_settings_persist_config();
+}
+
 static int auto_test_current(void) {
   return context.config.auto_test;
 }
@@ -1275,6 +1317,18 @@ static const SettingDef TEST_ROWS[] = {
      "Draw the game without the smoothing of edges, which only the menus need. The picture is the "
      "same and the graphics chip works about half as long.",
      plain_picture_is_on, NULL, plain_picture_change},
+    {"Draw margin", UI_SETTING_CHOICE,
+     "The time Smooth late draw keeps to draw a picture before the screen refresh. 5 ms shows a "
+     "fresher one; turn Picture without smoothing on with it.",
+     NULL, draw_margin_text, draw_margin_change, .picker = &DRAW_MARGIN_PICKER},
+    {"Faster display", UI_SETTING_TOGGLE,
+     "Take each picture the moment the decoder has it, without making the screen wait, and send "
+     "the buttons as soon as the Vita reads them. About 1 or 2 ms less delay.",
+     fast_display_is_on, NULL, fast_display_change},
+    {"Light reception", UI_SETTING_TOGGLE,
+     "Do the same work on each network packet with far less processor time, and decode the sound "
+     "apart. For high bitrates and lower speeds. From the next stream.",
+     light_receive_is_on, NULL, light_receive_change},
     {"Speed", UI_SETTING_CHOICE,
      "The speed of the Vita's processor and graphics chip. Lower is cooler and lasts longer. With "
      "graphics at 111 MHz, turn Picture without smoothing on.",

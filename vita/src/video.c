@@ -128,6 +128,15 @@ static uint64_t t12_restep_backoff_until_us = 0;
 #define T12_POLL_MAX_US 15000u
 #define T12_QUEUE_STOP 3u
 #define T12_MAX_AHEAD 3u
+/* VitaPlay 0.1.32, Faster display (docs/design/streaming.md 18.2). decode_unlocked: this decode
+ * runs without `mtx`, so the UI thread never waits for the decoder; its texture is then nobody
+ * else's (decode_frame_now()). In that case the decoder is also asked to wait for its picture and
+ * wakes this thread as soon as it is ready, FAST_WAIT_US at a time, instead of being asked every
+ * T12_POLL_US. Decode thread only. */
+#define FAST_WAIT_US 1000u
+static bool decode_unlocked = false;
+static uint32_t fast_unlocked = 0, fast_locked = 0; /* decodes without and with `mtx` */
+static uint32_t fast_waits = 0, fast_woken = 0, fast_early = 0;
 /* Reference count the stream's SPS is rewritten down to, or 0 for "never rewrite" (540p, and any
  * session whose decoder holds as many references as the stream declares). Same threading as
  * decoder_internal. */
@@ -366,6 +375,11 @@ static void vblank_model_reset(void) {
  * the decoder's lock, up to a whole decode, so the pass is taken only with the two-step one. */
 #define LATE_DRAW_MARGIN_US 7000u
 #define LATE_DRAW_LAST_CALL_US 5000u
+/* VitaPlay 0.1.32, Draw margin at 5 ms (18.3): made for Picture without smoothing, whose drawing
+ * is estimated at 2 to 2.5 ms. With smoothing the last call stays 4.5 ms before the vblank. */
+#define SHORT_DRAW_MARGIN_US 5000u
+#define SHORT_DRAW_LAST_CALL_US 3500u
+#define SHORT_DRAW_LAST_CALL_SMOOTHED_US 4500u
 static uint32_t late_draw_passes = 0, late_draw_empty = 0;
 static uint32_t lowest_draws = 0;
 
@@ -514,8 +528,10 @@ ChiakiMutex mtx;
  *   The caller (the claim in vita_video_render_latest_frame(), #416) holds `mtx`
  *   around this swap -- the SAME lock decode_frame_now() holds for its entire body, from reading
  * frame_texture to set picture.frame.pPicture[0] through the sceAvcdecDecode call and the metadata
- *   publish. That makes this swap and one full decode_frame_now() call mutually
- *   exclusive; the two possible lock-acquisition orderings are both safe:
+ *   publish (with Faster display it lets go of it during the decode, but only when no picture is
+ *   ready in frame_texture, in which case this swap is not reached). That makes this swap and one
+ * full decode_frame_now() call mutually exclusive; the two possible lock-acquisition orderings are
+ * both safe:
  *     - UI wins the race: the swap completes first, so frame_texture already holds
  *       the OTHER (old last-good) buffer by the time decode_frame_now() next
  *       acquires `mtx` and reads it -- decode never touches the buffer UI is about
@@ -1695,8 +1711,10 @@ static void log_internal_call_failed(const char *call, int ret, uint32_t frame_s
 
 /* Pulls the ready picture out of the Internal decoder into array_picture (the output pointer is
  * already set by the caller). Follows VitaIPTV tsplayer.c decode_internal: the work-picture array
- * is zeroed and passed along. numOfOutput stays 0 while the decoder has nothing ready yet. */
-static int internal_get_picture(uint32_t frame_seq) {
+ * is zeroed and passed along. numOfOutput stays 0 while the decoder has nothing ready yet.
+ * wait_us: how long the call may sleep until the decoder says a picture is ready; the last argument
+ * is that time in microseconds, 0 for an answer at once. */
+static int internal_get_picture(uint32_t frame_seq, uint32_t wait_us) {
   static SceAvcdecPicture work_pic;
   static SceAvcdecPicture *work_pp[1];
   static SceAvcdecArrayPicture work;
@@ -1706,8 +1724,9 @@ static int internal_get_picture(uint32_t frame_seq) {
   work.numOfElm = 0;
   work.pPicture = work_pp;
   array_picture.numOfOutput = 0;
-  int r = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, &array_picture, &work,
-                                                           &internal_pic_state);
+  SceInt32 wait = (SceInt32)wait_us;
+  int r = sceAvcdecDecodeGetPictureWithWorkPictureInternal(
+      decoder, &array_picture, &work, wait_us > 0 ? &wait : &internal_pic_state);
   if (r < 0)
     log_internal_call_failed("sceAvcdecDecodeGetPictureWithWorkPictureInternal", r, frame_seq);
   return r;
@@ -1717,18 +1736,18 @@ static int internal_get_picture(uint32_t frame_seq) {
  * one output texture, so each picture overwrites the one before and only the newest stays; the
  * older ones are dropped, never queued. A call that finds nothing ready ends the loop and leaves
  * the texture and numOfOutput untouched. On success with at least one picture, numOfOutput is 1
- * and picture.info.pts is the newest picture's; internal_pics_out is how many came out. Returns
- * the first failing call's code (the texture may then be partly written; the caller applies the
- * #418 rule). */
-static int internal_collect(uint32_t frame_seq) {
+ * and picture.info.pts is the newest picture's; internal_pics_out is how many came out. wait_us is
+ * for the first picture only (internal_get_picture()). Returns the first failing call's code (the
+ * texture may then be partly written; the caller applies the #418 rule). */
+static int internal_collect(uint32_t frame_seq, uint32_t wait_us) {
   internal_pics_out = 0;
-  int r = internal_get_picture(frame_seq);
+  int r = internal_get_picture(frame_seq, wait_us);
   if (r < 0 || array_picture.numOfOutput != 1)
     return r;
   internal_pics_out = 1;
   SceVideodecTimeStamp newest_pts = picture.info.pts;
   for (uint32_t i = 0; i < INTERNAL_DRAIN_MAX; i++) {
-    r = internal_get_picture(frame_seq);
+    r = internal_get_picture(frame_seq, 0);
     if (r < 0)
       return r;
     if (array_picture.numOfOutput != 1)
@@ -1741,6 +1760,35 @@ static int internal_collect(uint32_t frame_seq) {
   array_picture.numOfOutput = 1;
   picture.info.pts = newest_pts;
   return 0;
+}
+
+/* T12, one more read while the picture is not there; left_us is the time left for it. Under `mtx`:
+ * release it, sleep T12_POLL_US so that the UI thread can claim and draw, take it back and set the
+ * output pointer again, as the UI may have swapped frame_texture meanwhile. With Faster display the
+ * lock is not held and the decoder itself wakes us. */
+static int t12_read_again(uint32_t frame_seq, uint32_t left_us) {
+  t12_polls++;
+  if (!decode_unlocked) {
+    chiaki_mutex_unlock(&mtx);
+    sceKernelDelayThread(T12_POLL_US);
+    chiaki_mutex_lock(&mtx);
+    picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
+    return internal_collect(frame_seq, 0);
+  }
+  const uint64_t start_us = sceKernelGetProcessTimeWide();
+  fast_waits++;
+  const int rc = internal_collect(frame_seq, left_us < FAST_WAIT_US ? left_us + 1u : FAST_WAIT_US);
+  if (rc < 0 || array_picture.numOfOutput == 1) {
+    fast_woken++;
+    return rc;
+  }
+  /* Woken by something else than a picture: never ask faster than without the option. */
+  const uint64_t took_us = sceKernelGetProcessTimeWide() - start_us;
+  if (took_us < T12_POLL_US) {
+    fast_early++;
+    sceKernelDelayThread((SceUInt)(T12_POLL_US - took_us));
+  }
+  return rc;
 }
 
 /* The Internal replacement for the single sceAvcdecDecode call: feed the access unit, then take
@@ -1759,7 +1807,7 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
     int re = sceAvcdecDecodeAuInternal(decoder, &empty, &internal_pic_state);
     if (re < 0 && (unsigned int)re != AVCDEC_ERROR_INVALID_STREAM)
       log_internal_call_failed("sceAvcdecDecodeAuInternal(empty)", re, frame_seq);
-    int rg = internal_collect(frame_seq);
+    int rg = internal_collect(frame_seq, 0);
     if (rg < 0)
       return rg;
     pulled = true;
@@ -1771,7 +1819,7 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
   }
   if (pulled)
     return 0;
-  int rc = internal_collect(frame_seq);
+  int rc = internal_collect(frame_seq, 0);
   if (!t12_active || rc < 0)
     return rc;
   if (array_picture.numOfOutput == 1) {
@@ -1789,16 +1837,10 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
     const SceVideodecTimeStamp behind_pts = picture.info.pts;
     const uint32_t behind_out = internal_pics_out;
     for (;;) {
-      if (sceKernelGetProcessTimeWide() - at_us >= T12_POLL_MAX_US || decode_q_depth_pub > 1)
+      const uint64_t waited_us = sceKernelGetProcessTimeWide() - at_us;
+      if (waited_us >= T12_POLL_MAX_US || decode_q_depth_pub > 1)
         break;
-      chiaki_mutex_unlock(&mtx);
-      sceKernelDelayThread(T12_POLL_US);
-      chiaki_mutex_lock(&mtx);
-      if (frame_ready_for_display)
-        break; /* cannot happen (this thread publishes), kept as a guard */
-      picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
-      t12_polls++;
-      int rr = internal_collect(frame_seq);
+      int rr = t12_read_again(frame_seq, (uint32_t)(T12_POLL_MAX_US - waited_us));
       if (rr < 0)
         return rr;
       if (array_picture.numOfOutput == 1) {
@@ -1822,14 +1864,13 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
     return rc;
   }
   /* VitaPlay beta 1, T12 (VitaMoon 1.7.0-beta.3): the picture is usually ready about 11 ms after
-   * the feed; read again every T12_POLL_US until it is, up to T12_POLL_MAX_US after the feed,
+   * the feed; read again (t12_read_again()) until it is, up to T12_POLL_MAX_US after the feed,
    * instead of leaving it inside until the next frame. Stop early when T12_QUEUE_STOP frames wait
-   * and the decoder holds fewer than T12_MAX_AHEAD, so it never runs far ahead after a freeze.
-   * `mtx` is released during each wait so the UI thread can claim and draw; the output pointer is
-   * set again before each read, as the UI may have swapped frame_texture meanwhile. */
+   * and the decoder holds fewer than T12_MAX_AHEAD, so it never runs far ahead after a freeze. */
   const uint64_t fed_us = sceKernelGetProcessTimeWide();
   for (;;) {
-    if (sceKernelGetProcessTimeWide() - fed_us >= T12_POLL_MAX_US) {
+    const uint64_t waited_us = sceKernelGetProcessTimeWide() - fed_us;
+    if (waited_us >= T12_POLL_MAX_US) {
       t12_none++;
       break;
     }
@@ -1839,12 +1880,7 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
       t12_stopped++;
       break;
     }
-    chiaki_mutex_unlock(&mtx);
-    sceKernelDelayThread(T12_POLL_US);
-    chiaki_mutex_lock(&mtx);
-    picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
-    t12_polls++;
-    rc = internal_collect(frame_seq);
+    rc = t12_read_again(frame_seq, (uint32_t)(T12_POLL_MAX_US - waited_us));
     if (rc < 0)
       return rc;
     if (array_picture.numOfOutput == 1) {
@@ -2054,10 +2090,26 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
   au.pts.lower = frame_seq;
   picture.info.pts.upper = DECHOLD_PTS_SENTINEL;
   picture.info.pts.lower = DECHOLD_PTS_SENTINEL;
+  /* VitaPlay 0.1.32, Faster display: `mtx` protects the hand-over of a picture, not its decoding.
+   * With no unclaimed picture in frame_texture the UI thread neither reads nor swaps it (the claim
+   * takes it only when frame_ready_for_display is set, which this thread alone does), so the
+   * decoder may write in it with the lock released; everything after the call is done under it as
+   * before. When a picture is still unclaimed there (Smooth with its spares used up, or the other
+   * modes), or with a single texture, the decode keeps the lock. */
+  decode_unlocked =
+      context.config.fast_display && !frame_ready_for_display && last_good_texture != NULL;
+  if (decode_unlocked) {
+    fast_unlocked++;
+    chiaki_mutex_unlock(&mtx);
+  } else {
+    fast_locked++;
+  }
   uint64_t decode_start_us = sceKernelGetProcessTimeWide();
   ret = decoder_internal ? decode_internal(&au, frame_seq)
                          : sceAvcdecDecode(decoder, &au, &array_picture);
   uint64_t decode_end_us = sceKernelGetProcessTimeWide();
+  if (decode_unlocked)
+    chiaki_mutex_lock(&mtx);
   uint32_t decode_elapsed_us = (uint32_t)(decode_end_us - decode_start_us);
   uint32_t since_prev_us =
       decode_prev_start_us != 0 ? (uint32_t)(decode_start_us - decode_prev_start_us) : 0;
@@ -2645,7 +2697,8 @@ bool vita_video_render_latest_frame(void) {
    * frame_ready_for_display, reading everything the decode thread publishes per picture (the
    * corrupt flag, the two stamps, the picture number, the PIPE/PRESS pair) and the
    * frame_texture/last_good_texture swap all happen while `mtx` is held. decode_frame_now()
-   * holds `mtx` across the whole decode and publish, so it can never complete a frame between
+   * holds `mtx` across the whole decode and publish (Faster display: when it starts and when it
+   * publishes), so it can never complete a frame between
    * any two of these steps: the facts read here belong to exactly the picture the swap hands to
    * the draw, the flag cannot be left set for a picture that was already taken, and an
    * overwritten picture is counted (frame_overwrite_count). The two unlocked early returns above
@@ -3016,14 +3069,22 @@ bool vita_video_late_draw_possible(void) {
   return t12_active;
 }
 
+uint32_t vita_video_draw_margin_us(void) {
+  return context.config.short_draw_margin ? SHORT_DRAW_MARGIN_US : LATE_DRAW_MARGIN_US;
+}
+
 bool vita_video_late_draw_pass(void) {
   sceDisplayWaitVblankStart();
   const uint32_t vc = (uint32_t)sceDisplayGetVcount();
   const uint64_t t0 = sceKernelGetProcessTimeWide();
   vblank_phase_sample(t0, vblank_unwrap(vc));
   late_draw_passes++;
-  const uint64_t claim_at = t0 + VBLANK_P_US - LATE_DRAW_MARGIN_US;
-  const uint64_t last_call = t0 + VBLANK_P_US - LATE_DRAW_LAST_CALL_US;
+  uint32_t last_call_us = LATE_DRAW_LAST_CALL_US;
+  if (context.config.short_draw_margin)
+    last_call_us =
+        context.config.plain_picture ? SHORT_DRAW_LAST_CALL_US : SHORT_DRAW_LAST_CALL_SMOOTHED_US;
+  const uint64_t claim_at = t0 + VBLANK_P_US - vita_video_draw_margin_us();
+  const uint64_t last_call = t0 + VBLANK_P_US - last_call_us;
   uint64_t now = sceKernelGetProcessTimeWide();
   if (now < claim_at)
     sceKernelDelayThread((SceUInt)(claim_at - now));
@@ -3149,6 +3210,8 @@ bool vita_h264_start(void) {
   memset(first_packet_ring_ms, 0, sizeof(first_packet_ring_ms));
   t12_at_once = t12_polled = t12_none = t12_stopped = t12_polls = 0;
   t12_resteps = t12_restep_none = t12_restep_logged = 0;
+  decode_unlocked = false;
+  fast_unlocked = fast_locked = fast_waits = fast_woken = fast_early = 0;
   t12_restep_backoff_until_us = 0;
   lowest_vcount = 0;
   lowest_draws = 0;
@@ -3294,6 +3357,11 @@ void vita_h264_stop() {
         "DECODE/T12 totals at_once=%u polled=%u none=%u stopped=%u polls=%u caught_up=%u "
         "catchup_none=%u",
         t12_at_once, t12_polled, t12_none, t12_stopped, t12_polls, t12_resteps, t12_restep_none);
+  if (fast_unlocked > 0)
+    LOGD(
+        "DISPLAY/FAST totals decodes_unlocked=%u decodes_locked=%u waits=%u woken=%u "
+        "woken_early=%u",
+        fast_unlocked, fast_locked, fast_waits, fast_woken, fast_early);
   LOGD(
       "DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u catchup_drops=%u "
       "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u repeats_skipped=%u",

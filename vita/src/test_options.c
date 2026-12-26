@@ -25,6 +25,9 @@ static const TestOption OPTIONS[] = {
     {"Skip repeated pictures", &context.config.skip_repeats, false},
     {"Decoder catch-up", &context.config.decoder_catchup, false},
     {"Picture without smoothing", &context.config.plain_picture, false},
+    {"Draw margin", &context.config.short_draw_margin, false},
+    {"Faster display", &context.config.fast_display, false},
+    {"Light reception", &context.config.light_receive, false},
     {"Extend damage reports", &context.config.extend_damage_reports, false},
     {"Faster connect", &context.config.fast_connect, false},
     {"Resend inputs", &context.config.resend_inputs, false},
@@ -90,6 +93,10 @@ static bool *live_option(int option) {
       return &context.config.plain_picture;
     case AUTO_TEST_DAMAGE_REPORTS:
       return &context.config.extend_damage_reports;
+    case AUTO_TEST_FAST_DISPLAY:
+      return &context.config.fast_display;
+    case AUTO_TEST_DRAW_MARGIN:
+      return &context.config.short_draw_margin;
     default:
       return NULL;
   }
@@ -111,6 +118,10 @@ const char *auto_test_option_label(int option) {
       return "Extend damage reports";
     case AUTO_TEST_LOSS_REPORTS:
       return "Loss reports, Sustained only";
+    case AUTO_TEST_FAST_DISPLAY:
+      return "Faster display";
+    case AUTO_TEST_DRAW_MARGIN:
+      return "Draw margin, 5 ms";
     default:
       return "None";
   }

@@ -5,6 +5,7 @@
 #include <chiaki/thread.h>
 
 #include "audio.h"
+#include "audio_light.h"
 #include "audio_queue.h"
 #include "context.h"
 #include "recv_probe.h"
@@ -12,6 +13,9 @@
 /* Sound output design (#416): vita_audio_cb runs on the Takion receive thread and only hands the
  * decoded frame to a queue (audio_queue.h); a dedicated "VitaAudio" thread owns the blocking
  * sceAudioOutOutput, so that call can no longer hold the receive thread back.
+ *
+ * With "Light reception" (audio_light.h) the queue holds the console's packets instead of decoded
+ * frames, and the audio thread decodes them before it outputs them; the rest is the same.
  *
  * Threads and what they write:
  *   receive thread: the queue (push, under audio_mtx), audio_frames_received/audio_catchup_*,
@@ -54,6 +58,7 @@ static bool audio_thread_started = false;
 static bool audio_exit = false;
 static AudioQueue audio_queue;
 static uint8_t *queue_storage = NULL;
+static AudioLightPacket *light_packets = NULL;  // audio thread: the packets of the next block
 static uint8_t *play_buffers = NULL;
 
 /* Receive-thread-only session counters (read by the cleanup caller after the receive thread is
@@ -249,10 +254,14 @@ static void *audio_thread_func(void *user) {
 
     uint8_t *block = play_buffers + play_index * device_buffer_frames * frame_bytes;
     chiaki_mutex_lock(&audio_mtx);
-    bool popped = audio_queue_pop(&audio_queue, block, device_buffer_frames);
+    bool popped = audio_queue_pop(&audio_queue, light_packets ? (void *)light_packets : block,
+                                  device_buffer_frames);
     chiaki_mutex_unlock(&audio_mtx);
     if (!popped)  // cannot happen (only this thread pops, a catch-up keeps >= a device buffer)
       continue;
+    for (size_t i = 0; light_packets && i < device_buffer_frames; i++)
+      audio_light_decode(&light_packets[i], (int16_t *)(block + i * frame_bytes), frame_size,
+                         channels);
 
     int rest = sceAudioOutGetRestSample(port);  // statistic only
     uint64_t start_us = sceKernelGetProcessTimeWide();
@@ -280,6 +289,8 @@ static void audio_release_resources(void) {
   queue_storage = NULL;
   free(play_buffers);
   play_buffers = NULL;
+  free(light_packets);
+  light_packets = NULL;
   if (audio_sync_ready) {
     chiaki_cond_fini(&audio_cond);
     chiaki_mutex_fini(&audio_mtx);
@@ -326,15 +337,19 @@ static bool audio_start(size_t samples_count) {
   size_t start_level = device_buffer_frames + cushion_frames;
   size_t bound = audio_catchup_bound_frames(start_level);
   size_t capacity = bound + 1;
-  queue_storage = malloc(capacity * frame_bytes);
+  const bool light = audio_light_on();
+  const size_t entry_bytes = light ? sizeof(AudioLightPacket) : frame_bytes;
+  queue_storage = malloc(capacity * entry_bytes);
   play_buffers = malloc(AUDIO_PLAY_BUFFERS * device_buffer_frames * frame_bytes);
-  if (!queue_storage || !play_buffers) {
+  if (light)
+    light_packets = malloc(device_buffer_frames * sizeof(AudioLightPacket));
+  if (!queue_storage || !play_buffers || (light && !light_packets)) {
     LOGE("VITA AUDIO :: failed to allocate audio buffers (%d + %d bytes) - audio off",
-         (int)(capacity * frame_bytes),
+         (int)(capacity * entry_bytes),
          (int)(AUDIO_PLAY_BUFFERS * device_buffer_frames * frame_bytes));
     goto fail;
   }
-  if (!audio_queue_init(&audio_queue, queue_storage, frame_bytes, capacity, bound, start_level)) {
+  if (!audio_queue_init(&audio_queue, queue_storage, entry_bytes, capacity, bound, start_level)) {
     LOGE("VITA AUDIO :: hand-off queue refused capacity %d bound %d start level %d - audio off",
          (int)capacity, (int)bound, (int)start_level);
     goto fail;
@@ -375,7 +390,7 @@ static void log_audio_session_stats(void) {
        audio_frames_received, audio_catchup_events, catchup_rate, audio_catchup_dropped);
 }
 
-void vita_audio_cleanup() {
+static void audio_stop(void) {
   if (!audio_init_attempted)
     return;
 
@@ -406,15 +421,22 @@ void vita_audio_cleanup() {
   context.stream.audio_q_occ_max = 0;
 }
 
+void vita_audio_cleanup() {
+  audio_stop();
+  audio_light_end();
+}
+
 bool vita_audio_started(void) {
   return did_secondary_init;
 }
 
-/* Queues one frame for the audio thread. Never blocks beyond a short mutex hold that covers a
- * bounded copy, and never touches the sound hardware. start_us is a clock read the caller already
- * made; probe is the receive thread's accumulator (NULL if the caller is not that thread). */
-static void audio_hand_off(const int16_t *buf_in, size_t samples_count,
-                           ChiakiTakionRecvTimeAcc *probe, uint64_t start_us) {
+/* Queues one frame (decoded samples, or an AudioLightPacket with Light reception) for the audio
+ * thread. Never blocks beyond a short mutex hold that covers a bounded copy, and never touches the
+ * sound hardware. samples_count is the frame's length once decoded. start_us is a clock read the
+ * caller already made; probe is the receive thread's accumulator (NULL if the caller is not that
+ * thread). */
+static void audio_hand_off(const void *frame, size_t samples_count, ChiakiTakionRecvTimeAcc *probe,
+                           uint64_t start_us) {
   if (audio_disabled)
     return;
   if (!audio_init_attempted && !audio_start(samples_count))
@@ -427,7 +449,7 @@ static void audio_hand_off(const int16_t *buf_in, size_t samples_count,
   }
 
   chiaki_mutex_lock(&audio_mtx);
-  size_t dropped = audio_queue_push(&audio_queue, buf_in);
+  size_t dropped = audio_queue_push(&audio_queue, frame);
   size_t occ = audio_queue_count(&audio_queue);
   if (occ >= device_buffer_frames)
     chiaki_cond_signal(&audio_cond);
@@ -446,13 +468,29 @@ static void audio_hand_off(const int16_t *buf_in, size_t samples_count,
 
 /* Receive thread. Reads the clock twice when called on the receive thread (start, end) to time
  * the whole callback for PIPE/RECVTIME; the start read also serves the occupancy window. */
-void vita_audio_cb(int16_t *buf_in, size_t samples_count, void *user) {
-  (void)user;
+static void audio_frame_in(const void *frame, size_t samples_count) {
   ChiakiTakionRecvTimeAcc *probe = recv_probe_acc();
   uint64_t start_us = sceKernelGetProcessTimeWide();
   if (probe)
     probe->audio_stats.decoded++;
-  audio_hand_off(buf_in, samples_count, probe, start_us);
+  audio_hand_off(frame, samples_count, probe, start_us);
   if (probe)
     chiaki_takion_time_bucket_add(&probe->acb, sceKernelGetProcessTimeWide() - start_us);
+}
+
+void vita_audio_cb(int16_t *buf_in, size_t samples_count, void *user) {
+  (void)user;
+  audio_frame_in(buf_in, samples_count);
+}
+
+void vita_audio_packet(const uint8_t *buf, size_t size, size_t samples_count) {
+  static AudioLightPacket packet; /* receive thread only */
+  if (size > sizeof(packet.data)) {
+    LOGE("VITA AUDIO :: a sound packet of %u bytes is dropped", (unsigned)size);
+    return;
+  }
+  packet.size = (uint8_t)size;
+  if (size)
+    memcpy(packet.data, buf, size);
+  audio_frame_in(&packet, samples_count);
 }
