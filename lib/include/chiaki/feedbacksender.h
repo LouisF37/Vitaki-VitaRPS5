@@ -45,6 +45,10 @@ typedef struct chiaki_feedback_sender_t
 	// again with its own sequence number at +20, 50, 100 and 200 ms while nothing new comes, so a
 	// lost press or release is applied late instead of never.
 	const volatile bool *resend_inputs_live;
+
+	// VitaPlay 0.1.32: points at ChiakiSession.buttons_first (NULL = off). When a press and a stick change
+	// reach the thread together, the press is sent first.
+	const volatile bool *buttons_first_live;
 	uint8_t history_last_packet[0x300];
 	size_t history_last_size;
 	uint8_t history_last_count_byte;

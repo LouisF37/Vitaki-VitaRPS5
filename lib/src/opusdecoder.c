@@ -29,6 +29,10 @@ CHIAKI_EXPORT void chiaki_opus_decoder_init(ChiakiOpusDecoder *decoder, ChiakiLo
 CHIAKI_EXPORT void chiaki_opus_decoder_fini(ChiakiOpusDecoder *decoder)
 {
 	free(decoder->pcm_buf);
+	decoder->pcm_buf = NULL;
+	// VitaPlay 0.1.32: the Opus decoder itself (27 KB) was lost at the end of each session.
+	opus_decoder_destroy(decoder->opus_decoder);
+	decoder->opus_decoder = NULL;
 }
 
 CHIAKI_EXPORT void chiaki_opus_decoder_get_sink(ChiakiOpusDecoder *decoder, ChiakiAudioSink *sink)

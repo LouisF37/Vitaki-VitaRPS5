@@ -2,8 +2,8 @@
 
 // Native tests of the real Takion thread against a small console on the loopback (VitaPlay 0.1.31):
 // the handshake survives lost requests, a missing control message is waited for instead of being
-// skipped, and sending after the link has closed is refused. Built and run by
-// ./tools/native_tests.sh (see test/CMakeLists.txt).
+// skipped, sending after the link has closed is refused, and "Light reception" reads the same
+// packets. Built and run by ./tools/native_tests.sh (see test/CMakeLists.txt).
 
 #include <arpa/inet.h>
 #include <assert.h>
@@ -147,7 +147,8 @@ static void quiet(ChiakiLogLevel level, const char *msg, void *user) {
     fprintf(stderr, "%d %s\n", level, msg);
 }
 
-static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms, bool talk) {
+static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms, bool talk,
+                bool light) {
   Console c = {.lose_init = lose_init, .lose_cookie = lose_cookie};
   c.sock = socket(AF_INET, SOCK_DGRAM, 0);
   struct sockaddr_in here = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
@@ -167,7 +168,8 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
                                   .cb = on_event,
                                   .cb_user = &h,
                                   .protocol_version = 7,
-                                  .close_socket = true};
+                                  .close_socket = true,
+                                  .light_receive = light};
   static ChiakiTakion takion;
   memset(&takion, 0, sizeof(takion));
   uint64_t start = chiaki_time_now_monotonic_ms();
@@ -198,6 +200,12 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
     console_say(&c, CONSOLE_TAG + 6, 'g');
     usleep(50000);
     assert(h.said_n == 6 && memcmp(h.said, "abcdfg", 6) == 0);
+    /* A burst: what waits behind the first packet is read in the same wake-up, in order. */
+    for (int i = 0; i < 20; i++)
+      console_say(&c, CONSOLE_TAG + 7 + i, (char)('A' + i));
+    usleep(50000);
+    assert(h.said_n == 26 && memcmp(h.said + 6, "ABCDEFGHIJKLMNOPQRST", 20) == 0);
+    assert(c.acked == CONSOLE_TAG + 26);
   }
 
   ChiakiTakion *late = &takion;
@@ -214,9 +222,10 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
 }
 
 int main(void) {
-  run(0, 0, 0, 300, true);
-  run(1, 0, 450, 1200, false);
-  run(3, 1, 1900, 3200, false);
+  run(0, 0, 0, 300, true, false);
+  run(0, 0, 0, 300, true, true); /* Light reception */
+  run(1, 0, 450, 1200, false, true);
+  run(3, 1, 1900, 3200, false, false);
   printf("takion link tests: OK\n");
   return 0;
 }

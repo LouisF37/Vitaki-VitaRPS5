@@ -289,6 +289,7 @@ static ChiakiErrorCode takion_send_message_init(ChiakiTakion *takion, TakionMess
 static ChiakiErrorCode takion_send_message_cookie(ChiakiTakion *takion, uint8_t *cookie);
 static ChiakiErrorCode takion_recv_transient_backoff(ChiakiStopPipe *stop_pipe, uint64_t delay_ms);
 static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *buf_size, uint64_t timeout_ms);
+static ChiakiErrorCode takion_recv_ready(ChiakiTakion *takion, uint8_t *buf, size_t *buf_size);
 static ChiakiErrorCode takion_recv_message_init_ack(ChiakiTakion *takion, TakionMessagePayloadInitAck *payload, uint64_t timeout_ms);
 static ChiakiErrorCode takion_recv_message_cookie_ack(ChiakiTakion *takion, uint64_t timeout_ms);
 static void takion_handle_packet_av(ChiakiTakion *takion, uint8_t base_type, uint8_t *buf, size_t buf_size);
@@ -373,6 +374,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	takion->postponed_packets_size = 0;
 	takion->postponed_packets_count = 0;
 	takion->enable_dualsense = info->enable_dualsense;
+	takion->light_receive = info->light_receive;
 
 	CHIAKI_LOGI(takion->log, "Takion connecting (version %u)", (unsigned int)info->protocol_version);
 	bool mac_dontfrag = true;
@@ -1851,7 +1853,7 @@ static void *takion_thread_func(void *user)
 				// The previous packet's handling ends at this read.
 				takion_probe_packet_done(takion, handle_class, poll_start_us - handle_from_us);
 				handle_class = CHIAKI_TAKION_PROBE_CLASS_NONE;
-				drain_err = takion_recv(takion, recvbuf, &drain_size, 0);
+				drain_err = takion_recv_ready(takion, recvbuf, &drain_size);
 				uint64_t poll_end_us = chiaki_time_now_monotonic_us();
 				uint64_t poll_took_us = poll_end_us - poll_start_us;
 				takion->recvbuf_acc.poll_us += poll_took_us;
@@ -2188,6 +2190,45 @@ static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *b
 	}
 }
 
+/**
+ * A packet that already waits in the socket, or CHIAKI_ERR_TIMEOUT.
+ *
+ * takion_recv() with no time asks select() first, which on the Vita creates an epoll, adds two sockets,
+ * waits and destroys it: 110 us for each packet drained (logs of 22/12/2026). With light_receive the socket
+ * is asked directly. A stop request is seen by the blocking takion_recv() that follows the drain.
+ */
+static ChiakiErrorCode takion_recv_ready(ChiakiTakion *takion, uint8_t *buf, size_t *buf_size)
+{
+#if defined(MSG_DONTWAIT) || defined(__PSVITA__)
+	if(takion->light_receive)
+	{
+		int received_sz = recv(takion->sock, buf, *buf_size, MSG_DONTWAIT);
+		if(received_sz > 0)
+		{
+			takion->transient_recv.consecutive = 0;
+			*buf_size = (size_t)received_sz;
+			return CHIAKI_ERR_SUCCESS;
+		}
+		if(received_sz < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+			return CHIAKI_ERR_TIMEOUT;
+		if(received_sz < 0 && CHIAKI_SOCKET_RECV_ERR_TRANSIENT)
+		{
+			// Counted as in takion_recv(), whose next call with a timeout waits and gives up if it lasts.
+			if(takion->transient_recv.consecutive == 0)
+				takion->transient_recv.first_ms = chiaki_time_now_monotonic_ms();
+			takion->transient_recv.consecutive++;
+			return CHIAKI_ERR_TIMEOUT;
+		}
+		if(received_sz < 0)
+			CHIAKI_LOGE(takion->log, "Takion recv failed: " CHIAKI_SOCKET_ERROR_FMT, CHIAKI_SOCKET_ERROR_VALUE);
+		else
+			CHIAKI_LOGE(takion->log, "Takion recv returned 0");
+		return CHIAKI_ERR_NETWORK;
+	}
+#endif
+	return takion_recv(takion, buf, buf_size, 0);
+}
+
 static ChiakiErrorCode takion_handle_packet_mac(ChiakiTakion *takion, uint8_t base_type, uint8_t *buf, size_t buf_size)
 {
 	if(!takion->gkcrypt_remote)
@@ -2207,6 +2248,17 @@ static ChiakiErrorCode takion_handle_packet_mac(ChiakiTakion *takion, uint8_t ba
 	{
 		CHIAKI_LOGE(takion->log, "Takion failed to calculate mac for received packet");
 		return err;
+	}
+
+	if(takion->gkcrypt_remote->fast && memcmp(mac_expected, mac, sizeof(mac)) != 0)
+	{
+		// OpenSSL has the last word: the NEON code must never cost a stream. If they disagree, it is off from here on.
+		chiaki_gkcrypt_use_fast(takion->gkcrypt_remote, false);
+		chiaki_takion_packet_mac(takion->gkcrypt_remote, buf, buf_size, key_pos, mac_expected, NULL);
+		if(memcmp(mac_expected, mac, sizeof(mac)) == 0)
+			CHIAKI_LOGE(takion->log, "GKCrypt: wrong MAC from the NEON code (%u bytes), OpenSSL from here on", (unsigned)buf_size);
+		else
+			chiaki_gkcrypt_use_fast(takion->gkcrypt_remote, true); // a damaged packet, both say so
 	}
 
 	if(memcmp(mac_expected, mac, sizeof(mac)) != 0)

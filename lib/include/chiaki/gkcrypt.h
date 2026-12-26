@@ -7,6 +7,7 @@
 #include "log.h"
 #include "thread.h"
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <stdint.h>
 
@@ -45,9 +46,24 @@ typedef struct chiaki_gkcrypt_t {
 	uint8_t key_gmac_current[CHIAKI_GKCRYPT_BLOCK_SIZE];
 	uint64_t key_gmac_index_current;
 	ChiakiLog *log;
+
+	struct chiaki_gkcrypt_neon_t *neon; // state of the NEON code (gkcrypt_neon.h), NULL when it is not used
+	volatile bool fast; // whether neon is to be used; written by chiaki_gkcrypt_use_fast()
 } ChiakiGKCrypt;
 
 struct chiaki_session_t;
+
+/**
+ * Chooses how the ChiakiGKCrypts made from now on compute (VitaPlay, "Light reception"): with the NEON code
+ * of gkcrypt_neon.h, or with OpenSSL. The NEON code is first compared with OpenSSL on this machine and is
+ * not used if one answer differs, or if it was not compiled in.
+ *
+ * @return whether NEON will be used
+ */
+CHIAKI_EXPORT bool chiaki_gkcrypt_set_fast(bool fast, ChiakiLog *log);
+
+/** Turns the NEON code of one ChiakiGKCrypt off, or on again. Without effect when it was made without it. */
+static inline void chiaki_gkcrypt_use_fast(ChiakiGKCrypt *gkcrypt, bool fast) { gkcrypt->fast = fast && gkcrypt->neon; }
 
 /**
  * @param key_buf_chunks if > 0, use a thread to generate the ctr mode key stream

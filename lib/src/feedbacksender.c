@@ -61,6 +61,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_feedback_sender_init(ChiakiFeedbackSender *
 
 	feedback_sender->history_seq_num = 0;
 	feedback_sender->resend_inputs_live = NULL;
+	feedback_sender->buttons_first_live = NULL;
 	feedback_sender->history_last_size = 0;
 	feedback_sender->history_last_count_byte = 0;
 	feedback_sender->history_last_seq_num = 0;
@@ -637,6 +638,12 @@ static void *feedback_sender_thread_func(void *user)
 				next_timeout = FEEDBACK_STATE_TIMEOUT_MAX_MS;
 		}
 
+		// VitaPlay 0.1.32: a press does not wait for the encryption and the sending of the sticks' packet.
+		const bool buttons_first = send_feedback_history
+			&& feedback_sender->buttons_first_live && *feedback_sender->buttons_first_live;
+		if(buttons_first)
+			feedback_sender_send_history(feedback_sender);
+
 		if(send_feedback_state) {
 			feedback_sender_send_state(feedback_sender);
 			last_send_ms = chiaki_time_now_monotonic_ms();
@@ -648,7 +655,7 @@ static void *feedback_sender_thread_func(void *user)
 			}
 		}
 
-		if(send_feedback_history)
+		if(send_feedback_history && !buttons_first)
 		{
 			feedback_sender_send_history(feedback_sender);
 		}

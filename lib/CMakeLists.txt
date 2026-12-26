@@ -65,6 +65,8 @@ set(SOURCE_FILES
 		src/launchspec.c
 		src/random.c
 		src/gkcrypt.c
+		src/gkcrypt_neon.h
+		src/gkcrypt_neon.c
 		src/audio.c
 		src/audioreceiver.c
 		src/audiosender.c
@@ -92,6 +94,12 @@ set(SOURCE_FILES
 		src/remote/holepunch.c
 		src/remote/rudp.c
 		src/remote/rudpsendbuffer.c)
+
+# The NEON code of "Light reception": ARM assembly, checked by tools/arm_tests.sh.
+if(CHIAKI_IS_VITA)
+	enable_language(ASM)
+	list(APPEND SOURCE_FILES src/gkcrypt_neon_asm.S)
+endif()
 
 if(CHIAKI_ENABLE_FFMPEG_DECODER)
 	list(APPEND HEADER_FILES include/chiaki/ffmpegdecoder.h)

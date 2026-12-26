@@ -225,6 +225,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	takion_info.enable_crypt = true;
 	takion_info.enable_dualsense = session->connect_info.enable_dualsense;
 	takion_info.protocol_version = chiaki_target_is_ps5(session->target) ? 12 : 9;
+	takion_info.light_receive = session->light_receive;
 
 	takion_info.cb = stream_connection_takion_cb;
 	takion_info.cb_user = stream_connection;
@@ -414,6 +415,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	// VitaPlay beta 2: the floor between two input packets follows the session's live value.
 	stream_connection->feedback_sender.min_interval_ms_live = &session->feedback_min_ms;
 	stream_connection->feedback_sender.resend_inputs_live = &session->resend_inputs;
+	stream_connection->feedback_sender.buttons_first_live = &session->buttons_first;
 	chiaki_feedback_sender_set_controller_state(&stream_connection->feedback_sender, &session->controller_state);
 	chiaki_mutex_unlock(&stream_connection->feedback_sender_mutex);
 

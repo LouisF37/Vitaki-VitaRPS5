@@ -17,9 +17,21 @@
 #include <openssl/sha.h>
 #endif
 
+#include "gkcrypt_neon.h"
 #include "utils.h"
 
 #define KEY_BUF_CHUNK_SIZE 0x1000
+
+#if CHIAKI_GKCRYPT_NEON
+/** What the NEON code keeps between two packets. Allocated on 16 bytes, freed by chiaki_gkcrypt_fini(). */
+typedef struct chiaki_gkcrypt_neon_t
+{
+	GKCryptNeonStreamKey stream_key;
+	GKCryptNeonGmacKey gmac_current; // the expanded form of key_gmac_current
+} GKCryptNeon;
+
+static bool gkcrypt_fast = false; // see chiaki_gkcrypt_set_fast()
+#endif
 
 static ChiakiErrorCode gkcrypt_gen_key_iv(ChiakiGKCrypt *gkcrypt, uint8_t index, const uint8_t *handshake_key, const uint8_t *ecdh_secret);
 
@@ -36,6 +48,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_init(ChiakiGKCrypt *gkcrypt, Chiaki
 	gkcrypt->key_buf_start_offset = 0;
 	gkcrypt->last_key_pos = 0;
 	gkcrypt->key_buf_thread_stop = false;
+	gkcrypt->neon = NULL;
+	gkcrypt->fast = false;
 
 	ChiakiErrorCode err;
 	if(gkcrypt->key_buf_size)
@@ -70,6 +84,19 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_init(ChiakiGKCrypt *gkcrypt, Chiaki
 	gkcrypt->key_gmac_index_current = 0;
 	memcpy(gkcrypt->key_gmac_current, gkcrypt->key_gmac_base, sizeof(gkcrypt->key_gmac_current));
 
+#if CHIAKI_GKCRYPT_NEON
+	if(gkcrypt_fast)
+	{
+		gkcrypt->neon = chiaki_aligned_alloc(16, (sizeof(GKCryptNeon) + 15) / 16 * 16);
+		if(gkcrypt->neon) // without the memory for it, OpenSSL does the work
+		{
+			gkcrypt_neon_stream_key_init(&gkcrypt->neon->stream_key, gkcrypt->key_base);
+			gkcrypt_neon_gmac_key_init(&gkcrypt->neon->gmac_current, gkcrypt->key_gmac_current);
+			gkcrypt->fast = true;
+		}
+	}
+#endif
+
 	if(gkcrypt->key_buf)
 	{
 		err = chiaki_thread_create(&gkcrypt->key_buf_thread, gkcrypt_thread_func, gkcrypt);
@@ -82,6 +109,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_init(ChiakiGKCrypt *gkcrypt, Chiaki
 	return CHIAKI_ERR_SUCCESS;
 
 error_key_buf_cond:
+	chiaki_aligned_free(gkcrypt->neon);
+	gkcrypt->neon = NULL;
 	if(gkcrypt->key_buf)
 		chiaki_cond_fini(&gkcrypt->key_buf_cond);
 error_key_buf_mutex:
@@ -106,6 +135,9 @@ CHIAKI_EXPORT void chiaki_gkcrypt_fini(ChiakiGKCrypt *gkcrypt)
 		chiaki_mutex_fini(&gkcrypt->key_buf_mutex);
 		chiaki_aligned_free(gkcrypt->key_buf);
 	}
+	chiaki_aligned_free(gkcrypt->neon);
+	gkcrypt->neon = NULL;
+	gkcrypt->fast = false;
 }
 
 static ChiakiErrorCode gkcrypt_gen_key_iv(ChiakiGKCrypt *gkcrypt, uint8_t index, const uint8_t *handshake_key, const uint8_t *ecdh_secret)
@@ -201,6 +233,10 @@ CHIAKI_EXPORT void chiaki_gkcrypt_gen_new_gmac_key(ChiakiGKCrypt *gkcrypt, uint6
 	assert(index > 0);
 	chiaki_gkcrypt_gen_gmac_key(index, gkcrypt->key_gmac_base, gkcrypt->iv, gkcrypt->key_gmac_current);
 	gkcrypt->key_gmac_index_current = index;
+#if CHIAKI_GKCRYPT_NEON
+	if(gkcrypt->neon)
+		gkcrypt_neon_gmac_key_init(&gkcrypt->neon->gmac_current, gkcrypt->key_gmac_current);
+#endif
 }
 
 CHIAKI_EXPORT void chiaki_gkcrypt_gen_tmp_gmac_key(ChiakiGKCrypt *gkcrypt, uint64_t index, uint8_t *key_out)
@@ -215,6 +251,16 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_gen_key_stream(ChiakiGKCrypt *gkcry
 {
 	assert(key_pos % CHIAKI_GKCRYPT_BLOCK_SIZE == 0);
 	assert(buf_size % CHIAKI_GKCRYPT_BLOCK_SIZE == 0);
+
+	uint64_t block = key_pos / CHIAKI_GKCRYPT_BLOCK_SIZE;
+
+#if CHIAKI_GKCRYPT_NEON
+	if(gkcrypt->fast)
+	{
+		gkcrypt_neon_key_stream(&gkcrypt->neon->stream_key, gkcrypt->iv, block, buf, buf_size);
+		return CHIAKI_ERR_SUCCESS;
+	}
+#endif
 
 #ifdef CHIAKI_LIB_ENABLE_MBEDTLS
 	// build mbedtls aes context
@@ -244,10 +290,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_gen_key_stream(ChiakiGKCrypt *gkcry
 		return CHIAKI_ERR_UNKNOWN;
 	}
 #endif
-	int counter_offset = (int)(key_pos / CHIAKI_GKCRYPT_BLOCK_SIZE);
-
+	// 64 bits, as in chiaki_gkcrypt_gmac(): this was an int, which turned negative after 32 GB of stream.
 	for(uint8_t *cur = buf, *end = buf + buf_size; cur < end; cur += CHIAKI_GKCRYPT_BLOCK_SIZE)
-		counter_add(cur, gkcrypt->iv, counter_offset++);
+		counter_add(cur, gkcrypt->iv, block++);
 
 #ifdef CHIAKI_LIB_ENABLE_MBEDTLS
 	for(int i = 0; i < buf_size; i = i + 16)
@@ -330,8 +375,43 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_get_key_stream(ChiakiGKCrypt *gkcry
 	return err;
 }
 
+/**
+ * Decrypts straight from the ring of key stream, without the copy and the allocation of
+ * chiaki_gkcrypt_get_key_stream(). The mutex is held during the xor: about 2 us for a full packet.
+ *
+ * @return false when the ring does not hold this part of the key stream: nothing was decrypted
+ */
+static bool gkcrypt_decrypt_from_ring(ChiakiGKCrypt *gkcrypt, uint64_t key_pos, uint8_t *buf, size_t buf_size)
+{
+	uint64_t end = key_pos + buf_size;
+	chiaki_mutex_lock(&gkcrypt->key_buf_mutex);
+	if(key_pos < gkcrypt->key_buf_key_pos_min || end >= gkcrypt->key_buf_key_pos_min + gkcrypt->key_buf_populated)
+	{
+		chiaki_mutex_unlock(&gkcrypt->key_buf_mutex);
+		return false;
+	}
+	if(end > gkcrypt->last_key_pos)
+		gkcrypt->last_key_pos = end;
+	bool signal = gkcrypt_key_buf_should_generate(gkcrypt);
+
+	size_t offset = (key_pos - gkcrypt->key_buf_key_pos_min + gkcrypt->key_buf_start_offset) % gkcrypt->key_buf_size;
+	size_t first = gkcrypt->key_buf_size - offset;
+	if(first > buf_size)
+		first = buf_size;
+	gkcrypt_xor(buf, gkcrypt->key_buf + offset, first);
+	gkcrypt_xor(buf + first, gkcrypt->key_buf, buf_size - first);
+	chiaki_mutex_unlock(&gkcrypt->key_buf_mutex);
+
+	if(signal)
+		chiaki_cond_signal(&gkcrypt->key_buf_cond);
+	return true;
+}
+
 CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_decrypt(ChiakiGKCrypt *gkcrypt, uint64_t key_pos, uint8_t *buf, size_t buf_size)
 {
+	if(gkcrypt->fast && gkcrypt->key_buf && gkcrypt_decrypt_from_ring(gkcrypt, key_pos, buf, buf_size))
+		return CHIAKI_ERR_SUCCESS;
+
 	uint64_t padding_pre = key_pos % CHIAKI_GKCRYPT_BLOCK_SIZE;
 	size_t full_size = ((padding_pre + buf_size + CHIAKI_GKCRYPT_BLOCK_SIZE - 1) / CHIAKI_GKCRYPT_BLOCK_SIZE) * CHIAKI_GKCRYPT_BLOCK_SIZE;
 
@@ -370,6 +450,21 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_gkcrypt_gmac(ChiakiGKCrypt *gkcrypt, uint64
 		chiaki_gkcrypt_gen_tmp_gmac_key(gkcrypt, key_index, gmac_key_tmp);
 		gmac_key = gmac_key_tmp;
 	}
+
+#if CHIAKI_GKCRYPT_NEON
+	if(gkcrypt->fast)
+	{
+		GKCryptNeonGmacKey tmp;
+		const GKCryptNeonGmacKey *key = &gkcrypt->neon->gmac_current;
+		if(gmac_key == gmac_key_tmp)
+		{
+			gkcrypt_neon_gmac_key_init(&tmp, gmac_key_tmp);
+			key = &tmp;
+		}
+		gkcrypt_neon_gmac(key, iv, buf, buf_size, gmac_out, CHIAKI_GKCRYPT_GMAC_SIZE);
+		return CHIAKI_ERR_SUCCESS;
+	}
+#endif
 
 #ifdef CHIAKI_LIB_ENABLE_MBEDTLS
 	// build mbedtls gcm context AES_128_GCM
@@ -456,6 +551,79 @@ fail_cipher:
 	EVP_CIPHER_CTX_free(ctx);
 fail:
 	return ret;
+#endif
+}
+
+#if CHIAKI_GKCRYPT_NEON
+/** Whether the NEON code and OpenSSL give the same bytes, on packets and key streams of a real stream's sizes. */
+static bool gkcrypt_neon_agrees(ChiakiLog *log)
+{
+	static const uint16_t sizes[] = { 29, 48, 449, 1100, 1454 };
+	static const uint64_t key_poses[] = { 0, 4096, 45001, 0x7fffffff0ull, 0x800000000ull };
+	uint8_t handshake_key[CHIAKI_HANDSHAKE_KEY_SIZE];
+	uint8_t secret[CHIAKI_ECDH_SECRET_SIZE];
+	for(size_t i = 0; i < sizeof(handshake_key); i++)
+		handshake_key[i] = (uint8_t)(i * 29 + 7);
+	for(size_t i = 0; i < sizeof(secret); i++)
+		secret[i] = (uint8_t)(i * 53 + 11);
+
+	ChiakiGKCrypt crypt;
+	if(chiaki_gkcrypt_init(&crypt, log, 0, 2, handshake_key, secret) != CHIAKI_ERR_SUCCESS)
+		return false;
+	uint8_t *room = malloc(3 * 1536);
+	bool same = room && crypt.fast;
+	for(size_t p = 0; same && p < sizeof(key_poses) / sizeof(key_poses[0]); p++)
+	{
+		for(size_t s = 0; same && s < sizeof(sizes) / sizeof(sizes[0]); s++)
+		{
+			uint8_t *data = room + 1; // packets are not aligned
+			for(size_t i = 0; i < sizes[s]; i++)
+				data[i] = (uint8_t)(i * 7 + s + p);
+			uint8_t neon[CHIAKI_GKCRYPT_GMAC_SIZE] = { 0 }, openssl[CHIAKI_GKCRYPT_GMAC_SIZE] = { 1 };
+			chiaki_gkcrypt_use_fast(&crypt, true);
+			chiaki_gkcrypt_gmac(&crypt, key_poses[p], data, sizes[s], neon);
+			chiaki_gkcrypt_use_fast(&crypt, false);
+			chiaki_gkcrypt_gmac(&crypt, key_poses[p], data, sizes[s], openssl);
+			same = memcmp(neon, openssl, sizeof(neon)) == 0;
+		}
+		if(!same)
+			break;
+		uint64_t start = key_poses[p] / CHIAKI_GKCRYPT_BLOCK_SIZE * CHIAKI_GKCRYPT_BLOCK_SIZE;
+		uint8_t *by_neon = room, *by_openssl = room + 1536;
+		chiaki_gkcrypt_use_fast(&crypt, true);
+		chiaki_gkcrypt_gen_key_stream(&crypt, start, by_neon, 1520);
+		chiaki_gkcrypt_use_fast(&crypt, false);
+		chiaki_gkcrypt_gen_key_stream(&crypt, start, by_openssl, 1520);
+		same = memcmp(by_neon, by_openssl, 1520) == 0;
+	}
+	free(room);
+	chiaki_gkcrypt_fini(&crypt);
+	return same;
+}
+#endif
+
+CHIAKI_EXPORT bool chiaki_gkcrypt_set_fast(bool fast, ChiakiLog *log)
+{
+#if CHIAKI_GKCRYPT_NEON
+	static bool checked = false, agrees = false;
+	gkcrypt_fast = fast;
+	if(!fast)
+		return false;
+	if(!checked)
+	{
+		agrees = gkcrypt_neon_agrees(log);
+		checked = true;
+		if(agrees)
+			CHIAKI_LOGI(log, "GKCrypt: the NEON code gives OpenSSL's answers");
+		else
+			CHIAKI_LOGE(log, "GKCrypt: the NEON code differs from OpenSSL, it will not be used");
+	}
+	gkcrypt_fast = agrees;
+	return agrees;
+#else
+	(void)fast;
+	(void)log;
+	return false;
 #endif
 }
 

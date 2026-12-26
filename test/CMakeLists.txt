@@ -533,6 +533,7 @@ add_executable(takion_link_tests
     ../lib/src/takionsendbuffer.c
     ../lib/src/reorderqueue.c
     ../lib/src/gkcrypt.c
+    ../lib/src/gkcrypt_neon.c
     ../lib/src/packetstats.c
     ../lib/src/log.c
     ../lib/src/redact.c
@@ -548,6 +549,13 @@ target_include_directories(takion_link_tests PRIVATE
 )
 target_link_libraries(takion_link_tests PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME vitarps5_takion_link_tests COMMAND takion_link_tests)
+
+# pcm_convert_tests.c (VitaPlay 0.1.32): the sound's conversion, here its plain C; its NEON code is
+# run by tools/arm_tests.sh. Standalone binary with its own main().
+add_executable(pcm_convert_tests pcm_convert_tests.c ../vita/src/pcm_convert.c)
+target_include_directories(pcm_convert_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+target_link_libraries(pcm_convert_tests PRIVATE m)
+add_test(NAME vitarps5_pcm_convert_tests COMMAND pcm_convert_tests)
 
 # touchpad_gesture_tests.c has its own main() and tests the front-touch touchpad click timing
 # (single tap, two-finger tap, drag). Cross-compiled but never run by ./tools/build.sh test; the
