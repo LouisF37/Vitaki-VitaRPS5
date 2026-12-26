@@ -9,12 +9,37 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.32 (2026-12-26)
+
+The deepest finds of the reading of Chiaki's code, as options: nothing changes until one is turned on (*Settings >
+Advanced > Test options*). How each part works, and why: [streaming.md](docs/design/streaming.md), section 18.
+
+### To test, all off
+
+- **Light reception**: the thread that receives everything does the same work with far less of the processor. It reads
+  the packets that wait without asking first; it checks and decrypts them with the Vita's vector instructions (12 800
+  instead of 71 600 for the seal of a full packet, counted in an emulator); and the sound is decoded on another core.
+  The new code is compared with the old one on the Vita before it is used, and the old one has the last word on any
+  packet it would refuse. For 15 and 20 Mbit/s, and for the lower speeds. From the next stream.
+- **Faster display**: the screen no longer waits while the decoder works; the decoder says when its picture is ready,
+  instead of being asked every half millisecond; a press is sent as soon as the Vita has read it, before the sticks.
+  About 1 ms on the picture and 1 ms on a press, expected.
+- **Draw margin**: with *Smooth late draw*, take the picture 5 ms before the screen refresh instead of 7. About 2 ms
+  less in the replays. Only with *Picture without smoothing*, which makes the drawing short enough.
+- *Automatic test* can try *Faster display* and *Draw margin*.
+
+### Faults corrected
+
+- After 32 GB received in one connection, four hours at 20 Mbit/s, the number that gives the key of each packet
+  overflowed, and the picture would have been lost.
+- The sound's decoder was never freed: 27 KB lost at each session.
 
 ## 0.1.31 (2026-12-25)
 

@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.31**](#0131-sturdier-inside-and-tests-that-run-themselves) | 25 December 2026 | Sturdier inside, and tests that run themselves | the one to try |
+| [**0.1.32**](#0132-less-work-for-each-packet-each-picture-a-little-sooner) | 26 December 2026 | Less work for each packet, each picture a little sooner | the one to try |
+| [**0.1.31**](#0131-sturdier-inside-and-tests-that-run-themselves) | 25 December 2026 | Sturdier inside, and tests that run themselves | beta |
 | [**0.1.30**](#0130-one-connect-button-a-menu-worth-opening) | 25 December 2026 | One Connect button, a menu worth opening | beta |
 | [**0.1.28**](#0128-late-packets-a-truer-delay-a-faster-way-in) | 22 December 2026 | Late packets, a truer delay, a faster way in | beta |
 | [**0.1.27**](#0127-what-the-real-screen-showed) | 22 December 2026 | What the real screen showed | beta |
@@ -93,13 +94,23 @@ the figures above.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.32: Less work for each packet, each picture a little sooner
+
+26 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.32) · [full notes](../CHANGELOG.md#0132-2026-12-26) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.31...vitaplay-v0.1.32)
+
+**Why:** The reading of Chiaki's code had left its deepest finds for a version of their own. One thread does everything for each packet of the network, and at 20 Mbit/s it would need two thirds of a core: it asks before each reading, checks and decrypts in plain C, and decodes the sound besides. Next to it, the decoder kept the screen waiting while it worked, and was asked every half millisecond whether it had finished. These parts are the heart of the stream, so each new way is an option, off, and checks itself.
+
+**What it brought:** To test, off. Light reception: the same work on each packet with five times fewer instructions for its seal, three times fewer for its key, and the sound on another core. Faster display: the screen no longer waits for the decoder, which says when its picture is ready, and a press leaves as soon as the Vita reads it. Draw margin: 5 ms instead of 7 before the screen refresh, for Picture without smoothing. Corrected: a number that overflowed after four hours at 20 Mbit/s, and memory lost at each session.
+
 #### 0.1.31: Sturdier inside, and tests that run themselves
 
-25 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [full notes](../CHANGELOG.md#0131-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
+25 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [full notes](../CHANGELOG.md#0131-2026-12-25) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
 
 **Why:** Chiaki's code dates from 2019 and had never been read here from end to end. Its core, the file that connects through PlayStation and the whole app were read line by line, against today's chiaki-ng, VitaMoon and the logs. The reading found few big gains but many small faults: a lost message that costs a fifth of a second, waits without an end, menus that stop while the network answers, sensors left on. It also showed that testing an option by hand, every ten minutes, was too much to ask.
 
 **What it brought:** A lost message is sent again after one round trip, and connecting survives a lost packet. Every request to PlayStation has a time limit, and Cancel works at every step. The menus no longer stop, draw half as much at rest, and follow a held direction faster. A console's name can no longer break the settings file. After a crash, one press puts the options on trial back. To test, off: Automatic test, which does the off, on, off for the player; Faster connect, now at home too; Picture without smoothing; Speed.
+
+**What it showed:** Not played yet: 0.1.32 was written the same evening, from the same reading of the code, and holds everything it brings.
 
 #### 0.1.30: One Connect button, a menu worth opening
 

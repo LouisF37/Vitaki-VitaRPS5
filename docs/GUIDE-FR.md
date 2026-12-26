@@ -187,6 +187,9 @@ essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'e
 | Decoder catch-up | désactivé | rattrape une image après une rafale |
 | Extend damage reports | désactivé | redemande une image propre |
 | Picture without smoothing | désactivé | la même image, moins de travail pour la puce graphique |
+| Draw margin | 7 ms | à 5 ms, *Smooth late draw* montre une image plus fraîche, environ 2 ms de moins. Seulement avec *Picture without smoothing* |
+| Faster display | désactivé | prend chaque image et chaque appui un peu plus tôt : 1 ou 2 ms |
+| Light reception | désactivé | le même travail sur les paquets du réseau avec moins de processeur, pour les hauts débits et les vitesses basses |
 | Speed | 444 / 222 MHz | le processeur et la puce graphique : plus bas, la Vita chauffe moins, dure plus et l'écran peut être plus lumineux |
 | Faster connect | désactivé | environ 2 s de moins à la maison, environ deux fois moins de temps par PlayStation |
 | Resend inputs | désactivé | un appui ou un relâchement perdu est renvoyé |

@@ -41,6 +41,7 @@ Never call VitaSDK by hand. All commands run from the repo root.
 | `./tools/build.sh debug` | Debug build with symbols. Also bumps the version. |
 | `./tools/build.sh test` | Cross-compiles the test suite in `build-test/`. See pitfalls: it does not run anything. |
 | `./tools/native_tests.sh` | Builds every host test in `test/` natively (no Docker, needs cmake and OpenSSL dev files) and runs them all with ctest. Build output goes to `build-native-tests/`. |
+| `./tools/arm_tests.sh` | Runs the NEON code (`lib/src/gkcrypt_neon.c`, `vita/src/pcm_convert.c`) through qemu, against OpenSSL's answers. Needs gcc-arm-linux-gnueabihf and qemu-user. CI runs it. |
 | `./tools/build.sh format` | Runs clang-format over the sources. |
 | `./tools/build.sh shell` | Interactive shell inside the build container. |
 | GitHub Actions (`.github/workflows/vitaplay-build.yml`) | Every push to a branch that changes more than documents: native tests, clang-format, cppcheck, the core format check, the documents check and the VPK (`--env beta`), published as the pre-release `vitaplay-v0.1.<run>`, its page written from the history, with `VitaPlay-0.1.<run>-symbols.elf` (the ELF with symbols, to read a psp2core crash report). The outcome and logs go to the `ci-logs` branch (`git fetch origin ci-logs`, `runs/<run>-<sha>/summary.txt`): the session cannot read the Actions API. Without Docker in the session, this is the only Vita build. |

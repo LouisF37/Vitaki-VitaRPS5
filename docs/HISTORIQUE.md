@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | celle à essayer |
+| [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | celle à essayer |
+| [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | bêta |
 | [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | bêta |
 | [**0.1.28**](#0128--paquets-en-retard-délai-plus-juste-connexion-plus-rapide) | 22 décembre 2026 | Paquets en retard, délai plus juste, connexion plus rapide | bêta |
 | [**0.1.27**](#0127--ce-que-le-vrai-écran-a-montré) | 22 décembre 2026 | Ce que le vrai écran a montré | bêta |
@@ -94,13 +95,23 @@ ci-dessus.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.32 : Moins de travail par paquet, chaque image un peu plus tôt
+
+26 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.32) · [notes complètes](../CHANGELOG.md#0132-2026-12-26) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.31...vitaplay-v0.1.32)
+
+**La réflexion :** La lecture du code de Chiaki avait laissé ses trouvailles les plus profondes pour une version à part. Un seul fil fait tout pour chaque paquet du réseau, et à 20 Mbit/s il lui faudrait les deux tiers d'un cœur : il pose une question avant chaque lecture, vérifie et déchiffre en C ordinaire, et décode le son en plus. À côté, le décodeur faisait attendre l'écran pendant son travail, et on lui demandait toutes les demi-millisecondes s'il avait fini. Ces parties sont le cœur du flux : chaque nouvelle façon de faire est donc une option, désactivée, qui se vérifie elle-même.
+
+**Ce qu'elle apporte :** À tester, désactivés. Light reception : le même travail sur chaque paquet avec cinq fois moins d'instructions pour son sceau, trois fois moins pour sa clé, et le son sur un autre cœur. Faster display : l'écran n'attend plus le décodeur, qui signale quand son image est prête, et un appui part dès que la Vita le lit. Draw margin : 5 ms au lieu de 7 avant le rafraîchissement de l'écran, pour Picture without smoothing. Corrigés : un nombre qui débordait après quatre heures à 20 Mbit/s, et de la mémoire perdue à chaque session.
+
 #### 0.1.31 : Plus solide dedans, et des tests qui se font seuls
 
-25 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [notes complètes](../CHANGELOG.md#0131-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
+25 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.31) · [notes complètes](../CHANGELOG.md#0131-2026-12-25) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.30...vitaplay-v0.1.31)
 
 **La réflexion :** Le code de Chiaki date de 2019 et n'avait jamais été relu ici d'un bout à l'autre. Son cœur, le fichier qui connecte par PlayStation et toute l'appli ont été lus ligne à ligne, en les comparant au chiaki-ng d'aujourd'hui, à VitaMoon et aux journaux. Peu de gros gains, mais beaucoup de petits défauts : un message perdu qui coûte un cinquième de seconde, des attentes sans fin, des menus figés pendant que le réseau répond, des capteurs laissés allumés. Il est aussi apparu que tester une option à la main, toutes les dix minutes, était trop demander.
 
 **Ce qu'elle apporte :** Un message perdu repart après un aller-retour, et la connexion survit à un paquet perdu. Chaque demande à PlayStation a une limite de temps, et Cancel marche à chaque étape. Les menus ne se figent plus, dessinent deux fois moins au repos et suivent plus vite une direction maintenue. Le nom d'une console ne peut plus casser le fichier des réglages. Après un plantage, un appui remet les options à l'essai. À tester, désactivés : Automatic test, qui fait le sans, avec, sans à la place du joueur ; Faster connect, désormais aussi à la maison ; Picture without smoothing ; Speed.
+
+**Ce qu'elle a montré :** Pas encore jouée : la 0.1.32 a été écrite le même soir, à partir de la même lecture du code, et contient tout ce qu'elle apporte.
 
 #### 0.1.30 : Un seul bouton Connect, un vrai menu en jeu
 

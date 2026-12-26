@@ -1046,3 +1046,39 @@ Read line by line against the current chiaki-ng and the logs; each fault is name
 ### 17.6 What a line of log costs
 
 About 0.2 ms on the thread that writes it (measured on `RECVTIME`), 163 us plus 0.42 us a character. Part of it was `sceClibPrintf`, the system's debug output, which nobody reads on a player's Vita: it is now written in testing builds only, and a line that the log would not keep is no longer made at all (`LOG_LINE()`, `context.h`).
+
+## 18. VitaPlay 0.1.32: light reception, faster display
+
+Three options on Settings > Advanced > Test options, off (or at their usual value) by default; everything is as in 0.1.31 without them. `H|...|kind=stream_start` gains `light_receive`, `fast_display` and `draw_margin_us`. *Faster display* and *Draw margin* are read live, so the automatic test (17.3) can try them; *Light reception* is settled when the stream connects.
+
+### 18.1 Light reception (`light_receive`)
+
+**Why.** Every packet of the network goes through one thread (section 2), which reads it, checks its seal, decrypts it, puts the picture together, and decoded the sound besides. Extended from the logs at 2.7 Mbit/s, that is a quarter of a core at 5 Mbit/s and two thirds at 20; when packets arrive in a burst, each waits for the ones before. The bitrates of 16.5 and the lower speeds of 17.2 both need that thread to do less. Three things, the same results with less work:
+
+- **The packets that already wait are read without asking first** (`takion_recv_ready()`, `takion.c`). A read with no timeout went through `select()`, which on the Vita creates an epoll, adds the socket and the stop pipe, waits and destroys it: about 110 us a packet drained (`poll_us` of `PIPE/RECVBUF`). It is now one `recv()` that does not block. The blocking read that follows the drain still watches the stop pipe.
+- **The seal and the key stream are computed with NEON** (`gkcrypt_neon.c`, `gkcrypt_neon_asm.S`, `third-party/openssl-arm`). The VitaSDK's OpenSSL is built without assembly. In an ARM emulator, on the binary of 0.1.30: 71 600 instructions for the GMAC of a full packet, 12 800 now; 227 000 for 4 KB of key stream, 74 000 now. OpenSSL's own assembly is used, for the GHASH and for AES on eight blocks at a time. A packet is also decrypted straight from the ring of key stream, without the copy and the allocation of before.
+- **The sound is decoded on its own thread** (`audio_light.c`), on another core. The hand-off queue (section 6) holds the console's packets instead of samples, and VitaAudio decodes the two of a block just before it plays them. The result is computed in floating point and converted eight samples at a time (`pcm_convert.c`): one library call a sample was a quarter of the decoder's time. Loud passages are rounded off by Opus's own function, as before.
+
+**The guards.** The first time it is asked for, the NEON code answers the same questions as OpenSSL on the Vita itself (`gkcrypt_neon_agrees()`: packets of the sizes of a stream, key streams across a carry), and is not used if one answer differs; the log says which (`GKCrypt: ...`). During the stream, a packet whose seal looks wrong is checked again with OpenSSL before it is refused: if OpenSSL accepts it, NEON is off until the next stream. `tools/arm_tests.sh` runs the NEON code through qemu against values made by OpenSSL, in CI too.
+
+**How to judge it**: the cores in `cpu=` of `S|`, and `poll_us` and `work_us` of `PIPE/RECVBUF`, `video_us` and `audio_us` of `PIPE/RECVTIME` (section 9), at the same bitrate with and without; `VITA AUDIO :: light reception:` at the end of the stream gives the time of the sound. Little to see at 5 Mbit/s; the test that counts is 15 or 20 Mbit/s, or 333/111 MHz.
+
+### 18.2 Faster display (`fast_display`)
+
+- **The decode no longer holds the display's lock.** `decode_frame_now()` kept `mtx` for the whole decode, and the UI thread waits for that lock to take its picture: 1.1 to 2.3 ms at the 95th percentile of `snapshot` in the logs. The lock is only needed to hand a picture over. When the decode starts with no unclaimed picture in `frame_texture`, nothing else reads or swaps that texture until this thread says it is ready, so the lock is released during the call. With an unclaimed picture still there (*Smooth* with its spares used up, the other modes at times) or a single texture, the decode keeps it.
+- **The decoder says when its picture is ready.** The two-step decoder (11.5) was asked every 0.5 ms. The last argument of `sceAvcdecDecodeGetPictureWithWorkPictureInternal()`, 0 until now, is a time in microseconds during which the call sleeps until the decoder's signal: it is given 1 ms at a time (`FAST_WAIT_US`), and only while the lock is not held. This was read in a public reconstruction of the system, not in a documentation: if the signal means something else, a call that comes back empty at once is followed by the usual pause, and a call that does not wake is seen 1 ms later at most. `DISPLAY/FAST totals` counts both (`woken`, `woken_early`).
+- **The buttons are looked at when the system has just read them** (`ctrl_wake.c`). The Vita reads them once per refresh; the input thread looked every 2 ms. A small thread waits for the next reading (`sceCtrlReadBufferPositive()`) and wakes the input thread, which keeps its own rhythm for the motion sensors.
+- **A press leaves before the sticks** (`buttons_first`, `feedbacksender.c`) when both changed at once, instead of after their encryption and sending.
+
+Expected: 1 ms or less for the picture, about 1 ms for a press. Too little to feel alone; it is one option because each part would be lost in the difference between two sessions.
+
+**How to judge it**: `snapshot` of `PIPE/DISPLAY` (the wait for the lock), the decoder stage of `PIPE/LATENCY`, `DISPLAY/FAST totals`, `INPUT/WAKE`, and that no picture is torn or shown twice.
+
+### 18.3 Draw margin (`short_draw_margin`)
+
+*Smooth late draw* (15.4, 16.1) takes its picture 7 ms before the vblank and gives up at 5, because a drawing takes 4.0 to 4.4 ms. *Picture without smoothing* (17.1) should bring it to 2 or 2.5 ms (estimated). At 5 ms, the picture is taken 5 ms before the vblank, with a last call at 3.5 ms, or 4.5 ms if the smoothing is still on. In the same replays as 16.1, with 15.4, 15.5 and no smoothing, 5 ms instead of 7 takes 2 ms off the delay to the screen. To be used only once `gpu_wait_us` has shown that drawings are that short, and never with the graphics chip at 111 MHz and the smoothing on.
+
+### 18.4 Corrected on the way
+
+- **The block number of the key stream was cut to 32 bits** (`chiaki_gkcrypt_gen_key_stream()`), which turned negative after 32 GB in one connection, four hours at 20 Mbit/s: the pictures would very likely have been undecipherable from there. It has 64 bits now, as in the seal and in today's chiaki-ng.
+- **The Opus decoder was never freed** (`chiaki_opus_decoder_fini()`): 27 KB lost at each session. chiaki-ng had corrected it too.

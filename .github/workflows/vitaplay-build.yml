@@ -1,8 +1,9 @@
 # VitaPlay builds
 #
 # Every push to a branch (not ci-logs) that changes more than documents runs:
-# - the native tests, the menus on a PC (tools/ui-preview), clang-format, cppcheck, and the core
-#   format check (tools/check_core_formats.py: no %zu/%jd/%td where newlib formats them);
+# - the native tests, those of the NEON code (tools/arm_tests.sh), the menus on a PC
+#   (tools/ui-preview), clang-format, cppcheck, and the core format check (tools/check_core_formats.py:
+#   no %zu/%jd/%td where newlib formats them);
 # - the check of the documents (tools/dev/history.py: every version has its history, no broken link;
 #   tools/dev/private_check.py: nothing private in the files);
 # - the Vita build (tools/build.sh --env beta: logging forced on, profile "full").
@@ -46,14 +47,14 @@ jobs:
         id: ver
         run: echo "VERSION=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      - name: Native tests
+      - name: Native tests (and, through qemu, the code that only exists on ARM)
         id: tests
         continue-on-error: true
         run: |
           set -o pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libssl-dev cppcheck > /dev/null
-          ./tools/native_tests.sh 2>&1 | tee ci-native-tests.txt
+          sudo apt-get install -y -qq libssl-dev cppcheck gcc-arm-linux-gnueabihf qemu-user > /dev/null
+          { ./tools/native_tests.sh && ./tools/arm_tests.sh; } 2>&1 | tee ci-native-tests.txt
 
       - name: The menus on a PC (every screen, then buttons at random; tools/ui-preview)
         id: screens

@@ -53,6 +53,8 @@ What to look at first:
 | `DISPLAY/MODE totals` | pictures shown, skipped, late |
 | `ROUTE/PLAN`, `ROUTE/RESULT` | the ways to the console that were tried, and what each one answered |
 | `cpu=` in `S\|` | how busy each core of the Vita is, in percent |
+| `GKCrypt:`, `light reception` | with *Light reception*: whether the fast code was accepted, and the time the sound takes |
+| `DISPLAY/FAST totals` | with *Faster display*: how often the decoder's signal came |
 | `PIPE/CLOCKS`, `gpu_mhz=` in `S\|` | the speeds the Vita really runs at |
 | `H\|...\|kind=auto_test` | each step of an automatic test, and its figures |
 
@@ -67,6 +69,7 @@ Everything that does not need the Vita is in modules without any of its calls, t
 
 ```sh
 ./tools/native_tests.sh                 # builds and runs every test of test/ (cmake and OpenSSL's headers)
+./tools/arm_tests.sh                    # the code that only exists on ARM, through qemu (gcc-arm-linux-gnueabihf, qemu-user)
 python3 tools/check_core_formats.py     # number formats that the Vita's C library does not know
 python3 tools/dev/history.py --check    # every version has its history, no link between documents is broken
 python3 tools/dev/private_check.py      # no private detail in the repository

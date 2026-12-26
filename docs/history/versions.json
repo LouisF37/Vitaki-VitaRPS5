@@ -575,7 +575,7 @@
   "version": "0.1.31",
   "date": "2026-12-25",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "Sturdier inside, and tests that run themselves",
    "fr": "Plus solide dedans, et des tests qui se font seuls"
@@ -587,6 +587,28 @@
   "brought": {
    "en": "A lost message is sent again after one round trip, and connecting survives a lost packet. Every request to PlayStation has a time limit, and Cancel works at every step. The menus no longer stop, draw half as much at rest, and follow a held direction faster. A console's name can no longer break the settings file. After a crash, one press puts the options on trial back. To test, off: Automatic test, which does the off, on, off for the player; Faster connect, now at home too; Picture without smoothing; Speed.",
    "fr": "Un message perdu repart après un aller-retour, et la connexion survit à un paquet perdu. Chaque demande à PlayStation a une limite de temps, et Cancel marche à chaque étape. Les menus ne se figent plus, dessinent deux fois moins au repos et suivent plus vite une direction maintenue. Le nom d'une console ne peut plus casser le fichier des réglages. Après un plantage, un appui remet les options à l'essai. À tester, désactivés : Automatic test, qui fait le sans, avec, sans à la place du joueur ; Faster connect, désormais aussi à la maison ; Picture without smoothing ; Speed."
+  },
+  "showed": {
+   "en": "Not played yet: 0.1.32 was written the same evening, from the same reading of the code, and holds everything it brings.",
+   "fr": "Pas encore jouée : la 0.1.32 a été écrite le même soir, à partir de la même lecture du code, et contient tout ce qu'elle apporte."
+  }
+ },
+ {
+  "version": "0.1.32",
+  "date": "2026-12-26",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "Less work for each packet, each picture a little sooner",
+   "fr": "Moins de travail par paquet, chaque image un peu plus tôt"
+  },
+  "why": {
+   "en": "The reading of Chiaki's code had left its deepest finds for a version of their own. One thread does everything for each packet of the network, and at 20 Mbit/s it would need two thirds of a core: it asks before each reading, checks and decrypts in plain C, and decodes the sound besides. Next to it, the decoder kept the screen waiting while it worked, and was asked every half millisecond whether it had finished. These parts are the heart of the stream, so each new way is an option, off, and checks itself.",
+   "fr": "La lecture du code de Chiaki avait laissé ses trouvailles les plus profondes pour une version à part. Un seul fil fait tout pour chaque paquet du réseau, et à 20 Mbit/s il lui faudrait les deux tiers d'un cœur : il pose une question avant chaque lecture, vérifie et déchiffre en C ordinaire, et décode le son en plus. À côté, le décodeur faisait attendre l'écran pendant son travail, et on lui demandait toutes les demi-millisecondes s'il avait fini. Ces parties sont le cœur du flux : chaque nouvelle façon de faire est donc une option, désactivée, qui se vérifie elle-même."
+  },
+  "brought": {
+   "en": "To test, off. Light reception: the same work on each packet with five times fewer instructions for its seal, three times fewer for its key, and the sound on another core. Faster display: the screen no longer waits for the decoder, which says when its picture is ready, and a press leaves as soon as the Vita reads it. Draw margin: 5 ms instead of 7 before the screen refresh, for Picture without smoothing. Corrected: a number that overflowed after four hours at 20 Mbit/s, and memory lost at each session.",
+   "fr": "À tester, désactivés. Light reception : le même travail sur chaque paquet avec cinq fois moins d'instructions pour son sceau, trois fois moins pour sa clé, et le son sur un autre cœur. Faster display : l'écran n'attend plus le décodeur, qui signale quand son image est prête, et un appui part dès que la Vita le lit. Draw margin : 5 ms au lieu de 7 avant le rafraîchissement de l'écran, pour Picture without smoothing. Corrigés : un nombre qui débordait après quatre heures à 20 Mbit/s, et de la mémoire perdue à chaque session."
   },
   "showed": {
    "en": "",

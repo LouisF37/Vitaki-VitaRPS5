@@ -184,6 +184,9 @@ you while you play, half an hour, then shows what it changed and asks which to k
 | Decoder catch-up | off | gets back one picture after a burst |
 | Extend damage reports | off | asks again for a clean picture |
 | Picture without smoothing | off | same picture, less work for the graphics chip |
+| Draw margin | 7 ms | at 5 ms, *Smooth late draw* shows a fresher picture, about 2 ms less. With *Picture without smoothing* only |
+| Faster display | off | takes each picture and each press a little sooner: 1 or 2 ms |
+| Light reception | off | the same work on the network's packets with less of the processor, for high bitrates and lower speeds |
 | Speed | 444 / 222 MHz | the processor and the graphics chip: lower is cooler, lasts longer, and lets the screen go brighter |
 | Faster connect | off | about 2 s less at home, about half the time through PlayStation |
 | Resend inputs | off | a lost press or release is sent again |
