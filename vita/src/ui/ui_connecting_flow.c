@@ -10,6 +10,7 @@ int ui_connecting_step(UIConnectionStage stage) {
     case UI_CONNECTION_STAGE_CONNECTING:
     case UI_CONNECTION_STAGE_PSN_PUNCH_CTRL:
     case UI_CONNECTION_STAGE_PSN_PUNCH_DATA:
+    case UI_CONNECTION_STAGE_BUSY:
       return 1;
     case UI_CONNECTION_STAGE_STARTING_STREAM:
       return 2;
@@ -32,6 +33,8 @@ const char *ui_connecting_step_title(int step, bool ps5) {
 const char *ui_connecting_step_detail(UIConnectionStage stage, HostRoute route) {
   if (stage == UI_CONNECTION_STAGE_WAKING)
     return "Waking it up";
+  if (stage == UI_CONNECTION_STAGE_BUSY)
+    return "It is still ending the last session";
   return route == HOST_ROUTE_AUTO ? "" : route_label(route);
 }
 

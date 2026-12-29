@@ -68,6 +68,25 @@ static void test_probe(void) {
   assert(parse("HTTP/1.1 200 Ok\n", NULL) == ROUTE_PROBE_READY);
 }
 
+static bool named(const char *text, const char *name) {
+  return route_probe_has_name(text, strlen(text), name);
+}
+
+/* catches: a console paired twice not recognised by its name, or one whose name only begins the
+ * same taken for it. */
+static void test_probe_name(void) {
+  assert(named("HTTP/1.1 200 Ok\nhost-id:012345ABCDEF\nhost-name:Console A\nhost-type:PS5\n",
+               "Console A"));
+  assert(named("HTTP/1.1 200 Ok\nhost-name:Console A", "Console A"));
+  assert(named("HTTP/1.1 200 Ok\r\nhost-name:Console A\r\n", "Console A"));
+  assert(!named("HTTP/1.1 200 Ok\nhost-name:Console AB\n", "Console A"));
+  assert(!named("HTTP/1.1 200 Ok\nhost-name:Console B\n", "Console A"));
+  assert(!named("HTTP/1.1 200 Ok\nx-host-name:Console A\n", "Console A"));
+  assert(!named("HTTP/1.1 200 Ok\nhost-name:Consol", "Console A"));
+  assert(!named("HTTP/1.1 200 Ok\nhost-name:\n", ""));
+  assert(!route_probe_has_name(NULL, 0, "Console A"));
+}
+
 /* catches: a card without advice, one that offers Sign in to someone who is, or a text too long for
  * its row (13 to 14 px a character at most on 220 px). */
 static void test_words(void) {
@@ -97,6 +116,7 @@ int main(void) {
   test_plan();
   test_bitrate_side();
   test_probe();
+  test_probe_name();
   test_words();
   printf("route_plan_tests: all passed\n");
   return 0;

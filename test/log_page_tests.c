@@ -40,13 +40,13 @@ static void test_names(void) {
 static void test_requests(void) {
   char name[LOG_PAGE_NAME_MAX];
   const char *code = "k7f3mp";
-  assert(log_page_request("GET /k7f3mp HTTP/1.1\r\n\r\n", code, name, sizeof(name)) ==
+  assert(log_page_request("GET /k7f3mp HTTP/1.1\r\n\r\n", code, name, sizeof(name), NULL) ==
          LOG_REQUEST_LIST);
-  assert(log_page_request("GET /k7f3mp/ HTTP/1.1\r\n\r\n", code, name, sizeof(name)) ==
+  assert(log_page_request("GET /k7f3mp/ HTTP/1.1\r\n\r\n", code, name, sizeof(name), NULL) ==
          LOG_REQUEST_LIST);
-  assert(log_page_request("GET /k7f3mp?x=1 HTTP/1.1\r\n\r\n", code, name, sizeof(name)) ==
+  assert(log_page_request("GET /k7f3mp?x=1 HTTP/1.1\r\n\r\n", code, name, sizeof(name), NULL) ==
          LOG_REQUEST_LIST);
-  assert(log_page_request("GET /k7f3mp/" LOG " HTTP/1.1\r\n\r\n", code, name, sizeof(name)) ==
+  assert(log_page_request("GET /k7f3mp/" LOG " HTTP/1.1\r\n\r\n", code, name, sizeof(name), NULL) ==
          LOG_REQUEST_FILE);
   assert(strcmp(name, LOG) == 0);
   static const char *const NO[] = {"GET / HTTP/1.1\r\n\r\n",
@@ -56,13 +56,38 @@ static void test_requests(void) {
                                    "GET /k7f3mp/chiaki.toml HTTP/1.1\r\n\r\n",
                                    "GET /k7f3mp/../chiaki.toml HTTP/1.1\r\n\r\n"};
   for (unsigned i = 0; i < sizeof(NO) / sizeof(NO[0]); i++) {
-    assert(log_page_request(NO[i], code, name, sizeof(name)) == LOG_REQUEST_UNKNOWN);
+    assert(log_page_request(NO[i], code, name, sizeof(name), NULL) == LOG_REQUEST_UNKNOWN);
     assert(name[0] == '\0');
   }
-  assert(log_page_request("POST /k7f3mp HTTP/1.1", code, name, sizeof(name)) == LOG_REQUEST_BAD);
-  assert(log_page_request("GET /k7f3mp", code, name, sizeof(name)) == LOG_REQUEST_BAD);
-  assert(log_page_request("", code, name, sizeof(name)) == LOG_REQUEST_BAD);
-  assert(log_page_request("GET / HTTP/1.1", "", name, sizeof(name)) == LOG_REQUEST_BAD);
+  assert(log_page_request("POST /k7f3mp HTTP/1.1", code, name, sizeof(name), NULL) == LOG_REQUEST_BAD);
+  assert(log_page_request("GET /k7f3mp", code, name, sizeof(name), NULL) == LOG_REQUEST_BAD);
+  assert(log_page_request("", code, name, sizeof(name), NULL) == LOG_REQUEST_BAD);
+  assert(log_page_request("GET / HTTP/1.1", "", name, sizeof(name), NULL) == LOG_REQUEST_BAD);
+}
+
+/* catches: a log past the eightieth never listed (until 0.1.32), a page past the last one. */
+static void test_pages(void) {
+  char name[LOG_PAGE_NAME_MAX], out[1024];
+  const char *code = "k7f3mp";
+  int page = -1;
+  assert(log_page_request("GET /k7f3mp HTTP/1.1\r\n\r\n", code, name, sizeof(name), &page) ==
+             LOG_REQUEST_LIST &&
+         page == 0);
+  assert(log_page_request("GET /k7f3mp?p=3 HTTP/1.1\r\n\r\n", code, name, sizeof(name), &page) ==
+             LOG_REQUEST_LIST &&
+         page == 2);
+  assert(log_page_request("GET /k7f3mp?p=x HTTP/1.1\r\n\r\n", code, name, sizeof(name), &page) ==
+             LOG_REQUEST_LIST &&
+         page == 0);
+  assert(log_page_count(0) == 1 && log_page_count(LOG_PAGE_ENTRIES) == 1);
+  assert(log_page_count(LOG_PAGE_ENTRIES + 1) == 2);
+  assert(log_page_foot(out, sizeof(out), code, 0, 10) == strlen(out) && !strstr(out, "href"));
+  log_page_foot(out, sizeof(out), code, 0, LOG_PAGE_ENTRIES * 3);
+  assert(strstr(out, "?p=2\">Older") && !strstr(out, "Newer"));
+  log_page_foot(out, sizeof(out), code, 1, LOG_PAGE_ENTRIES * 3);
+  assert(strstr(out, "?p=3\">Older") && strstr(out, "?p=1\">Newer"));
+  log_page_foot(out, sizeof(out), code, 2, LOG_PAGE_ENTRIES * 3);
+  assert(strstr(out, "?p=2\">Newer") && !strstr(out, "Older"));
 }
 
 static void test_page(void) {
@@ -89,6 +114,7 @@ int main(void) {
   test_names();
   test_requests();
   test_page();
+  test_pages();
   printf("log_page_tests: all passed\n");
   return 0;
 }

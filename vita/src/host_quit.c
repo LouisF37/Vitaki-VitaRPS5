@@ -35,7 +35,14 @@
 #define RECOVERY_FAILED_MESSAGE "Could not reconnect to console"
 #define POST_STOP_GUARD_DISCONNECT_ACKED_US (2 * 1000 * 1000ULL)
 #define POST_STOP_GUARD_DISCONNECT_UNACKED_US (8 * 1000 * 1000ULL)
-#define RP_IN_USE_AUTO_RETRY_DELAY_US (6 * 1000 * 1000ULL)
+// VitaPlay 0.1.33: a connection refused with RP_IN_USE outside a recovery (Connect pressed right
+// after leaving a game) is tried again as a recovery does, every second. It used to wait 6 s for
+// its only retry: 11 s to be back in the game, where the console lets go after 2 to 11 s. By
+// PlayStation a try costs far more than a second, so there it stays one retry after 6 s.
+#define RP_IN_USE_POLL_INTERVAL_US (1000 * 1000ULL)
+#define RP_IN_USE_POLL_MAX 10
+#define RP_IN_USE_PSN_DELAY_US (6 * 1000 * 1000ULL)
+#define RP_IN_USE_PSN_MAX 1
 #define RESTART_HANDSHAKE_COOLOFF_FIRST_US (8 * 1000 * 1000ULL)
 #define RESTART_HANDSHAKE_COOLOFF_REPEAT_US (12 * 1000 * 1000ULL)
 #define RETRY_FAIL_DELAY_US (5 * 1000 * 1000ULL)
@@ -169,7 +176,19 @@ void host_handle_quit_event(ChiakiEvent *event) {
   } else if (never_streamed) {
     host_route_note(context.stream.last_route, route_outcome_of(event->quit.reason));
   }
-  const bool next_route = never_streamed && !host_route_cancelled() && host_route_has_next();
+  const bool by_psn = context.stream.last_route == HOST_ROUTE_PSN;
+  const bool busy_again =
+      remote_in_use && !user_stop_requested && !recovery_trigger && !restart_context &&
+      !context.stream.restart_failure_active && context.active_host && !host_route_cancelled() &&
+      context.stream.rp_in_use_polls < (by_psn ? RP_IN_USE_PSN_MAX : RP_IN_USE_POLL_MAX);
+  if (busy_again) {
+    context.stream.rp_in_use_polls++;
+    host_route_again();
+    ui_connection_set_stage(UI_CONNECTION_STAGE_BUSY);
+    LOGD("ROUTE/BUSY the console is busy: try %u again", (unsigned)context.stream.rp_in_use_polls);
+  }
+  const bool next_route =
+      (never_streamed || busy_again) && !host_route_cancelled() && host_route_has_next();
   if (!next_route)
     ui_connection_cancel();
   if (recovery_was_active && user_stop_requested) {
@@ -229,22 +248,10 @@ void host_handle_quit_event(ChiakiEvent *event) {
          (restart_source_snapshot[0] ? restart_source_snapshot : "unknown"),
          restart_handshake_failures, (unsigned long long)(cooloff_us / 1000ULL));
   }
-  // A single auto-retry is armed for the *first* RP_IN_USE after a plain user
-  // reconnect attempt -- distinct from arm_retry_holdoff below, which only fires
-  // after a soft-restart already failed.
-  bool arm_rp_in_use_auto_retry = remote_in_use && !user_stop_requested && !restart_context &&
-                                  !context.stream.restart_failure_active && context.active_host &&
-                                  !context.stream.rp_in_use_retry_used;
-  // The arm_rp_in_use_auto_retry hint is emitted later, once retry_at is known
-  // (its actual delay can exceed RP_IN_USE_AUTO_RETRY_DELAY_US when a stale
-  // cooldown is still active -- see the "take the later of" comment below), so
-  // the countdown text always matches the real wait. The remote_in_use/remote_crash
-  // error hint has no such dependency and stays here.
   // During recovery an RP_IN_USE is an expected step (the console has not released the old
   // session yet): the Reconnecting overlay stays up and the next attempt is already scheduled,
   // so the "already active" error hint is only for a quit that really ends the attempt.
-  if (context.active_host && (remote_in_use || remote_crash) && !arm_rp_in_use_auto_retry &&
-      !schedule_recovery) {
+  if (context.active_host && (remote_in_use || remote_crash) && !busy_again && !schedule_recovery) {
     const char *hint = remote_in_use ? "Remote Play already active on console"
                                      : "Console Remote Play crashed - wait a moment";
     host_set_hint(context.active_host, hint, true, HINT_DURATION_ERROR_US);
@@ -252,6 +259,8 @@ void host_handle_quit_event(ChiakiEvent *event) {
   uint64_t retry_delay = STREAM_RETRY_COOLDOWN_US;
   if (release_poll) {
     retry_delay = RECOVERY_RELEASE_POLL_INTERVAL_US;
+  } else if (busy_again) {
+    retry_delay = by_psn ? RP_IN_USE_PSN_DELAY_US : RP_IN_USE_POLL_INTERVAL_US;
   } else if (!context.stream.stop_requested && (remote_in_use || remote_crash)) {
     retry_delay = RETRY_FAIL_DELAY_US;
   }
@@ -314,29 +323,9 @@ void host_handle_quit_event(ChiakiEvent *event) {
     uint64_t wait_ms = (context.stream.next_stream_allowed_us - now_us + 999) / 1000ULL;
     LOGD("Stream cooldown engaged for %llu ms", wait_ms);
   }
-  if (arm_rp_in_use_auto_retry) {
-    // next_stream_allowed_us is already final at this point (throttle_until, since
-    // remote_in_use implies user_stop_requested is false and the stop_requested
-    // branch above was not taken) -- take the later of the fixed retry delay and
-    // the cooldown gate so the auto-retry never fires while still gated.
-    uint64_t retry_at = now_us + RP_IN_USE_AUTO_RETRY_DELAY_US;
-    if (context.stream.next_stream_allowed_us > retry_at)
-      retry_at = context.stream.next_stream_allowed_us;
-    context.stream.rp_in_use_retry_at_us = retry_at;
-    context.stream.rp_in_use_retry_pending = true;
-    // The armed retry (ui.c) takes the same route.
-    context.stream.rp_in_use_retry_route = context.stream.last_route;
-    uint64_t retry_delay_us = retry_at - now_us;
-    char hint_msg[64];
-    sceClibSnprintf(hint_msg, sizeof(hint_msg), "Console busy - retrying in %llus...",
-                    (unsigned long long)((retry_delay_us + 999999ULL) / 1000000ULL));
-    host_set_hint(context.active_host, hint_msg, false, retry_delay_us);
-    LOGD("RP_IN_USE auto-retry armed: retrying in %llu ms",
-         (unsigned long long)((retry_at - now_us) / 1000ULL));
-  }
   if (never_streamed && !next_route)
     host_route_post_failure(context.active_host);
-  if (!user_stop_requested && !schedule_recovery && !never_streamed) {
+  if (!user_stop_requested && !schedule_recovery && !never_streamed && !busy_again) {
     bool is_error = chiaki_quit_reason_is_error(event->quit.reason);
 
     const char *banner_reason;

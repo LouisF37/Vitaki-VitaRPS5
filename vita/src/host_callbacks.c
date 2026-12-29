@@ -32,11 +32,7 @@ void host_event_cb(ChiakiEvent *event, void *user) {
       context.stream.retry_holdoff_ms = 0;
       context.stream.retry_holdoff_until_us = 0;
       context.stream.retry_holdoff_active = false;
-      // A real successful connect resets the one-shot RP_IN_USE auto-retry
-      // budget (Piece C) for the next time RP_IN_USE might occur later in
-      // this fresh session.
-      context.stream.rp_in_use_retry_pending = false;
-      context.stream.rp_in_use_retry_used = false;
+      context.stream.rp_in_use_polls = 0;
       // GH #258: a stale anchor from before this connect (e.g. a suspend that
       // happened while a previous stream was tearing down) must not survive
       // into the fresh session.

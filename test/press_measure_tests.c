@@ -7,6 +7,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "press_measure.h"
 
@@ -67,6 +68,13 @@ static void test_twenty_samples_give_medians(void) {
   assert(pm.vita_ms == 60);
   assert(pm.min_ms == 160 && pm.max_ms == 198);
   assert(pm.end_us == 20 * SEC);
+  /* The Vita's part in three: 1 ms to the whole picture, 57 to the decoded one, 2 to the screen. */
+  assert(pm.receive_ms == 1 && pm.decode_ms == 57 && pm.wait_ms == 2);
+  char line[80];
+  press_measure_line(&pm, 49, line, sizeof(line));
+  assert(strcmp(line, "PS5 70, network 49, Vita 60 ms (1 + 57 + 2)") == 0);
+  press_measure_line(&pm, 0, line, sizeof(line));
+  assert(strcmp(line, "PS5 and network 119, Vita 60 ms (1 + 57 + 2)") == 0);
 }
 
 /* catches: a timed-out test with enough samples not giving its result, too few not failing,

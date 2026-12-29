@@ -25,7 +25,12 @@
 #include "sps_probe.h"
 #include "sps_rewrite.h"
 #include "stream_keyboard.h"
+#include "test_options.h"
 #include "decode_ring.h"
+#include "direct_panels.h"
+#include "fine_grain.h"
+#include "late_draw.h"
+#include "low_delay_stub.h"
 #include "context.h"
 #include "host_input.h"
 #include "ui/ui_draw_stats.h"
@@ -213,11 +218,12 @@ typedef struct {
 } ReadyPicture;
 static ReadyPicture ready_fifo[SMOOTH_READY_MAX];
 static volatile int ready_n = 0;
-static vita2d_texture *spare_textures[SMOOTH_SPARES];
+/* One more with the direct display (below). */
+static vita2d_texture *spare_textures[SMOOTH_SPARES + 1];
 static int spare_n = 0;
 /* Every texture allocated for the stream, whatever its role now; video_cleanup_framebuffer() frees
  * these and nothing else. */
-static vita2d_texture *owned_textures[2 + SMOOTH_SPARES];
+static vita2d_texture *owned_textures[2 + SMOOTH_SPARES + 1];
 static int owned_n = 0;
 /* Session counters, logged at stream stop: pictures that went through the FIFO, and FIFO pictures
  * dropped unseen (a switch away from Smooth). */
@@ -229,6 +235,7 @@ static uint32_t smooth_skipped = 0;
  * under `mtx` with the claim. */
 #define SMOOTH_BACKLOG_LIMIT 20
 #define SMOOTH_BACKLOG_LIMIT_LATE 120
+#define SMOOTH_BACKLOG_LIMIT_DIRECT 60 /* 0.1.33: and a repeat goes first (streaming.md 19.2) */
 static uint32_t smooth_backlog_passes = 0;
 static uint32_t smooth_catchup_drops = 0;
 
@@ -382,6 +389,44 @@ static void vblank_model_reset(void) {
 #define SHORT_DRAW_LAST_CALL_SMOOTHED_US 4500u
 static uint32_t late_draw_passes = 0, late_draw_empty = 0;
 static uint32_t lowest_draws = 0;
+/* VitaPlay 0.1.33 (19.1): the pass under way. late_t0_us is when its refresh began; the counters go
+ * to the session log once a second (vita_video_late_draw_take()). */
+static LateDraw late;
+static uint64_t late_t0_us = 0;
+static bool late_pass = false; /* the drawing under way belongs to a late draw pass */
+static LateDrawWindow late_window;
+
+/* VitaPlay 0.1.33, direct display (streaming.md 19.2): with Smooth late draw, the decoder's own
+ * picture is given to the screen, without the graphics chip, whenever nothing has to be drawn over
+ * it. The picture on screen is then last_good_texture itself, which the decoder must not write in
+ * until the refresh that replaces it: it waits in scan_release and goes back to the spares at the
+ * first claim of a later refresh, hence one more texture than Smooth needs.
+ * direct_sized: the textures are the screen's size and the extra one exists (set before the
+ * stream). direct_refused: the screen refused one, no other is tried this stream. scan_is_texture:
+ * the last thing shown was a texture, not one of vita2d's buffers. All UI thread, except where
+ * `mtx` is said or the UI thread has left (vita_h264_stop()). */
+#define DIRECT_MARGIN_US 6000u
+#define DIRECT_LAST_CALL_US 1500u
+static bool direct_sized = false;
+static bool direct_refused = false;
+static bool direct_pass = false; /* this pass shows the decoder's picture */
+static bool direct_panels_due = false;
+static bool scan_is_texture = false;
+static vita2d_texture *scan_release = NULL; /* under `mtx` */
+static uint32_t scan_release_vcount = 0;
+static uint32_t direct_shown_total = 0;
+
+static bool direct_wanted(void) {
+  return direct_sized && !direct_refused && t12_active && context.config.smooth_late_draw &&
+         context.config.direct_display && !context.config.stretch_video &&
+         context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH &&
+         context.config.dark_scenes == VITA_DARK_SCENES_OFF;
+}
+
+/* The direct display is asked for, or its automatic test is: take the extra texture. */
+static bool direct_may_come(void) {
+  return context.config.direct_display || context.config.auto_test == AUTO_TEST_DIRECT;
+}
 
 /* Set inside decode_frame_now() on the dedicated decode thread, under `mtx`,
  * after a successful sceAvcdecDecode. Read by vita_video_render_latest_frame() on
@@ -1233,8 +1278,12 @@ static int video_setup_framebuffer(int width, int height) {
   /* VitaPlay beta 1: the Smooth display's spares, at 720p and below (about 2 MB each at 540p,
    * 3.7 MB at 720p). Allocated whatever the mode, so the mode can change during the stream. */
   const bool smooth_size = image_scaling.texture_width * image_scaling.texture_height <= 1280 * 720;
+  const bool screen_size =
+      image_scaling.texture_width == SCREEN_WIDTH && image_scaling.texture_height == SCREEN_HEIGHT;
+  const int spares_wanted = SMOOTH_SPARES + (screen_size && direct_may_come() ? 1 : 0);
+  direct_sized = false;
   if (last_good_texture != NULL && smooth_size) {
-    for (int i = 0; i < SMOOTH_SPARES; i++) {
+    for (int i = 0; i < spares_wanted; i++) {
       vita2d_texture *t = vita2d_create_empty_texture_format(image_scaling.texture_width,
                                                              image_scaling.texture_height,
                                                              SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
@@ -1248,10 +1297,16 @@ static int video_setup_framebuffer(int width, int height) {
       spare_textures[spare_n++] = t;
     }
   }
-  LOGD("DISPLAY/SETUP mode=%d smooth_spares=%d", context.config.display_mode, spare_n);
+  direct_sized = spare_n == SMOOTH_SPARES + 1 &&
+                 vita2d_texture_get_stride(frame_texture) == DIRECT_ROW_PX * 4u;
+  LOGD("DISPLAY/SETUP mode=%d smooth_spares=%d direct_possible=%d", context.config.display_mode,
+       spare_n, direct_sized ? 1 : 0);
 
   return VITA_VIDEO_INIT_OK;
 }
+
+#define LOW_DELAY_MODE_NONE 0
+#define LOW_DELAY_MODE_SONY 6
 
 /* What the decoder is being set up with, kept for the failure lines below. Session thread only. */
 static unsigned int setup_decoder_w = 0;
@@ -1294,6 +1349,16 @@ static int video_setup_avc_lib_internal(SceVideodecCtrl *libCtrl, SceVideodecMem
   int mode = sceAvcdecSetDecodeMode(SCE_VIDEODEC_TYPE_HW_AVCDEC, 0x80);
   if (mode < 0)
     log_setup_failure("sceAvcdecSetDecodeMode", mode, 0);
+  /* VitaPlay 0.1.33, Low delay decoder (docs/design/streaming.md 19.4). The mode belongs to the
+   * process and stays until it is changed, hence the 0 at the first stream without the option. */
+  static bool low_delay_sent = false;
+  if (context.config.low_delay_decoder || low_delay_sent) {
+    const bool on = context.config.low_delay_decoder;
+    const int r = vitaplay_avcdec_set_low_delay(SCE_VIDEODEC_TYPE_HW_AVCDEC,
+                                                on ? LOW_DELAY_MODE_SONY : LOW_DELAY_MODE_NONE);
+    LOGW("DECODE/SETUP low delay mode %s ret=0x%x", on ? "on" : "off", (unsigned)r);
+    low_delay_sent = on && r >= 0;
+  }
 
   libMemInfo->memSize = 0;
   int ret = sceVideodecQueryMemSizeInternal(SCE_VIDEODEC_TYPE_HW_AVCDEC, initVideodec, libMemInfo);
@@ -2029,6 +2094,55 @@ static void log_decode_record(uint32_t frame_seq, uint64_t start_us, uint32_t du
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
 
+/* VitaPlay beta 1, Smooth: a picture the UI has not claimed yet moves to the FIFO and the decoder
+ * writes into a spare texture, so the picture is shown later instead of being overwritten. Under
+ * `mtx`, on the thread that takes the pictures out. */
+static void queue_unclaimed_picture(void) {
+  if (context.config.display_mode != VITA_DISPLAY_MODE_SMOOTH || !frame_ready_for_display ||
+      last_good_texture == NULL || spare_n <= 0 || ready_n >= SMOOTH_READY_MAX)
+    return;
+  ReadyPicture *r = &ready_fifo[ready_n];
+  r->tex = frame_texture;
+  r->seq = frame_texture_seq;
+  r->corrupt = incoming_frame_corrupt;
+  r->first_packet_ms = incoming_frame_first_packet_ms;
+  r->decode_done_us = incoming_frame_decode_done_us;
+  ready_n = ready_n + 1;
+  frame_texture = spare_textures[--spare_n];
+  frame_ready_for_display = false;
+  smooth_queued++;
+}
+
+/* The picture now in frame_texture, number `seq`, is ready for the UI thread. Under `mtx`, on the
+ * thread that took it out of the decoder. */
+static void publish_picture(uint32_t seq, bool corrupt, uint64_t first_packet_ms) {
+  record_incoming_frame_sample();
+  /* Atomically tie the corruption flag to this decoded frame while we still
+   * hold the mutex. This prevents the flag from mismatching the pixels under
+   * frame-overwrite scenarios. The last-good promotion (GH #245: an O(1)
+   * frame_texture/last_good_texture pointer swap, no copy) happens on the UI
+   * thread in vita_video_render_latest_frame() so the decode thread is never
+   * stalled by it. */
+  incoming_frame_corrupt = corrupt;
+  incoming_frame_first_packet_ms = first_packet_of(seq, first_packet_ms);
+  // PIPE/DISPLAY: stamp decode-done for the pickup_us span (see field comment above).
+  // PIPE/PRESS: the frame number and the same decode-done time are published as one
+  // seqlock-guarded pair (see press_pub_lock); the clock is read once, not twice.
+  uint64_t decode_done_us = sceKernelGetProcessTimeWide();
+  incoming_frame_decode_done_us = decode_done_us;
+  press_pub_lock++;
+  __sync_synchronize();
+  incoming_frame_seq = seq; /* the picture's own number when the decoder echoes it */
+  frame_texture_seq = seq;  /* PIPE/PRESENT: the number of the picture now in frame_texture */
+  press_pub_decode_done_us = decode_done_us;
+  __sync_synchronize();
+  press_pub_lock++;
+  // D5: Count frames overwritten before display consumed them
+  if (frame_ready_for_display)
+    context.stream.frame_overwrite_count++;
+  frame_ready_for_display = true;
+}
+
 static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
                             uint64_t frame_first_packet_ms, uint32_t frame_seq) {
   chiaki_mutex_lock(&mtx);
@@ -2067,21 +2181,7 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
    * correctness, and frame_texture's own declaration comment for why this
    * cross-thread read needs no additional synchronization beyond the volatile
    * qualifier already on that pointer. */
-  /* VitaPlay beta 1, Smooth: a picture the UI has not claimed yet moves to the FIFO and the decoder
-   * writes into a spare texture, so the picture is shown later instead of being overwritten. */
-  if (context.config.display_mode == VITA_DISPLAY_MODE_SMOOTH && frame_ready_for_display &&
-      last_good_texture != NULL && spare_n > 0 && ready_n < SMOOTH_READY_MAX) {
-    ReadyPicture *r = &ready_fifo[ready_n];
-    r->tex = frame_texture;
-    r->seq = frame_texture_seq;
-    r->corrupt = incoming_frame_corrupt;
-    r->first_packet_ms = incoming_frame_first_packet_ms;
-    r->decode_done_us = incoming_frame_decode_done_us;
-    ready_n = ready_n + 1;
-    frame_texture = spare_textures[--spare_n];
-    frame_ready_for_display = false;
-    smooth_queued++;
-  }
+  queue_unclaimed_picture();
   picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
   /* PIPE/DECHOLD: the frame's running number rides through the decoder as the presentation
    * timestamp, and the output timestamp is primed with the sentinel so a decoder that does not
@@ -2195,38 +2295,255 @@ static int decode_frame_now(uint8_t *buf, size_t buf_size, bool frame_corrupt,
   // The UI thread owns all vita2d rendering, which decouples the GPU wait
   // from the Takion network receive path and eliminates ~15-20ms of blocking.
   if (active_video_thread) {
-    record_incoming_frame_sample();
-    /* Atomically tie the corruption flag to this decoded frame while we still
-     * hold the mutex. This prevents the flag from mismatching the pixels under
-     * frame-overwrite scenarios. The last-good promotion (GH #245: an O(1)
-     * frame_texture/last_good_texture pointer swap, no copy) happens on the UI
-     * thread in vita_video_render_latest_frame() so the decode thread is never
-     * stalled by it. */
-    incoming_frame_corrupt = frame_corrupt;
-    incoming_frame_first_packet_ms = first_packet_of(published_seq, frame_first_packet_ms);
-    // PIPE/DISPLAY: stamp decode-done for the pickup_us span (see field comment above).
-    // PIPE/PRESS: the frame number and the same decode-done time are published as one
-    // seqlock-guarded pair (see press_pub_lock); the clock is read once, not twice.
-    uint64_t decode_done_us = sceKernelGetProcessTimeWide();
-    incoming_frame_decode_done_us = decode_done_us;
-    press_pub_lock++;
-    __sync_synchronize();
-    incoming_frame_seq = published_seq; /* the picture's own number when the decoder echoes it */
-    frame_texture_seq =
-        published_seq; /* PIPE/PRESENT: the number of the picture now in frame_texture */
-    press_pub_decode_done_us = decode_done_us;
-    __sync_synchronize();
-    press_pub_lock++;
-    // D5: Count frames overwritten before display consumed them
-    if (frame_ready_for_display)
-      context.stream.frame_overwrite_count++;
-    frame_ready_for_display = true;
+    publish_picture(published_seq, frame_corrupt, frame_first_packet_ms);
   } else {
     LOGD("inactive video thread");
   }
 
   chiaki_mutex_unlock(&mtx);
   return 0;
+}
+
+/* ============================================================================
+ * The picture thread (VitaPlay 0.1.33, docs/design/streaming.md 19.3)
+ *
+ * As in Sony's own Remote Play for the Vita: the decode thread only feeds the two-step decoder, and
+ * a thread of its own waits for each picture and takes it out the moment it is ready. The decoder
+ * is then never left with a picture inside until the next frame comes. Option, off by default, with
+ * the two-step decoder only; without it nothing below runs.
+ *
+ * Who touches what: the ring of frames fed and its two counters are under pt_mtx; the textures, the
+ * publication and the PIPE/DECHOLD accounting under `mtx`, as everywhere. Only the picture thread
+ * holds both, `mtx` first. The picture is written while `mtx` is free, in frame_texture, which the
+ * UI thread neither reads nor swaps while frame_ready_for_display is false (the reasoning of Faster
+ * display).
+ * ============================================================================ */
+#define PT_RING 64u
+#define PT_WAIT_US 20000u     /* one wait for a picture; also the longest a stop waits */
+#define PT_ROOM_WAIT_MS 25u   /* the decoder is full: longest wait before feeding all the same */
+#define PT_GIVE_UP_US 100000u /* no picture this long after the last feed: none will come */
+#define PT_FULL_TRIES 20      /* the decoder's input buffer is full: 1 ms each */
+
+typedef struct {
+  uint32_t seq;
+  bool corrupt;
+  uint64_t first_packet_ms;
+  uint64_t fed_us;
+} FedFrame;
+
+static bool pt_on = false; /* this stream: set before its threads start, cleared once they ended */
+static ChiakiThread pt_thread;
+static ChiakiMutex pt_mtx;
+static ChiakiCond pt_cond; /* a frame was fed, a picture came out, or stop */
+static FedFrame pt_ring[PT_RING];
+static uint32_t pt_fed = 0, pt_out = 0;
+static uint32_t pt_last_seq = 0; /* the newest frame fed */
+static uint64_t pt_last_fed_us = 0;
+static bool pt_exit = false;
+static uint32_t pt_given_up = 0, pt_full_waits = 0, pt_early = 0;
+
+/* Decode thread: one frame into the decoder. */
+static void picture_thread_feed(uint8_t *buf, size_t size, bool corrupt, uint64_t first_packet_ms,
+                                uint32_t seq) {
+  const int avail = sceAvcdecDecodeAvailableSize(decoder);
+  if (avail < 0 || size > (size_t)avail) {
+    decode_buf_small_count++;
+    if (decode_buf_small_logged < DECODE_ANOM_LOG_MAX) {
+      decode_buf_small_logged++;
+      LOGE("DECODE/ANOM buf_too_small count=%u frame=%u size=%u avail=%d", decode_buf_small_count,
+           seq, (unsigned int)size, avail);
+    }
+    return;
+  }
+  /* Never more than T12_MAX_AHEAD frames inside: after a freeze the others wait in the ring. */
+  chiaki_mutex_lock(&pt_mtx);
+  if (!pt_exit && pt_fed - pt_out >= T12_MAX_AHEAD) {
+    pt_full_waits++;
+    chiaki_cond_timedwait(&pt_cond, &pt_mtx, PT_ROOM_WAIT_MS);
+  }
+  const uint64_t start_us = sceKernelGetProcessTimeWide();
+  pt_ring[seq % PT_RING] = (FedFrame){seq, corrupt, first_packet_ms, start_us};
+  pt_last_seq = seq;
+  chiaki_mutex_unlock(&pt_mtx);
+  decode_prev_start_us = start_us;
+
+  chiaki_mutex_lock(&mtx);
+  first_packet_note(seq, first_packet_ms);
+  if ((uint32_t)avail < dechold_acc.avail_min)
+    dechold_acc.avail_min = (uint32_t)avail;
+  chiaki_mutex_unlock(&mtx);
+
+  SceAvcdecAu unit = au;
+  unit.es.pBuf = buf;
+  unit.es.size = size;
+  unit.pts.upper = 0;
+  unit.pts.lower = seq;
+  SceInt32 state = 0;
+  int r = sceAvcdecDecodeAuInternal(decoder, &unit, &state);
+  for (int i = 0; (unsigned int)r == AVCDEC_ERROR_ES_BUFFER_FULL && i < PT_FULL_TRIES; i++) {
+    sceKernelDelayThread(1000); /* the picture thread is emptying it */
+    r = sceAvcdecDecodeAuInternal(decoder, &unit, &state);
+  }
+  if (r < 0 && (unsigned int)r != AVCDEC_ERROR_INVALID_STREAM) {
+    log_internal_call_failed("sceAvcdecDecodeAuInternal", r, seq);
+    decode_neg_ret_count++;
+    return;
+  }
+  chiaki_mutex_lock(&mtx);
+  dechold_record_feed(seq, start_us);
+  chiaki_mutex_unlock(&mtx);
+  chiaki_mutex_lock(&pt_mtx);
+  pt_fed++;
+  pt_last_fed_us = sceKernelGetProcessTimeWide();
+  chiaki_cond_signal(&pt_cond);
+  chiaki_mutex_unlock(&pt_mtx);
+}
+
+/* Asks the decoder for one picture in frame_texture, waiting up to wait_us for it. 1 when it came,
+ * 0 when there is none, negative for an error. */
+static int picture_thread_read(SceAvcdecPicture *pic, uint32_t wait_us) {
+  static SceAvcdecPicture work_pic;
+  static SceAvcdecPicture *work_pp[1], *out_pp[1];
+  static SceAvcdecArrayPicture work, out;
+  memset(&work_pic, 0, sizeof(work_pic));
+  work_pp[0] = &work_pic;
+  work.numOfOutput = work.numOfElm = 0;
+  work.pPicture = work_pp;
+  out_pp[0] = pic;
+  out.numOfOutput = 0;
+  out.numOfElm = 1;
+  out.pPicture = out_pp;
+  pic->info.pts.upper = pic->info.pts.lower = DECHOLD_PTS_SENTINEL;
+  SceInt32 wait = (SceInt32)wait_us;
+  const int r = sceAvcdecDecodeGetPictureWithWorkPictureInternal(decoder, &out, &work, &wait);
+  if (r < 0)
+    return r;
+  return out.numOfOutput == 1 ? 1 : 0;
+}
+
+/* A picture came out: `mtx` held. */
+static void picture_thread_publish(const SceAvcdecPicture *pic) {
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  SceVideodecTimeStamp pts = pic->info.pts;
+  uint32_t echoed = 0;
+  chiaki_mutex_lock(&pt_mtx);
+  const FedFrame newest = pt_ring[pt_last_seq % PT_RING];
+  FedFrame f = pt_ring[pts.lower % PT_RING];
+  chiaki_mutex_unlock(&pt_mtx);
+  dechold_record_output(newest.seq, now_us, 1, &pts, &echoed);
+  if (pts.upper != 0 || pts.lower == 0 || f.seq != pts.lower)
+    f = newest; /* the decoder did not echo the number: it goes with the newest frame fed */
+  const uint32_t took_us = (uint32_t)(now_us - f.fed_us);
+  record_decode_timing_sample(took_us);
+  log_decode_record(f.seq, f.fed_us, took_us, 0, 1, f.seq, 2);
+  internal_backlog_observe(f.seq, now_us);
+  if (active_video_thread)
+    publish_picture(f.seq, f.corrupt, f.first_packet_ms);
+}
+
+static void *picture_thread_func(void *user) {
+  (void)user;
+#ifdef __PSVITA__
+  sceKernelChangeThreadPriority(SCE_KERNEL_THREAD_ID_SELF, VITA_DECODE_THREAD_PRIORITY);
+  sceKernelChangeThreadCpuAffinityMask(SCE_KERNEL_THREAD_ID_SELF, SCE_KERNEL_CPU_MASK_USER_1);
+#endif
+  SceAvcdecPicture pic = picture; /* the sizes and the format set up for the stream */
+  for (;;) {
+    chiaki_mutex_lock(&pt_mtx);
+    while (!pt_exit && pt_fed == pt_out)
+      chiaki_cond_wait(&pt_cond, &pt_mtx);
+    const bool stop = pt_exit;
+    const uint64_t last_fed_us = pt_last_fed_us;
+    chiaki_mutex_unlock(&pt_mtx);
+    if (stop)
+      break;
+
+    chiaki_mutex_lock(&mtx);
+    queue_unclaimed_picture();
+    /* A picture nobody claimed is still in the only free texture (Smooth is full, or another
+     * display mode): it may be replaced, but not while the UI thread takes it. */
+    const bool alone = !frame_ready_for_display;
+    pic.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
+    const uint64_t asked_us = sceKernelGetProcessTimeWide();
+    int r;
+    if (alone) {
+      chiaki_mutex_unlock(&mtx);
+      r = picture_thread_read(&pic, PT_WAIT_US);
+      chiaki_mutex_lock(&mtx);
+    } else {
+      r = picture_thread_read(&pic, 0);
+    }
+    if (r == 1)
+      picture_thread_publish(&pic);
+    else if (r < 0 && !alone)
+      withdraw_unclaimed_picture(0); /* #418: it may be partly written over */
+    chiaki_mutex_unlock(&mtx);
+    internal_backlog_resync_if_wanted(0); /* takes locks of the core */
+
+    const uint64_t now_us = sceKernelGetProcessTimeWide();
+    bool given_up = false;
+    chiaki_mutex_lock(&pt_mtx);
+    if (r == 1) {
+      pt_out++;
+    } else if (now_us - last_fed_us > PT_GIVE_UP_US && pt_last_fed_us == last_fed_us) {
+      given_up = true;
+      pt_given_up += pt_fed - pt_out;
+      pt_out = pt_fed;
+    }
+    chiaki_cond_signal(&pt_cond);
+    chiaki_mutex_unlock(&pt_mtx);
+    if (given_up) { /* nor are they a backlog inside the decoder */
+      chiaki_mutex_lock(&mtx);
+      dechold_handed_total = dechold_fed_total;
+      chiaki_mutex_unlock(&mtx);
+    }
+    if (r < 0)
+      log_internal_call_failed("sceAvcdecDecodeGetPictureWithWorkPictureInternal", r, 0);
+    /* An answer without a picture that came at once must not turn into a loop. */
+    if (r != 1 && now_us - asked_us < T12_POLL_US) {
+      pt_early++;
+      sceKernelDelayThread(T12_POLL_US);
+    }
+  }
+  return NULL;
+}
+
+static void picture_thread_start(void) {
+  pt_on = false;
+  if (!t12_active || !context.config.picture_thread || last_good_texture == NULL)
+    return;
+  pt_fed = pt_out = 0;
+  pt_last_fed_us = 0;
+  pt_exit = false;
+  pt_given_up = pt_full_waits = pt_early = 0;
+  memset(pt_ring, 0, sizeof(pt_ring));
+  chiaki_mutex_init(&pt_mtx, false);
+  chiaki_cond_init(&pt_cond, &pt_mtx);
+  if (chiaki_thread_create(&pt_thread, picture_thread_func, NULL) != CHIAKI_ERR_SUCCESS) {
+    LOGE("DECODE/PICTURE_THREAD could not start: the usual reading instead");
+    chiaki_cond_fini(&pt_cond);
+    chiaki_mutex_fini(&pt_mtx);
+    return;
+  }
+  chiaki_thread_set_name(&pt_thread, "VitaPicture");
+  pt_on = true;
+  LOGW("DECODE/PICTURE_THREAD on");
+}
+
+/* After the decode thread has ended, before the decoder is freed. */
+static void picture_thread_stop(void) {
+  if (!pt_on)
+    return;
+  chiaki_mutex_lock(&pt_mtx);
+  pt_exit = true;
+  chiaki_cond_signal(&pt_cond);
+  chiaki_mutex_unlock(&pt_mtx);
+  chiaki_thread_join(&pt_thread, NULL);
+  chiaki_cond_fini(&pt_cond);
+  chiaki_mutex_fini(&pt_mtx);
+  pt_on = false;
+  LOGD("DECODE/PICTURE_THREAD totals fed=%u out=%u given_up=%u full_waits=%u early=%u", pt_fed,
+       pt_out, pt_given_up, pt_full_waits, pt_early);
 }
 
 /* PIPE/PRESS, recv thread, once per accepted frame: feeds the detector and, when this frame is
@@ -2447,6 +2764,48 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
   return 0;
 }
 
+/* VitaPlay 0.1.33, Dark scenes, Fine grain (fine_grain.h, streaming.md 19.11). The texture is made
+ * at the first picture that needs it and kept as long as the app: 256 KB, white, its byte is the
+ * opacity. UI thread. */
+static void draw_fine_grain(void) {
+  static vita2d_texture *grain = NULL;
+  static bool failed = false;
+  static uint32_t move = 0x2545F491u;
+  if (context.config.dark_scenes != VITA_DARK_SCENES_FINE_GRAIN || failed)
+    return;
+  if (!grain) {
+    const uint64_t start_us = sceKernelGetProcessTimeWide();
+    grain = vita2d_create_empty_texture_format(FINE_GRAIN_SIZE, FINE_GRAIN_SIZE,
+                                               SCE_GXM_TEXTURE_FORMAT_U8_R111);
+    if (!grain ||
+        !fine_grain_fill(vita2d_texture_get_datap(grain), (int)vita2d_texture_get_stride(grain))) {
+      LOGE("DARK/GRAIN no memory for the grain");
+      failed = true;
+      if (grain)
+        vita2d_free_texture(grain);
+      grain = NULL;
+      return;
+    }
+    vita2d_texture_set_filters(grain, SCE_GXM_TEXTURE_FILTER_POINT, SCE_GXM_TEXTURE_FILTER_POINT);
+    LOGD("DARK/GRAIN made in %u us", (unsigned)(sceKernelGetProcessTimeWide() - start_us));
+  }
+  move ^= move << 13;
+  move ^= move >> 17;
+  move ^= move << 5;
+  int x = 0, y = 0, w = SCREEN_WIDTH, h = SCREEN_HEIGHT;
+  if (!context.config.stretch_video) {
+    x = (int)image_scaling.origin_x;
+    y = (int)image_scaling.origin_y;
+    w = (int)image_scaling.region_x2;
+    h = (int)image_scaling.region_y2;
+  }
+  FineGrainPiece pieces[FINE_GRAIN_PIECES_MAX];
+  const int count = fine_grain_pieces(x, y, w, h, move >> 8, move >> 20, pieces);
+  for (int i = 0; i < count; i++)
+    vita2d_draw_texture_part(grain, (float)pieces[i].x, (float)pieces[i].y, (float)pieces[i].from_x,
+                             (float)pieces[i].from_y, (float)pieces[i].w, (float)pieces[i].h);
+}
+
 static void draw_streaming(vita2d_texture *tex) {
   // ui is still rendering in the background, clear the screen first
   vita2d_draw_rectangle(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, RGBA8(0, 0, 0, 255));
@@ -2472,8 +2831,11 @@ static void draw_streaming(vita2d_texture *tex) {
     // Aspect-preserving: draw active source region centered with computed scale
     float scale_x = image_scaling.region_x2 / src_w;
     float scale_y = image_scaling.region_y2 / src_h;
-    vita2d_draw_texture_part_scale(tex, image_scaling.origin_x, image_scaling.origin_y, 0.0f, 0.0f,
-                                   src_w, src_h, scale_x, scale_y);
+    /* The direct display cannot centre the picture (540 rows in 544): drawn or not, it then starts
+     * at the top, so that it does not move between the two. */
+    const float origin_y = direct_wanted() ? 0.0f : image_scaling.origin_y;
+    vita2d_draw_texture_part_scale(tex, image_scaling.origin_x, origin_y, 0.0f, 0.0f, src_w, src_h,
+                                   scale_x, scale_y);
   }
 }
 
@@ -2514,12 +2876,25 @@ bool vita_video_press_measure_running(void) {
   return press_measure.state == PRESS_MEASURE_RUNNING;
 }
 
+/* The last result, kept until the app closes: Tests, in the stream menu, says it again. */
+static uint32_t press_last_total_ms = 0;
+static char press_last_line[80] = "";
+
+uint32_t vita_video_press_measure_last(const char **line) {
+  *line = press_last_line;
+  return press_last_total_ms;
+}
+
 /* The test's result in the log: a MEASURE/PRESS line and an H record, once, when it ends. */
 static void press_measure_report(void) {
   const PressMeasure *pm = &press_measure;
   const bool done = pm->state == PRESS_MEASURE_DONE;
   const uint32_t secs = (uint32_t)((pm->end_us - pm->start_us) / 1000000ULL);
   const uint32_t rtt_ms = (context.stream.net_rtt_us + 500u) / 1000u;
+  if (done) {
+    press_last_total_ms = pm->total_ms;
+    press_measure_line(pm, rtt_ms, press_last_line, sizeof(press_last_line));
+  }
   if (done)
     LOGD(
         "MEASURE/PRESS done n=%u rejected=%u total_ms=%u ps5_net_ms=%u vita_ms=%u min_ms=%u "
@@ -2528,13 +2903,14 @@ static void press_measure_report(void) {
         rtt_ms, secs);
   else
     LOGD("MEASURE/PRESS failed n=%u rejected=%u secs=%u", pm->n, pm->rejected, secs);
-  char rec[256];
+  char rec[320];
   int n = sceClibSnprintf(
       rec, sizeof(rec),
       "H|%ju|kind=press_measure|result=%s|n=%u|rejected=%u|total_ms=%u|ps5_net_ms=%u|vita_ms=%u|"
-      "min_ms=%u|max_ms=%u|rtt_ms=%u|secs=%u\n",
+      "min_ms=%u|max_ms=%u|rtt_ms=%u|secs=%u|receive_ms=%u|decode_ms=%u|wait_ms=%u\n",
       (uintmax_t)pm->end_us, done ? "done" : "failed", pm->n, pm->rejected, pm->total_ms,
-      pm->first_ms, pm->vita_ms, pm->min_ms, pm->max_ms, rtt_ms, secs);
+      pm->first_ms, pm->vita_ms, pm->min_ms, pm->max_ms, rtt_ms, secs, pm->receive_ms,
+      pm->decode_ms, pm->wait_ms);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -2651,6 +3027,36 @@ static void present_record_swap(uint32_t seq, bool fresh, uint64_t swap_us) {
   present_prev_seq = seq;
 }
 
+/* Direct display: gives the decoder's picture to the screen, from its next refresh on. False when
+ * the screen refuses it: it is then drawn as usual. */
+static bool direct_show(vita2d_texture *tex) {
+  uint32_t *px = vita2d_texture_get_datap(tex);
+  /* What the decoder adds under the picture (540 rows in 544) is not part of it. */
+  const uint32_t rows = image_scaling.source_height;
+  if (rows < SCREEN_HEIGHT)
+    sceClibMemset(px + (size_t)rows * DIRECT_ROW_PX, 0,
+                  (size_t)(SCREEN_HEIGHT - rows) * DIRECT_ROW_PX * 4);
+  direct_panels_blit(px);
+  __sync_synchronize(); /* the pixels leave the processor before the screen reads them */
+  SceDisplayFrameBuf fb;
+  sceClibMemset(&fb, 0, sizeof(fb));
+  fb.size = sizeof(fb);
+  fb.base = px;
+  fb.pitch = DIRECT_ROW_PX;
+  fb.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
+  fb.width = SCREEN_WIDTH;
+  fb.height = SCREEN_HEIGHT;
+  const int r = sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
+  if (r < 0) {
+    direct_refused = true;
+    LOGE("DISPLAY/DIRECT refused 0x%08x: pictures are drawn as usual", (unsigned)r);
+    return false;
+  }
+  scan_is_texture = true;
+  direct_shown_total++;
+  return true;
+}
+
 bool vita_video_render_latest_frame(void) {
   /* #418: mark entry before any early return; cleared before every return below.
    * vita_h264_stop() waits for this flag to clear before it destroys `mtx`. The full barrier
@@ -2714,6 +3120,10 @@ bool vita_video_render_latest_frame(void) {
   bool from_fifo = false;
   ReadyPicture fifo_pic = {0};
   vita2d_texture *fifo_release_after_draw = NULL;
+  if (scan_release != NULL && (uint32_t)sceDisplayGetVcount() != scan_release_vcount) {
+    spare_textures[spare_n++] = scan_release; /* another picture has replaced it on screen */
+    scan_release = NULL;
+  }
   if (ready_n == 0)
     smooth_backlog_passes = smooth_repeat_passes = 0;  // at most one picture waits: no backlog
   if (ready_n > 0) {
@@ -2731,9 +3141,14 @@ bool vita_video_render_latest_frame(void) {
        * refreshes loses its oldest picture, so Smooth stops showing everything one refresh late. */
       if (context.config.smooth_catchup && ready_n + (frame_ready_for_display ? 1 : 0) >= 2) {
         /* VitaPlay 0.1.28: with Smooth Late Draw, 2 s (streaming.md 15.4). */
-        const uint32_t backlog_limit =
-            context.config.smooth_late_draw ? SMOOTH_BACKLOG_LIMIT_LATE : SMOOTH_BACKLOG_LIMIT;
-        if (++smooth_backlog_passes >= backlog_limit) {
+        const bool direct = direct_wanted();
+        const uint32_t backlog_limit = direct ? SMOOTH_BACKLOG_LIMIT_DIRECT
+                                       : context.config.smooth_late_draw ? SMOOTH_BACKLOG_LIMIT_LATE
+                                                                         : SMOOTH_BACKLOG_LIMIT;
+        if (++smooth_backlog_passes >= backlog_limit && direct && skip_waiting_repeat()) {
+          smooth_repeats_skipped++; /* nothing of the motion is lost */
+          smooth_backlog_passes = 0;
+        } else if (smooth_backlog_passes >= backlog_limit) {
           spare_textures[spare_n++] = ready_fifo[0].tex;
           for (int i = 1; i < ready_n; i++)
             ready_fifo[i - 1] = ready_fifo[i];
@@ -2828,7 +3243,12 @@ bool vita_video_render_latest_frame(void) {
   vita2d_texture *clean_texture = NULL;
   if (from_fifo) {
     if (!corrupt) {
-      spare_textures[spare_n++] = last_good_texture;
+      if (scan_is_texture && scan_release == NULL) {
+        scan_release = last_good_texture; /* still on screen */
+        scan_release_vcount = (uint32_t)sceDisplayGetVcount();
+      } else {
+        spare_textures[spare_n++] = last_good_texture;
+      }
       last_good_texture = fifo_pic.tex;
       last_good_texture_seq = fifo_pic.seq;
       clean_texture = last_good_texture;
@@ -2837,6 +3257,15 @@ bool vita_video_render_latest_frame(void) {
     } else {
       fifo_release_after_draw = fifo_pic.tex;
     }
+  } else if (!corrupt && scan_is_texture && scan_release == NULL && spare_n > 0) {
+    /* The decoder's next target must not be the picture on screen: a spare instead. */
+    scan_release = last_good_texture;
+    scan_release_vcount = (uint32_t)sceDisplayGetVcount();
+    last_good_texture = frame_texture;
+    last_good_texture_seq = frame_texture_seq;
+    frame_texture = spare_textures[--spare_n];
+    frame_texture_seq = 0;
+    clean_texture = last_good_texture;
   } else {
     clean_texture = corrupt ? NULL : promote_decoded_frame_to_last_good();
   }
@@ -2912,19 +3341,24 @@ bool vita_video_render_latest_frame(void) {
   /* VitaPlay 0.1.31 (streaming.md 17.1): the smoothing of edges (4x MSAA) is for the menus; on the
    * picture it costs the graphics chip half of its time and changes nothing. Kept while the stream
    * menu is open, whose shapes need it. */
-  vita2d_set_smoothing(!context.config.plain_picture || vitavideo_overlay_menu_open());
-  vita2d_start_drawing();
+  const bool direct = direct_pass && !corrupt && direct_show(present_texture);
+  if (!direct) {
+    vita2d_set_smoothing(!context.config.plain_picture || vitavideo_overlay_menu_open());
+    vita2d_start_drawing();
 
-  draw_streaming(present_texture);
-  vitavideo_overlay_render();
+    draw_streaming(present_texture);
+    draw_fine_grain();
+    vitavideo_overlay_render();
 
-  vita2d_end_drawing();
+    vita2d_end_drawing();
+  }
 
   /* PIPE/DISPLAY: vita2d command submission (draw_streaming + overlay + end_drawing) is
    * done; wait_rendering_done()/swap_buffers() below is the GPU-wait + swap span. */
   uint64_t after_draw_us = sceKernelGetProcessTimeWide();
 
-  vita2d_wait_rendering_done();
+  if (!direct)
+    vita2d_wait_rendering_done();
   /* VitaPlay beta 1: the GPU is done with a FIFO picture drawn at the freeze cap. */
   if (fifo_release_after_draw != NULL) {
     chiaki_mutex_lock(&mtx);
@@ -2934,15 +3368,28 @@ bool vita_video_render_latest_frame(void) {
   /* VitaPlay (patch 4): split the GPU wait (rendering, including the 4x MSAA resolve) from the
    * swap itself for the V record. */
   uint64_t after_gpu_wait_us = sceKernelGetProcessTimeWide();
-  stream_keyboard_before_swap();
-  vita2d_swap_buffers();
-  UI_DRAW_STATS_SWAP("stream");
+  if (!direct) {
+    stream_keyboard_before_swap();
+    vita2d_swap_buffers();
+    UI_DRAW_STATS_SWAP("stream");
+    scan_is_texture = false;
+    direct_panels_due = true;
+  }
   /* VitaPlay 0.1.28: the refresh counter is read before the clock, so a vblank between the two
    * can only make the sample later, never earlier than the vblank it is counted from. */
   const uint32_t swap_vcount = (uint32_t)sceDisplayGetVcount();
 
   // D7: Track actual frames rendered to screen per second
   uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (late_pass) {
+    const uint32_t missed = late.missed;
+    late_draw_swapped(&late, direct ? now_us : render_entry_us, now_us);
+    late_window.missed += late.missed - missed;
+    if (direct)
+      late_window.direct++;
+    else
+      late_window.drawn++;
+  }
   /* VitaPlay 0.1.28 (streaming.md 15.6): the refresh that shows this swap, and its time. */
   uint64_t scan_us = now_us;
   {
@@ -3030,10 +3477,10 @@ bool vita_video_render_latest_frame(void) {
   if (frame_records_on()) {
     char rec[160];
     int n = sceClibSnprintf(
-        rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u|%u|%u\n", present_seq, (uintmax_t)now_us,
+        rec, sizeof(rec), "V|%u|%ju|%d|%u|%u|%u|%u|%u|%d\n", present_seq, (uintmax_t)now_us,
         showing_decoded_frame ? 1 : 0, (uint32_t)(after_draw_us - after_snapshot_us),
         (uint32_t)(after_gpu_wait_us - after_draw_us), (uint32_t)(now_us - after_gpu_wait_us),
-        swap_vcount, (uint32_t)(scan_us - now_us));
+        swap_vcount, (uint32_t)(scan_us - now_us), direct ? 1 : 0);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
@@ -3070,33 +3517,95 @@ bool vita_video_late_draw_possible(void) {
 }
 
 uint32_t vita_video_draw_margin_us(void) {
+  /* 19.1: also for the few pictures the direct display has drawn. */
+  if (context.config.auto_draw_margin || direct_wanted())
+    return late_draw_auto_margin_us(&late);
   return context.config.short_draw_margin ? SHORT_DRAW_MARGIN_US : LATE_DRAW_MARGIN_US;
 }
 
+/* How long before the refresh a drawing may still start. */
+static uint32_t late_last_call_us(void) {
+  if (context.config.auto_draw_margin || direct_wanted())
+    return vita_video_draw_margin_us() - (LATE_DRAW_MARGIN_US - LATE_DRAW_LAST_CALL_US);
+  if (!context.config.short_draw_margin)
+    return LATE_DRAW_LAST_CALL_US;
+  return context.config.plain_picture ? SHORT_DRAW_LAST_CALL_US : SHORT_DRAW_LAST_CALL_SMOOTHED_US;
+}
+
+void vita_video_late_draw_take(LateDrawWindow *out) {
+  *out = late_window;
+  out->margin_us = direct_wanted() ? DIRECT_MARGIN_US : vita_video_draw_margin_us();
+  out->cost_us = late.cost_us;
+  memset(&late_window, 0, sizeof(late_window));
+}
+
+bool vita_video_direct_ready(void) {
+  return direct_sized && !direct_refused;
+}
+
+void vita_video_acts(VitaVideoActs *out) {
+  out->late_draws = late_draw_passes;
+  out->direct = direct_shown_total;
+  out->repeats_skipped = smooth_repeats_skipped;
+  out->catchups = t12_resteps;
+}
+
+void vita_video_late_draw_wait(void) {
+  const uint32_t unwaited = late.unwaited;
+  uint64_t t0 =
+      late_draw_begun(&late, sceKernelGetProcessTimeWide(), VBLANK_P_US, late_last_call_us());
+  late_window.unwaited += late.unwaited - unwaited;
+  if (t0 == 0) {
+    sceDisplayWaitVblankStart();
+    const uint32_t vc = (uint32_t)sceDisplayGetVcount();
+    t0 = sceKernelGetProcessTimeWide();
+    const uint64_t n = vblank_unwrap(vc);
+    vblank_phase_sample(t0, n);
+    /* This thread wakes a little after the refresh begins: take the refresh's own time. */
+    uint64_t begun;
+    if (vblank_time_us(n, &begun) && begun < t0 && t0 - begun < VBLANK_P_US / 4)
+      t0 = begun;
+  }
+  late_t0_us = t0;
+  late.next_us = t0 + VBLANK_P_US;
+}
+
 bool vita_video_late_draw_pass(void) {
-  sceDisplayWaitVblankStart();
-  const uint32_t vc = (uint32_t)sceDisplayGetVcount();
-  const uint64_t t0 = sceKernelGetProcessTimeWide();
-  vblank_phase_sample(t0, vblank_unwrap(vc));
   late_draw_passes++;
-  uint32_t last_call_us = LATE_DRAW_LAST_CALL_US;
-  if (context.config.short_draw_margin)
-    last_call_us =
-        context.config.plain_picture ? SHORT_DRAW_LAST_CALL_US : SHORT_DRAW_LAST_CALL_SMOOTHED_US;
-  const uint64_t claim_at = t0 + VBLANK_P_US - vita_video_draw_margin_us();
-  const uint64_t last_call = t0 + VBLANK_P_US - last_call_us;
+  const bool wanted = direct_wanted();
+  vitavideo_overlay_set_still(wanted);
+  direct_pass = wanted && !vitavideo_overlay_needs_drawing();
+  if (direct_pass && direct_panels_due) {
+    /* The last picture was drawn: its panels are read back now, while the pass has time, once its
+     * swap is over. */
+    sceGxmDisplayQueueFinish();
+    UiRect rects[DIRECT_PANELS_MAX];
+    const int count = vitavideo_overlay_still_panels(rects);
+    direct_pass = direct_panels_capture(vita2d_get_current_fb(), rects, count);
+    direct_panels_due = false;
+    if (!direct_pass)
+      direct_refused = true; /* a panel that cannot be copied: draw everything, as usual */
+  }
+  const uint32_t margin_us = direct_pass ? DIRECT_MARGIN_US : vita_video_draw_margin_us();
+  const uint32_t last_call_us = direct_pass ? DIRECT_LAST_CALL_US : late_last_call_us();
+  const uint64_t claim_at = late_t0_us + VBLANK_P_US - margin_us;
+  const uint64_t last_call = late_t0_us + VBLANK_P_US - last_call_us;
   uint64_t now = sceKernelGetProcessTimeWide();
   if (now < claim_at)
     sceKernelDelayThread((SceUInt)(claim_at - now));
+  bool drawn = false;
+  late_pass = true;
   for (;;) {
-    if (vita_video_render_latest_frame())
-      return true;
-    if (sceKernelGetProcessTimeWide() >= last_call)
+    drawn = vita_video_render_latest_frame();
+    if (drawn || sceKernelGetProcessTimeWide() >= last_call)
       break;
     sceKernelDelayThread(1000);
   }
-  late_draw_empty++;
-  return false;
+  late_pass = false;
+  direct_pass = false;
+  if (!drawn)
+    late_draw_empty++;
+  return drawn;
 }
 
 /* Decode thread: pops compressed frames from the SPSC queue and calls
@@ -3149,8 +3658,12 @@ static void *decode_thread_func(void *user) {
     }
 
     /* Decode the frame. Its bytes are ours until the pop below. */
-    decode_frame_now(frame_data, frame_size, corrupt, frame_first_packet_ms, frame_seq);
-    internal_backlog_resync_if_wanted(frame_seq); /* after the unlock: takes lib locks */
+    if (pt_on) {
+      picture_thread_feed(frame_data, frame_size, corrupt, frame_first_packet_ms, frame_seq);
+    } else {
+      decode_frame_now(frame_data, frame_size, corrupt, frame_first_packet_ms, frame_seq);
+      internal_backlog_resync_if_wanted(frame_seq); /* after the unlock: takes lib locks */
+    }
 
     /* Release the entry now that decode is done. Signal any blocked producer. */
     chiaki_mutex_lock(&decode_q_mtx);
@@ -3205,6 +3718,14 @@ bool vita_h264_start(void) {
     repeat_ring[i] = 0;
   vblank_model_reset();
   late_draw_passes = late_draw_empty = 0;
+  memset(&late, 0, sizeof(late));
+  memset(&late_window, 0, sizeof(late_window));
+  late_t0_us = 0;
+  late_pass = direct_pass = direct_refused = false;
+  direct_panels_due = true;
+  scan_is_texture = false;
+  scan_release = NULL;
+  direct_shown_total = 0;
   first_packet_ring_misses = 0;
   memset(first_packet_ring_seq, 0, sizeof(first_packet_ring_seq));
   memset(first_packet_ring_ms, 0, sizeof(first_packet_ring_ms));
@@ -3273,9 +3794,11 @@ bool vita_h264_start(void) {
   }
 
   if (slots_ok) {
+    picture_thread_start(); /* before the decode thread, which feeds it */
     ChiakiErrorCode thread_err = chiaki_thread_create(&decode_thread, decode_thread_func, NULL);
     if (thread_err != CHIAKI_ERR_SUCCESS) {
       LOGE("VIDEO: failed to create decode thread: %d — freeing the queue", thread_err);
+      picture_thread_stop();
       free(decode_ring_storage);
       decode_ring_storage = NULL;
       decode_ring_init(&decode_ring, NULL, 0, NULL, 0);
@@ -3322,6 +3845,7 @@ void vita_h264_stop() {
     chiaki_thread_join(&decode_thread, NULL);
     decode_thread_started = false;
   }
+  picture_thread_stop();
 
   /* GH #251 A/B totals: the join above is the happens-before edge that makes it
    * safe to read the DECODE/ANOM counters here on the
@@ -3364,9 +3888,11 @@ void vita_h264_stop() {
         fast_unlocked, fast_locked, fast_waits, fast_woken, fast_early);
   LOGD(
       "DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u catchup_drops=%u "
-      "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u repeats_skipped=%u",
+      "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u repeats_skipped=%u "
+      "late_missed=%u late_unwaited=%u direct_shown=%u",
       context.config.display_mode, smooth_queued, smooth_skipped, smooth_catchup_drops,
-      first_packet_ring_misses, late_draw_passes, late_draw_empty, smooth_repeats_skipped);
+      first_packet_ring_misses, late_draw_passes, late_draw_empty, smooth_repeats_skipped,
+      late.missed, late.unwaited, direct_shown_total);
   LOGD(
       "DECODE/QUEUE totals drops=%u overflows=%u resync_pending=%d spacing_waits=%u "
       "spacing_wait_ms=%u",
@@ -3410,6 +3936,17 @@ void vita_h264_stop() {
            (unsigned long long)(sceKernelGetProcessTimeWide() - wait_start_us));
     }
   }
+
+  /* The caller frees the textures: the screen must not be showing one (19.2). It stays black until
+   * the menus or the Reconnecting screen swap their next frame. */
+  if (scan_is_texture) {
+    sceDisplaySetFrameBuf(NULL, SCE_DISPLAY_SETBUF_NEXTFRAME);
+    sceDisplayWaitVblankStart();
+    sceDisplayWaitVblankStart();
+    scan_is_texture = false;
+  }
+  scan_release = NULL;
+  direct_panels_free();
 
   chiaki_mutex_fini(&mtx);
   vitavideo_overlay_on_stream_stop();

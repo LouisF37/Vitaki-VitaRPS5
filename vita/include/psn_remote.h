@@ -64,6 +64,13 @@ RouteOutcome psn_remote_last_outcome(void);
 /** psn_remote_wait_seconds() - Seconds left before Sony accepts another try, 0 when it does. */
 int psn_remote_wait_seconds(void);
 
+#if CHIAKI_CAN_USE_HOLEPUNCH
+/** psn_remote_close_later() - Ends a PlayStation session whose game is over on a thread of its own:
+ * Sony's servers take 1 to 13 s to answer, and the menus stood still meanwhile until 0.1.32. The
+ * next connection by PlayStation waits for it. UI thread; NULL does nothing. */
+void psn_remote_close_later(ChiakiHolepunchSession session);
+#endif
+
 /** psn_remote_cancel_prepare() - End the waits of a psn_remote_prepare_connect_host() running on
  * the connection worker, which then fails. Any thread; nothing happens when none runs. */
 void psn_remote_cancel_prepare(void);

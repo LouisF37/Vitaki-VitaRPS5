@@ -45,7 +45,7 @@ cd "$ROOT"
 # main.c, the network parts and what needs Opus are left out: stubs answer for them.
 {
     ls vita/src/*.c vita/src/ui/*.c |
-        grep -v -E '/(main|mic|audio_light|psn_auth|vita_dns|log_server|update_check|vita_radio|vita_battery|debug_[a-z_]+|input_test_click|ui_draw_stats)\.c$'
+        grep -v -E '/(main|mic|audio_light|psn_auth|vita_dns|log_server|update_check|vita_radio|vita_battery|debug_[a-z_]+|input_test_click|ui_draw_stats|low_delay_stub)\.c$'
     echo vita/third_party/qrcodegen/qrcodegen.c
     echo vita/third_party/tomlc99/toml.c
     echo lib/src/base64.c

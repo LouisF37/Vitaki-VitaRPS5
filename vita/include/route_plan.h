@@ -104,3 +104,7 @@ typedef enum route_probe_state_t {
  * @mac: receives the MAC of its "host-id" line, zero when it has none; may be NULL.
  */
 RouteProbeState route_probe_parse(const char *text, size_t size, unsigned char mac[6]);
+
+/** route_probe_has_name() - The answer comes from a console called @name (its "host-name" line). A
+ * console can have been paired several times under one name, with other MAC addresses. */
+bool route_probe_has_name(const char *text, size_t size, const char *name);

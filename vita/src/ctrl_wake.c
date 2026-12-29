@@ -21,8 +21,11 @@ static int ctrl_wake_thread(SceSize args, void *argp) {
   (void)argp;
   while (!should_exit) {
     SceCtrlData data;
-    /* Returns with the next reading, 17 ms at most. */
-    if (sceCtrlReadBufferPositive(0, &data, 1) < 0)
+    /* Returns with the next reading, 17 ms at most. The Ext variant: the system keeps one read
+     * position for each variant, and ui.c waits on the plain one in Current and in the menus. Two
+     * readers of the same one take each other's readings, and the screen loop skips its pass when
+     * it gets none (until 0.1.32). */
+    if (sceCtrlReadBufferPositiveExt(0, &data, 1) < 0)
       sceKernelDelayThread(CTRL_WAKE_RETRY_US);
     else
       sceKernelSignalSema(sema, 1); /* fails when the last one was not taken yet: fine */

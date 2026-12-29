@@ -3,6 +3,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 
 #include "context.h"
@@ -296,6 +297,37 @@ static void preparing_set(ChiakiHolepunchSession session) {
   __sync_lock_release(&s_preparing_lock);
 }
 
+/* The session of the last game, being closed. A connection by PlayStation waits for it before it
+ * makes a new one, so there is never more than one. The UI thread starts the thread while no
+ * connection runs, and the connection worker joins it: the two never meet. */
+static ChiakiThread s_closing_thread;
+static bool s_closing = false;
+
+static void *closing_thread(void *user) {
+  const uint64_t start_us = sceKernelGetProcessTimeWide();
+  chiaki_holepunch_session_fini((ChiakiHolepunchSession)user);
+  LOGD("PSN session closed in %u ms",
+       (unsigned)((sceKernelGetProcessTimeWide() - start_us) / 1000ULL));
+  return NULL;
+}
+
+static void wait_for_closing_session(void) {
+  if (!s_closing)
+    return;
+  chiaki_thread_join(&s_closing_thread, NULL);
+  s_closing = false;
+}
+
+void psn_remote_close_later(ChiakiHolepunchSession session) {
+  if (!session)
+    return;
+  wait_for_closing_session();
+  s_closing =
+      chiaki_thread_create(&s_closing_thread, closing_thread, session) == CHIAKI_ERR_SUCCESS;
+  if (!s_closing)
+    chiaki_holepunch_session_fini(session);
+}
+
 /* The device id PlayStation knows the console by: from the consoles listed at start-up, or asked
  * for now. Two PS5 on one account are told apart by name, as when they were listed. */
 static bool find_console_uid(const VitaChiakiHost *host, const char *token, uint8_t uid[32]) {
@@ -422,6 +454,7 @@ int psn_remote_prepare_connect_host(VitaChiakiHost *host
     }
   }
 
+  wait_for_closing_session();
   /* VitaPlay 0.1.28, Faster Internet Connect (docs/design/psn.md): read at each connection. */
   chiaki_holepunch_set_fast_connect(context.config.fast_connect);
   ChiakiHolepunchSession session = chiaki_holepunch_session_init(token, &context.log);

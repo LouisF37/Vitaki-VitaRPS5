@@ -13,6 +13,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "press_meter.h"
@@ -41,10 +42,15 @@ typedef struct {
   uint32_t rejected;
   int32_t total_us[PRESS_MEASURE_TARGET];
   int32_t first_us[PRESS_MEASURE_TARGET];
+  int32_t assembled_us[PRESS_MEASURE_TARGET];
+  int32_t decoded_us[PRESS_MEASURE_TARGET];
   /* Result, valid in DONE: medians in whole milliseconds (rounded). */
   uint32_t total_ms;
-  uint32_t first_ms; /* PS5 + network */
-  uint32_t vita_ms;  /* first packet to screen */
+  uint32_t first_ms;   /* PS5 + network */
+  uint32_t vita_ms;    /* first packet to screen, in three (VitaPlay 0.1.33): */
+  uint32_t receive_ms; /* first packet to the whole picture */
+  uint32_t decode_ms;  /* to the decoded picture */
+  uint32_t wait_ms;    /* to the screen */
   uint32_t min_ms;
   uint32_t max_ms;
 } PressMeasure;
@@ -72,3 +78,8 @@ bool press_measure_add(PressMeasure *pm, const PressSample *s, uint64_t now_us);
  * PRESS_MEASURE_SHOW_US goes back to IDLE. Returns true when the state changed.
  */
 bool press_measure_tick(PressMeasure *pm, uint64_t now_us);
+
+/** press_measure_line() - A finished test in one line, "PS5 97, network 49, Vita 51 ms (6 + 11 +
+ * 34)", the Vita's share in its three parts: reception, decoder, wait for the screen. @rtt_ms: the
+ * network's round trip, 0 when it is not known (then "PS5 and network 146"). */
+void press_measure_line(const PressMeasure *pm, uint32_t rtt_ms, char *out, size_t size);

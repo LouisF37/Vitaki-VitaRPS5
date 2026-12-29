@@ -38,6 +38,7 @@ enum {
   QM_LATE_WAIT,
   QM_LATE_DRAW,
   QM_SKIP_REPEATS,
+  QM_DARK_SCENES,
   QM_BACK,
   QM_COUNT,
   QM_FIRST_TEST = QM_MEASURE,
@@ -53,8 +54,9 @@ typedef enum {
   QM_ACT_CYCLE_LOSS_REPORTS,  ///< next Loss reports value (the menu stays)
   QM_ACT_TOGGLE_RELAUNCH,     ///< auto relaunch on or off (the menu stays)
   QM_ACT_TOGGLE_LATE_WAIT,    ///< Late packet wait on or off (the menu stays)
-  QM_ACT_TOGGLE_LATE_DRAW,    ///< Smooth late draw on or off (the menu stays)
+  QM_ACT_CYCLE_LATE_DRAW,     ///< Smooth late draw: Off, On, Direct (the menu stays)
   QM_ACT_TOGGLE_SKIP,         ///< Skip repeated pictures on or off (the menu stays)
+  QM_ACT_CYCLE_DARK_SCENES,   ///< next Dark scenes value (the menu stays)
   QM_ACT_PAGE,                ///< the menu shows its other page
   QM_ACT_PS_BUTTON,           ///< press the PS button for the player (the menu closes)
   QM_ACT_TOUCHPAD,            ///< click the touchpad for the player (the menu closes)
@@ -82,7 +84,8 @@ typedef struct {
 /* Layout on the 960 x 544 screen (8 px grid, mock-up 05), shared by the drawing and the touch test:
  * a near-black panel 24 px from the left and 16 from the top, its head (the console's name, the
  * clock, the time played, the battery), then rows of 48 px every 56 px from y 96, 16 px inside the
- * panel; the last item of a page, Quit or Back, sits at the bottom. */
+ * panel; the last item of a page, Quit or Back, sits at the bottom. The seven rows of Tests are 40
+ * px every 48. */
 #define QM_X 24
 #define QM_Y 16
 #define QM_W 352
@@ -91,6 +94,8 @@ typedef struct {
 #define QM_LAST_Y 464
 #define QM_ROW_H 48
 #define QM_ROW_PITCH 56
+#define QM_TEST_ROW_H 40
+#define QM_TEST_ROW_PITCH 48
 #define QM_ROW_INSET 16
 #define QM_HALF_W 152
 
@@ -110,8 +115,11 @@ static inline int qm_row_of(int item) {
 static inline void qm_item_rect(int item, int *x, int *y, int *w, int *h) {
   *x = QM_X + QM_ROW_INSET + (item == QM_TOUCHPAD ? QM_HALF_W + QM_ROW_INSET : 0);
   *w = item == QM_PS_BUTTON || item == QM_TOUCHPAD ? QM_HALF_W : QM_W - 2 * QM_ROW_INSET;
-  *h = QM_ROW_H;
-  *y = item == QM_QUIT || item == QM_BACK ? QM_LAST_Y : QM_ROWS_Y + qm_row_of(item) * QM_ROW_PITCH;
+  const bool test = qm_page_of(item) == 1;
+  *h = test ? QM_TEST_ROW_H : QM_ROW_H;
+  *y = item == QM_QUIT || item == QM_BACK
+           ? QM_LAST_Y + QM_ROW_H - *h
+           : QM_ROWS_Y + qm_row_of(item) * (test ? QM_TEST_ROW_PITCH : QM_ROW_PITCH);
 }
 
 /** The item of @page under (x, y) in screen pixels; -1 inside the panel but on none, -2 outside. */
@@ -171,9 +179,11 @@ static inline QmAction qm_activate(QuickMenu *m, int item) {
     case QM_LATE_WAIT:
       return QM_ACT_TOGGLE_LATE_WAIT;
     case QM_LATE_DRAW:
-      return QM_ACT_TOGGLE_LATE_DRAW;
+      return QM_ACT_CYCLE_LATE_DRAW;
     case QM_SKIP_REPEATS:
       return QM_ACT_TOGGLE_SKIP;
+    case QM_DARK_SCENES:
+      return QM_ACT_CYCLE_DARK_SCENES;
     case QM_TESTS:
       m->selected = QM_FIRST_TEST;
       return QM_ACT_PAGE;

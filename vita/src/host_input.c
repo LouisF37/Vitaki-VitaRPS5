@@ -11,6 +11,7 @@
 #include "touchpad_gesture.h"
 #include "video.h"
 #include "ui/ui_mic.h"
+#include "ui/ui_value_labels.h"
 
 #include <psp2/ctrl.h>
 #include <psp2/motion.h>
@@ -521,13 +522,22 @@ static void quick_menu_apply(QmAction act) {
       host_apply_live_tests();
       quick_menu_note_setting("late_packet_wait", context.config.late_packet_wait ? 1 : 0);
       break;
-    case QM_ACT_TOGGLE_LATE_DRAW:
-      context.config.smooth_late_draw = !context.config.smooth_late_draw;
-      quick_menu_note_setting("smooth_late_draw", context.config.smooth_late_draw ? 1 : 0);
+    case QM_ACT_CYCLE_LATE_DRAW: {
+      /* Direct needs memory taken when the stream begins: not offered without it. */
+      const int next =
+          (ui_late_draw_choice(&context.config) + 1) % (vita_video_direct_ready() ? 3 : 2);
+      context.config.smooth_late_draw = next > 0;
+      context.config.direct_display = next == 2;
+      quick_menu_note_setting("smooth_late_draw", next);
       break;
+    }
     case QM_ACT_TOGGLE_SKIP:
       context.config.skip_repeats = !context.config.skip_repeats;
       quick_menu_note_setting("skip_repeats", context.config.skip_repeats ? 1 : 0);
+      break;
+    case QM_ACT_CYCLE_DARK_SCENES:
+      context.config.dark_scenes = (context.config.dark_scenes + 1) % VITA_DARK_SCENES_COUNT;
+      quick_menu_note_setting("dark_scenes", context.config.dark_scenes);
       break;
     case QM_ACT_PS_BUTTON:
       LOGD("MENU/PRESS ps");

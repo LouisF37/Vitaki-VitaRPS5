@@ -680,6 +680,15 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(!cfg.decoder_catchup && !cfg.fast_connect && !cfg.resend_inputs);
   assert(!cfg.plain_picture && cfg.speed == 0 && cfg.auto_test == 0);
   assert(!cfg.light_receive && !cfg.fast_display && !cfg.short_draw_margin);
+  /* VitaPlay 0.1.33: nothing new is on by default. */
+  assert(!cfg.auto_draw_margin && !cfg.direct_display && !cfg.picture_thread);
+  assert(!cfg.low_delay_decoder && !cfg.exact_loss_count && !cfg.quiet_heartbeat);
+  assert(!cfg.patient_key_request && !cfg.early_damage_report && !cfg.damage_report_only);
+  assert(!cfg.fast_message_resend && cfg.dark_scenes == VITA_DARK_SCENES_OFF);
+  cfg.auto_draw_margin = cfg.direct_display = cfg.picture_thread = cfg.low_delay_decoder = true;
+  cfg.exact_loss_count = cfg.quiet_heartbeat = cfg.patient_key_request = true;
+  cfg.early_damage_report = cfg.damage_report_only = cfg.fast_message_resend = true;
+  cfg.dark_scenes = VITA_DARK_SCENES_FINE_GRAIN;
   cfg.light_receive = cfg.fast_display = cfg.short_draw_margin = true;
   cfg.plain_picture = true;
   cfg.speed = 2;
@@ -705,6 +714,10 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(again.decoder_catchup && again.fast_connect && again.resend_inputs);
   assert(again.plain_picture && again.speed == 2 && again.auto_test == 3);
   assert(again.light_receive && again.fast_display && again.short_draw_margin);
+  assert(again.auto_draw_margin && again.direct_display && again.picture_thread);
+  assert(again.low_delay_decoder && again.exact_loss_count && again.quiet_heartbeat);
+  assert(again.patient_key_request && again.early_damage_report && again.damage_report_only);
+  assert(again.fast_message_resend && again.dark_scenes == VITA_DARK_SCENES_FINE_GRAIN);
 }
 
 /* catches: the removed Force 30 FPS key breaking load of other settings or being written back. */

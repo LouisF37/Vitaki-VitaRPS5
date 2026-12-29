@@ -40,6 +40,19 @@ enum {
 
 static uint64_t stream_exit_hint_start_us = 0;
 
+/* VitaPlay 0.1.33, direct display: the still panels are drawn square and opaque, and these say what
+ * the last frame drawn held: a number that changes with the text, 0 for no panel, and the place. */
+static bool panels_still = false;
+static uint64_t stats_drawn = 0, measure_drawn = 0;
+static UiRect stats_drawn_rect, measure_drawn_rect;
+
+static void draw_panel_box(UiRect box) {
+  if (panels_still)
+    vita2d_draw_rectangle(box.x, box.y, box.w, box.h, UI_OVERLAY_FILL | 0xFF000000u);
+  else
+    ui_shape9_draw(UI_SHAPE9_LG, box, UI_OVERLAY_FILL);
+}
+
 /* ============================================================================
  * The alerts (stream_alert.h; VitaPlay 0.1.30, mock-up 06)
  * ============================================================================ */
@@ -157,6 +170,15 @@ static void draw_hint_pill(UiPillPart *parts, int count, int *width, int slot) {
     *width = ui_pill_plain_layout(parts, count);
   ui_pill_plain_draw(SCREEN_WIDTH - UI_STREAM_OVERLAY_MARGIN - *width,
                      UI_STREAM_OVERLAY_MARGIN + slot * UI_STREAM_HINT_STEP, *width, parts, count);
+}
+
+/** The hints of the stream's first seconds are gone. */
+static bool stream_hints_over(uint64_t now_us) {
+  if (!context.config.show_stream_exit_hint && !context.config.microphone)
+    return true;
+  return stream_exit_hint_start_us != 0 &&
+         now_us - stream_exit_hint_start_us >=
+             (UI_STREAM_HINT_VISIBLE_MS + UI_STREAM_HINT_FADE_MS) * 1000ULL;
 }
 
 /**
@@ -284,7 +306,16 @@ static void stats_cache_update(uint64_t now_us) {
  * Draw the stream stats panel (C25, SPEC 3.5) in its fixed slot. Paper cost: 9-slice 9, title 1,
  * one run per label and per value (18 in all).
  */
+/** What the panel shows, as one number: it changes with the text, the view and the place. */
+static uint64_t stats_shown(void) {
+  if (!context.config.show_latency || !stats_cache.valid)
+    return 0;
+  return stats_cache.built_us << 2 | (context.config.stats_light ? 2u : 0u) |
+         (hints_stacked() ? 1u : 0u);
+}
+
 static void draw_stream_stats_panel(void) {
+  stats_drawn = 0;
   if (!context.config.show_latency) {
     stats_cache.valid = false;  // switching it back on builds the text on the first frame
     return;
@@ -300,7 +331,9 @@ static void draw_stream_stats_panel(void) {
   const int box_x = SCREEN_WIDTH - UI_STREAM_OVERLAY_MARGIN - box_w;
   const int top = UI_STATS_TOP + (hints_stacked() ? UI_STREAM_HINT_STEP : 0);
   UiRect box = {box_x, top, box_w, box_h};
-  ui_shape9_draw(UI_SHAPE9_LG, box, UI_OVERLAY_FILL);
+  draw_panel_box(box);
+  stats_drawn = stats_shown();
+  stats_drawn_rect = box;
 
   const int text_x = box_x + UI_STATS_PAD_X;
   int line_y = top + UI_STATS_PAD_Y;
@@ -355,6 +388,8 @@ static const char *quick_menu_label(int item, bool confirm_quit) {
       return "Smooth late draw";
     case QM_SKIP_REPEATS:
       return "Skip repeated pictures";
+    case QM_DARK_SCENES:
+      return "Dark scenes";
     case QM_BACK:
       return "Back";
     default:
@@ -364,6 +399,33 @@ static const char *quick_menu_label(int item, bool confirm_quit) {
 
 static const char *on_off(bool on) {
   return on ? "On" : "Off";
+}
+
+/* The last result of Measure delay stays there until the app closes. */
+static const char *measure_value(void) {
+  static uint32_t said_ms = 0;
+  static char text[16] = "";
+  if (vita_video_press_measure_running())
+    return "Running";
+  const char *line;
+  const uint32_t last_ms = vita_video_press_measure_last(&line);
+  if (last_ms != said_ms) {
+    said_ms = last_ms;
+    snprintf(text, sizeof(text), "%u ms", (unsigned)last_ms);
+  }
+  return text;
+}
+
+/* What the head of Tests says: the automatic test under way, the parts of the last Measure delay
+ * while its row is chosen, or the rule. */
+static const char *tests_head(int selected) {
+  const char *test = auto_test_run_text();
+  if (test)
+    return test;
+  const char *line;
+  if (selected == QM_MEASURE && vita_video_press_measure_last(&line) > 0)
+    return line;
+  return "One change at a time";
 }
 
 /* The value at the right of an item; "" for a chevron alone, NULL for nothing. */
@@ -380,11 +442,13 @@ static const char *quick_menu_value(int item) {
     case QM_LATE_WAIT:
       return on_off(context.config.late_packet_wait);
     case QM_LATE_DRAW:
-      return on_off(context.config.smooth_late_draw);
+      return ui_label_late_draw(ui_late_draw_choice(&context.config));
     case QM_SKIP_REPEATS:
       return on_off(context.config.skip_repeats);
+    case QM_DARK_SCENES:
+      return ui_label_dark_scenes(context.config.dark_scenes);
     case QM_MEASURE:
-      return vita_video_press_measure_running() ? "Running" : "";
+      return measure_value();
     case QM_RESTORE:
     case QM_TESTS:
       return "";
@@ -462,9 +526,8 @@ static void draw_quick_menu(void) {
   ui_text_draw_face_centered_v(UI_FACE_T20, QM_IN_X, QM_Y + 12, 28, UI_TEXT,
                                page ? "Tests" : qm_head.name);
   draw_menu_right(UI_FACE_T20, QM_Y + 12, 28, UI_TEXT, qm_head.clock);
-  const char *test = page ? auto_test_run_text() : NULL;
   ui_text_draw_face_centered_v(UI_FACE_T14, QM_IN_X, QM_Y + 42, 24, UI_TEXT_3,
-                               test ? test : (page ? "One change at a time" : qm_head.played));
+                               page ? tests_head(selected) : qm_head.played);
   if (qm_head.battery[0] && !page)
     draw_menu_right(UI_FACE_T14, QM_Y + 42, 24, UI_TEXT_3, qm_head.battery);
 
@@ -496,7 +559,7 @@ static void draw_quick_menu(void) {
 }
 
 /* VitaPlay, "Measure delay" (press_measure.h, streaming.md 13.2): a panel at the top centre
- * while the test runs and for PRESS_MEASURE_SHOW_US after it ends. The three lines are formatted
+ * while the test runs and for PRESS_MEASURE_SHOW_US after it ends. The lines are formatted
  * only when the state or the sample count changes, never per frame. Hidden while the stream menu
  * is open (the menu covers that part of the screen). */
 #define PM_PANEL_W 460
@@ -506,14 +569,15 @@ static void draw_quick_menu(void) {
 static struct {
   PressMeasureState state;
   uint32_t n;
-  char line[3][80];
-} pm_text = {PRESS_MEASURE_IDLE, 0xffffffffu, {"", "", ""}};
+  char line[4][80];
+} pm_text = {PRESS_MEASURE_IDLE, 0xffffffffu, {"", "", "", ""}};
 
 static void press_measure_text(const PressMeasure *pm) {
   if (pm->state == pm_text.state && pm->n == pm_text.n)
     return;
   pm_text.state = pm->state;
   pm_text.n = pm->n;
+  pm_text.line[3][0] = '\0';
   switch (pm->state) {
     case PRESS_MEASURE_RUNNING:
       snprintf(pm_text.line[0], sizeof(pm_text.line[0]), "Delay test   %u / %u", (unsigned)pm->n,
@@ -534,7 +598,10 @@ static void press_measure_text(const PressMeasure *pm) {
         snprintf(pm_text.line[1], sizeof(pm_text.line[1]), "PS5 and network %u ms, Vita %u ms",
                  (unsigned)pm->first_ms, (unsigned)pm->vita_ms);
       snprintf(pm_text.line[2], sizeof(pm_text.line[2]),
-               "Median of %u presses, %u to %u ms. Also in the log.", (unsigned)pm->n,
+               "On the Vita: reception %u, decoder %u, wait for the screen %u ms",
+               (unsigned)pm->receive_ms, (unsigned)pm->decode_ms, (unsigned)pm->wait_ms);
+      snprintf(pm_text.line[3], sizeof(pm_text.line[3]),
+               "Median of %u presses, %u to %u ms. Kept in Tests.", (unsigned)pm->n,
                (unsigned)pm->min_ms, (unsigned)pm->max_ms);
       break;
     }
@@ -552,17 +619,24 @@ static void press_measure_text(const PressMeasure *pm) {
   }
 }
 
+static uint64_t measure_shown(const PressMeasure *pm) {
+  return pm->state == PRESS_MEASURE_IDLE ? 0 : (uint64_t)pm->n << 8 | (uint64_t)pm->state;
+}
+
 static void draw_press_measure(void) {
   const PressMeasure *pm = vita_video_press_measure_update(sceKernelGetProcessTimeWide());
+  measure_drawn = 0;
   if (pm->state == PRESS_MEASURE_IDLE)
     return;
   if (menu_is_open())
     return;
   press_measure_text(pm);
   const int x = (SCREEN_WIDTH - PM_PANEL_W) / 2;
-  const int h = UI_STATS_PAD_Y * 2 + 3 * PM_LINE_H;
+  const int h = UI_STATS_PAD_Y * 2 + (pm_text.line[3][0] ? 4 : 3) * PM_LINE_H;
   UiRect box = {x, PM_PANEL_Y, PM_PANEL_W, h};
-  ui_shape9_draw(UI_SHAPE9_LG, box, UI_OVERLAY_FILL);
+  draw_panel_box(box);
+  measure_drawn = measure_shown(pm);
+  measure_drawn_rect = box;
   const int tx = x + UI_STATS_PAD_X;
   int y = PM_PANEL_Y + UI_STATS_PAD_Y;
   const unsigned int head = pm->state == PRESS_MEASURE_FAILED ? UI_WARN : UI_TEXT;
@@ -571,6 +645,9 @@ static void draw_press_measure(void) {
   ui_text_draw_face_centered_v(UI_FACE_T14, tx, y, PM_LINE_H, UI_TEXT_2, pm_text.line[1]);
   y += PM_LINE_H;
   ui_text_draw_face_centered_v(UI_FACE_T14, tx, y, PM_LINE_H, UI_TEXT_3, pm_text.line[2]);
+  y += PM_LINE_H;
+  if (pm_text.line[3][0])
+    ui_text_draw_face_centered_v(UI_FACE_T14, tx, y, PM_LINE_H, UI_TEXT_3, pm_text.line[3]);
 }
 
 void vitavideo_overlay_render(void) {
@@ -595,7 +672,40 @@ void vitavideo_overlay_render(void) {
   UI_DRAW_STATS_FRAME_END("overlay");
 }
 
+void vitavideo_overlay_set_still(bool still) {
+  panels_still = still;
+}
+
+bool vitavideo_overlay_needs_drawing(void) {
+#if VITARPS5_DEBUG_TOOLS
+  return true; /* its buttons are always over the picture */
+#endif
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (new_stream || menu_is_open() || context.config.microphone || context.stream.keyboard_open ||
+      !stream_hints_over(now_us) || auto_test_run_notice())
+    return true;
+  alerts_update(now_us);
+  if (alerts.shown != STREAM_ALERT_NONE && now_us / 1000ULL < alerts.until_ms)
+    return true;
+  if (measure_shown(vita_video_press_measure_update(now_us)) != measure_drawn)
+    return true;
+  return stats_shown() != stats_drawn ||
+         (context.config.show_latency &&
+          (!stats_cache.valid || now_us - stats_cache.built_us >= UI_STATS_REBUILD_US));
+}
+
+int vitavideo_overlay_still_panels(UiRect *rects) {
+  int count = 0;
+  if (stats_drawn)
+    rects[count++] = stats_drawn_rect;
+  if (measure_drawn)
+    rects[count++] = measure_drawn_rect;
+  return count;
+}
+
 void vitavideo_overlay_on_stream_start(void) {
+  panels_still = false;
+  stats_drawn = measure_drawn = 0;
   new_stream = true;
   qm_head.built_us = 0;
   stream_exit_hint_start_us = 0;

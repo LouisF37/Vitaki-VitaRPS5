@@ -596,11 +596,13 @@ static void host_metrics_report_console(ChiakiStreamConnection *stream_connectio
   }
 
   LOGD(
-      "PIPE/CONSOLE quality_win=%u quality_total=%u rtt_msgs_win=%u rtt_range_n=%u rtt=%s "
+      "PIPE/CONSOLE quality_win=%u quality_total=%u quality_last_ms=%llu rtt_msgs_win=%u "
+      "rtt_range_n=%u rtt=%s "
       "rtt_min=%s rtt_max=%s target_bitrate=%s upstream_bitrate=%s upstream_loss=%s loss=%s "
       "ignored_win=%u ignored_total=%u types=[%s] ts_win=%u ts_total=%u ts_gap_ms=%s",
-      console_counter_delta(cur.quality_msgs, prev->quality_msgs), cur.quality_msgs, rtt_window_n,
-      range_n, rtt_s, rtt_min_s, rtt_max_s, target_s, upstream_s, upstream_loss_s, loss_s,
+      console_counter_delta(cur.quality_msgs, prev->quality_msgs), cur.quality_msgs,
+      (unsigned long long)cur.quality_last_ms, rtt_window_n, range_n, rtt_s, rtt_min_s, rtt_max_s,
+      target_s, upstream_s, upstream_loss_s, loss_s,
       console_counter_delta(cur.ignored_msgs, prev->ignored_msgs), cur.ignored_msgs, types,
       console_counter_delta(cur.ts_msgs, prev->ts_msgs), cur.ts_msgs, ts_gap_s);
 
@@ -743,19 +745,27 @@ static void host_metrics_session_record(uint64_t now_us) {
   vita_log_take_stats(&ls);
   int cpu[4];
   cpu_load(now_us, cpu);
-  char rec[600];
+  char rec[900];
   const VitaClocks clocks = vita_clocks_read();
+  LateDrawWindow late;
+  vita_video_late_draw_take(&late);
+  const ChiakiStreamConnection *link = &context.stream.session.stream_connection;
+  const ChiakiVideoReceiver *receiver = context.stream.session_init ? link->video_receiver : NULL;
   int n = sceClibSnprintf(
       rec, sizeof(rec),
       "S|%ju|in_fps=%u|disp_fps=%u|rssi=%d|rssi_probe_us=%u|battery=%d|arm_mhz=%d|"
       "log_bytes=%ju|log_dropped=%u|log_ring_max=%u|log_write_max_us=%u|log_part=%u|free_mb=%d|"
       "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u|gpu_mhz=%d|bus_mhz=%d|"
-      "xbar_mhz=%d\n",
+      "xbar_mhz=%d|late_missed=%u|late_unwaited=%u|late_drawn=%u|late_direct=%u|late_margin_us=%u|"
+      "late_cost_us=%u|damaged=%u|late_units=%u|resent=%u|repeats_acked=%u\n",
       (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
       (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
       clocks.arm, (uintmax_t)ls.bytes_written, ls.lines_dropped, ls.ring_used_max, ls.write_max_us,
       ls.part, (int)ls.free_mb, ls.ips_masked, ls.space_stopped ? 1 : 0, cpu[0], cpu[1], cpu[2],
-      cpu[3], duplicate_units(), clocks.gpu, clocks.bus, clocks.xbar);
+      cpu[3], duplicate_units(), clocks.gpu, clocks.bus, clocks.xbar, late.missed, late.unwaited,
+      late.drawn, late.direct, late.margin_us, late.cost_us, receiver ? receiver->damage_total : 0u,
+      receiver ? receiver->late_units_total : 0u, link->takion.send_buffer.resends,
+      link->takion.repeats_acked);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -791,21 +801,28 @@ static void host_metrics_report_heartbeat(ChiakiStreamConnection *stream_connect
   uint32_t rx_win = cur.hb_rx - hb_prev_rx;
   uint32_t shown = rx_win < CHIAKI_CONSOLE_INFO_HB_RING ? rx_win : CHIAKI_CONSOLE_INFO_HB_RING;
   char at[CHIAKI_CONSOLE_INFO_HB_RING * 12 + 8];
-  size_t len = 0;
-  at[0] = '\0';
+  char reply_us[CHIAKI_CONSOLE_INFO_HB_RING * 8 + 8];
+  size_t len = 0, reply_len = 0;
+  at[0] = reply_us[0] = '\0';
   for (uint32_t i = shown; i > 0; i--) {
     uint64_t ms = cur.hb_rx_ms_ring[(cur.hb_rx - i) % CHIAKI_CONSOLE_INFO_HB_RING];
     int n = snprintf(at + len, sizeof(at) - len, "%s%llu", len ? "," : "", (unsigned long long)ms);
     if (n < 0 || (size_t)n >= sizeof(at) - len)
       break;
     len += (size_t)n;
+    n = snprintf(reply_us + reply_len, sizeof(reply_us) - reply_len, "%s%u", reply_len ? "," : "",
+                 (unsigned)cur.hb_reply_us_ring[(cur.hb_rx - i) % CHIAKI_CONSOLE_INFO_HB_RING]);
+    if (n < 0 || (size_t)n >= sizeof(reply_us) - reply_len)
+      break;
+    reply_len += (size_t)n;
   }
   LOGD(
       "PIPE/HEARTBEAT rx_win=%u rx_total=%u rx_ms=[%s]%s replies_win=%u reply_fail_win=%u "
-      "reply=%d own_win=%u own_last_ms=%u",
+      "reply=%d own_win=%u own_last_ms=%u reply_us=[%s] quiet=%d",
       rx_win, cur.hb_rx, at, rx_win > shown ? "..." : "", cur.hb_replies - hb_prev_replies,
       cur.hb_reply_fail - hb_prev_fail, context.stream.session.heartbeat_reply ? 1 : 0,
-      own_sent - hb_prev_own, own_last_ms);
+      own_sent - hb_prev_own, own_last_ms, reply_us,
+      context.stream.session.quiet_heartbeat ? 1 : 0);
   hb_prev_rx = cur.hb_rx;
   hb_prev_replies = cur.hb_replies;
   hb_prev_fail = cur.hb_reply_fail;

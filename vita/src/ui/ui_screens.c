@@ -147,13 +147,8 @@ UIScreenType ui_screens_connect_host(VitaChiakiHost *host, HostRoute route) {
     show_cooldown_hint(context.active_host);
     return UI_SCREEN_TYPE_MAIN;
   }
-  // A manual connect attempt cancels any pending RP_IN_USE auto-retry
-  // (Piece C) rather than racing with it, and earns a fresh one-shot
-  // auto-retry budget of its own -- each explicit user press is naturally
-  // bounded (it requires the user to act), so there's no risk of an
-  // unbounded retry loop from resetting this here.
-  context.stream.rp_in_use_retry_pending = false;
-  context.stream.rp_in_use_retry_used = false;
+  // Each press of the player has its own tries while the console is busy (host_quit.c).
+  context.stream.rp_in_use_polls = 0;
   context.stream.route_retry_pending = false;
   context.stream.pending_start_cause = HOST_START_CONNECT;
 

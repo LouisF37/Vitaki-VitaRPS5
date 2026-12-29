@@ -41,6 +41,14 @@ const char *ui_label_stats(int view);
  * range), the values of config.loss_reports (ChiakiLossReports). */
 const char *ui_label_loss_reports(int loss_reports);
 
+/** ui_late_draw_choice() / ui_label_late_draw() - VitaPlay 0.1.33: Smooth late draw and the direct
+ * display as one choice, 0 "Off", 1 "On" or 2 "Direct". */
+int ui_late_draw_choice(const VitaChiakiConfig *cfg);
+const char *ui_label_late_draw(int choice);
+
+/** ui_label_dark_scenes() - A VitaDarkScenes: "Off" or "Fine grain". */
+const char *ui_label_dark_scenes(int dark_scenes);
+
 /** ui_label_theme() - "Ocean", "Ember", "Orchid", "Moss" or "Graphite" (Ocean when out of range).
  */
 const char *ui_label_theme(VitaChiakiTheme theme);

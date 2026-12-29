@@ -13,5 +13,10 @@ typedef struct vita_radio_t {
 
 VitaRadio vita_radio_read(void);
 
+/** vita_radio_watch() - The same in the session log: when a stream begins, then at each change
+ * (looked at every 10 s). The log's writer thread, so that reading the registry never holds the
+ * picture. */
+void vita_radio_watch(bool streaming);
+
 /** vita_radio_notice() - What Home says about it, or NULL when there is nothing to change. */
 const char *vita_radio_notice(void);

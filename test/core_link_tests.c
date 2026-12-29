@@ -107,6 +107,31 @@ static void test_give_up(void) {
   chiaki_takion_send_buffer_fini(b);
 }
 
+/* VitaPlay 0.1.33, Faster resend: a message sent while another waits for its ack has its own time.
+ * The first one was sent twice already, so the thread sleeps 200 ms; the second one must not wait
+ * for it. */
+static void test_resend_of_a_later_message(bool fast, int want_sends) {
+  ChiakiTakion takion;
+  memset(&takion, 0, sizeof(takion));
+  takion.fast_resend = fast;
+  ChiakiTakionSendBuffer *b = &takion.send_buffer;
+  assert(chiaki_takion_send_buffer_init(b, &takion, CHIAKI_TAKION_SEND_BUFFER_SIZE) ==
+         CHIAKI_ERR_SUCCESS);
+  chiaki_mutex_lock(&b->mutex);
+  b->ack_rtt = rtt_of(16, 1000);
+  chiaki_mutex_unlock(&b->mutex);
+  assert(chiaki_takion_send_buffer_push(b, 1, calloc(1, 4), 4) == CHIAKI_ERR_SUCCESS);
+  usleep(175 * 1000); /* sent again at 50 and 150 ms, next at 350 */
+  sends = 0;
+  assert(chiaki_takion_send_buffer_push(b, 2, calloc(1, 4), 4) == CHIAKI_ERR_SUCCESS);
+  usleep(90 * 1000);
+  assert(sends == want_sends);
+  ChiakiSeqNum32 acked[CHIAKI_TAKION_SEND_BUFFER_SIZE];
+  size_t n = 0;
+  assert(chiaki_takion_send_buffer_ack(b, 2, acked, &n) == CHIAKI_ERR_SUCCESS && n == 2);
+  chiaki_takion_send_buffer_fini(b);
+}
+
 static void *send_second_piece(void *arg) {
   usleep(30 * 1000);
   const char *rest = "k: v\r\n\r\nBODY";
@@ -169,6 +194,8 @@ static void test_psn_answer(void) {
 int main(void) {
   test_resend_timeout();
   test_give_up();
+  test_resend_of_a_later_message(false, 0);
+  test_resend_of_a_later_message(true, 1);
   test_header_in_pieces();
   test_psn_answer();
   printf("core link tests: OK\n");

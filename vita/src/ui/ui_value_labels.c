@@ -123,6 +123,20 @@ const char *ui_label_loss_reports(int loss_reports) {
   }
 }
 
+int ui_late_draw_choice(const VitaChiakiConfig *cfg) {
+  if (!cfg->smooth_late_draw)
+    return 0;
+  return cfg->direct_display ? 2 : 1;
+}
+
+const char *ui_label_late_draw(int choice) {
+  return choice == 2 ? "Direct" : choice == 1 ? "On" : "Off";
+}
+
+const char *ui_label_dark_scenes(int dark_scenes) {
+  return dark_scenes == VITA_DARK_SCENES_FINE_GRAIN ? "Fine grain" : "Off";
+}
+
 const char *ui_label_theme(VitaChiakiTheme theme) {
   switch (theme) {
     case VITA_THEME_EMBER:

@@ -190,7 +190,28 @@ typedef struct probe_t {
   struct sockaddr_in to;
   bool ps5;
   uint8_t mac[6];
+  char name[32];
+  uint8_t answered[6]; /* the MAC of the console that answered */
 } Probe;
+
+static const char *paired_name(const VitaChiakiHost *host) {
+  return host && host->registered_state ? host->registered_state->server_nickname : "";
+}
+
+/* VitaPlay 0.1.33: the console that answered is the one asked for. One paired several times has as
+ * many registrations, not all with the MAC address it answers with; Home shows one card for them
+ * all, by their name. The first one was asked for, "another console" answered, and the direct link
+ * lost 0.9 s and could not wake it. */
+static bool same_console(const Probe *p, const uint8_t mac[6], const char *text, size_t size) {
+  if (memcmp(mac, p->mac, 6) == 0 || route_probe_has_name(text, size, p->name))
+    return true;
+  for (size_t i = 0; i < context.config.num_registered_hosts && p->name[0]; i++) {
+    const VitaChiakiHost *reg = context.config.registered_hosts[i];
+    if (reg && memcmp(reg->server_mac, mac, 6) == 0 && strcmp(paired_name(reg), p->name) == 0)
+      return true;
+  }
+  return false;
+}
 
 static bool send_search(Probe *p) {
   ChiakiDiscoveryPacket packet = {0};
@@ -230,12 +251,14 @@ static RouteProbeState ask(Probe *p, uint64_t wait_us) {
     const RouteProbeState state = route_probe_parse(buf, (size_t)n, mac);
     if (state == ROUTE_PROBE_NONE)
       continue;
-    if (memcmp(mac, p->mac, sizeof(mac)) != 0) {
+    if (!same_console(p, mac, buf, (size_t)n)) {
       LOGW("ROUTE/PROBE another console answered at this address");
       continue;
     }
-    LOGD("ROUTE/PROBE answer=%s after_ms=%u", state == ROUTE_PROBE_READY ? "ready" : "standby",
-         (unsigned)((now_us() - start) / 1000ULL));
+    memcpy(p->answered, mac, sizeof(p->answered));
+    LOGD("ROUTE/PROBE answer=%s after_ms=%u same_mac=%d",
+         state == ROUTE_PROBE_READY ? "ready" : "standby", (unsigned)((now_us() - start) / 1000ULL),
+         memcmp(mac, p->mac, sizeof(mac)) == 0);
     return state;
   }
   return ROUTE_PROBE_NONE;
@@ -275,6 +298,20 @@ static bool remote_play_port_open(const struct sockaddr_in *address) {
   return open;
 }
 
+/* The wake-up signal carries the key of a pairing: also the one made under the MAC address that
+ * answers, when it is another registration of the console. */
+static void wake_as_answered(const Probe *p, const char *address) {
+  if (memcmp(p->answered, p->mac, sizeof(p->mac)) == 0)
+    return;
+  for (size_t i = 0; i < context.config.num_registered_hosts; i++) {
+    VitaChiakiHost *reg = context.config.registered_hosts[i];
+    if (reg && memcmp(reg->server_mac, p->answered, sizeof(p->answered)) == 0) {
+      host_wake_address(reg, address);
+      return;
+    }
+  }
+}
+
 /* The console answers "standby": send the wake-up signal and wait until it is ready. */
 static RouteOutcome wake(Probe *p, VitaChiakiHost *host, const char *address) {
   ui_connection_set_stage(UI_CONNECTION_STAGE_WAKING);
@@ -283,6 +320,7 @@ static RouteOutcome wake(Probe *p, VitaChiakiHost *host, const char *address) {
   while (now_us() - start < WAKE_LIMIT_US && !s_cancelled) {
     if (signal == 0 || now_us() - signal >= WAKE_RESEND_US) {
       host_wake_address(host, address);
+      wake_as_answered(p, address);
       signal = now_us();
     }
     if (ask(p, WAKE_POLL_US) == ROUTE_PROBE_READY) {
@@ -300,6 +338,7 @@ static RouteOutcome open_at(VitaChiakiHost *host, const char *known, char *addre
   memset(&p, 0, sizeof(p));
   p.ps5 = chiaki_target_is_ps5(host->target);
   memcpy(p.mac, host->server_mac, sizeof(p.mac));
+  snprintf(p.name, sizeof(p.name), "%s", paired_name(host));
   const uint16_t port = p.ps5 ? CHIAKI_DISCOVERY_PORT_PS5 : CHIAKI_DISCOVERY_PORT_PS4;
   uint8_t octets[IP_ADDRESS_OCTET_COUNT];
   if (ip_address_parse(known, octets)) {

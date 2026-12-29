@@ -50,8 +50,10 @@ static void open_stopped(void) {
   s_which = NOTICE_STOPPED;
 }
 
-static const char *verdict_text(AutoTestVerdict verdict) {
+static const char *verdict_text(int option, AutoTestVerdict verdict) {
   switch (verdict) {
+    case AUTO_TEST_IDLE:
+      return auto_test_option_idle_text(option);
     case AUTO_TEST_BETTER:
       return "Better on: keep it.";
     case AUTO_TEST_WORSE:
@@ -69,7 +71,7 @@ static void tenths(char *out, size_t size, int off, int on) {
 
 static void open_result(int option, const AutoTestResult *r) {
   if (r->verdict == AUTO_TEST_TOO_SHORT) {
-    ui_toast_show("Automatic test: too short. Play at least 16 minutes.", UI_TOAST_PLAIN);
+    ui_toast_show("Automatic test: too short. Play at least 10 minutes.", UI_TOAST_PLAIN);
     return;
   }
   s_option = option;
@@ -90,7 +92,7 @@ static void open_result(int option, const AutoTestResult *r) {
                                              "Uneven seconds in 10 min", "Freezes in 10 min"},
                               .row_values = {s_values[0], s_values[1], s_values[2], s_values[3]},
                               .row_count = 4,
-                              .after = verdict_text(r->verdict),
+                              .after = verdict_text(option, r->verdict),
                               .buttons = {"Off", "On"},
                               .button_count = 2,
                               .default_focus =
@@ -139,7 +141,12 @@ void ui_home_notice_input(const UiInput *in) {
     test_options_reset();
     ui_toast_show("The options on trial are back to their usual values", UI_TOAST_OK);
   } else if (s_which == NOTICE_TEST && !cancel) {
-    auto_test_option_set(s_option, s_popup.activated == 1);
+    const bool on = s_popup.activated == 1;
+    auto_test_option_set(s_option, on);
+    if (on) {
+      bool before[AUTO_TEST_NEEDS_MAX];
+      auto_test_needs_take(s_option, before);
+    }
     ui_settings_persist_config();
   }
   ui_popup_close(&s_popup);

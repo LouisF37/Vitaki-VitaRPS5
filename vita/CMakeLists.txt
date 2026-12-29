@@ -83,6 +83,10 @@ add_executable(${VITA_APP_NAME}.elf
     src/controller.c
     src/controller_metadata.c
     src/video.c
+    src/late_draw.c
+    src/direct_panels.c
+    src/low_delay_stub.c
+    src/fine_grain.c
     src/press_meter.c
     src/net_rtt.c
     src/press_measure.c

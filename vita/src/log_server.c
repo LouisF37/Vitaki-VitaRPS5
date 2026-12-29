@@ -40,7 +40,8 @@
 #define REQUEST_MAX 2048
 #define CHUNK (16 * 1024)
 #define PAGE_MAX (32 * 1024)
-#define FILES_MAX 80
+#define FILES_STEP 128
+#define FILES_MAX 4096 /* years of games */
 
 typedef struct {
   char name[LOG_PAGE_NAME_MAX];
@@ -103,50 +104,53 @@ static int by_name_down(const void *a, const void *b) {
   return strcmp(((const LogFile *)b)->name, ((const LogFile *)a)->name);
 }
 
-static int list_files(LogFile *files, int max) {
+/* Every log of the folder, to be freed; NULL when there is none. */
+static LogFile *list_files(int *count) {
+  *count = 0;
   const SceUID dir = sceIoDopen(VITAPLAY_LOG_DIR);
   if (dir < 0)
-    return 0;
-  int count = 0;
+    return NULL;
+  LogFile *files = NULL;
+  int room = 0;
   SceIoDirent entry;
   memset(&entry, 0, sizeof(entry));
-  while (sceIoDread(dir, &entry) > 0) {
+  while (*count < FILES_MAX && sceIoDread(dir, &entry) > 0) {
     if (SCE_S_ISREG(entry.d_stat.st_mode) && log_page_name_ok(entry.d_name)) {
-      LogFile file;
-      snprintf(file.name, sizeof(file.name), "%s", entry.d_name);
-      file.bytes = (uint64_t)entry.d_stat.st_size;
-      if (count < max) {
-        files[count++] = file;
-      } else {
-        /* Full: the oldest gives its place. */
-        int oldest = 0;
-        for (int i = 1; i < count; i++)
-          if (strcmp(files[i].name, files[oldest].name) < 0)
-            oldest = i;
-        if (strcmp(file.name, files[oldest].name) > 0)
-          files[oldest] = file;
+      if (*count == room) {
+        LogFile *more = realloc(files, sizeof(LogFile) * (size_t)(room + FILES_STEP));
+        if (!more)
+          break;
+        files = more;
+        room += FILES_STEP;
       }
+      LogFile *file = &files[(*count)++];
+      snprintf(file->name, sizeof(file->name), "%s", entry.d_name);
+      file->bytes = (uint64_t)entry.d_stat.st_size;
     }
     memset(&entry, 0, sizeof(entry));
   }
   sceIoDclose(dir);
-  qsort(files, (size_t)count, sizeof(files[0]), by_name_down);
-  return count;
+  if (*count > 0)
+    qsort(files, (size_t)*count, sizeof(files[0]), by_name_down);
+  return files;
 }
 
-static void answer_list(chiaki_socket_t sock) {
-  LogFile *files = malloc(sizeof(LogFile) * FILES_MAX);
-  char *page = malloc(PAGE_MAX);
-  if (files && page) {
-    const int count = list_files(files, FILES_MAX);
-    size_t len = log_page_head(page, PAGE_MAX, VITAKI_FORK_VERSION_STRING, count);
-    for (int i = 0; i < count; i++)
-      len += log_page_entry(page + len, PAGE_MAX - len, s_code, files[i].name, files[i].bytes);
-    len += log_page_foot(page + len, PAGE_MAX - len);
-    send_text(sock, "200 OK", "text/html", page, len);
-    LOGD("LOGS/PAGE listed=%d", count);
+static void answer_list(chiaki_socket_t sock, int page) {
+  int count = 0;
+  LogFile *files = list_files(&count);
+  char *text = malloc(PAGE_MAX);
+  if (text) {
+    if (page >= log_page_count(count))
+      page = log_page_count(count) - 1;
+    const int first = page * LOG_PAGE_ENTRIES;
+    size_t len = log_page_head(text, PAGE_MAX, VITAKI_FORK_VERSION_STRING, count);
+    for (int i = first; i < count && i < first + LOG_PAGE_ENTRIES; i++)
+      len += log_page_entry(text + len, PAGE_MAX - len, s_code, files[i].name, files[i].bytes);
+    len += log_page_foot(text + len, PAGE_MAX - len, s_code, page, count);
+    send_text(sock, "200 OK", "text/html", text, len);
+    LOGD("LOGS/PAGE logs=%d page=%d", count, page + 1);
   }
-  free(page);
+  free(text);
   free(files);
 }
 
@@ -206,9 +210,10 @@ static void answer(chiaki_socket_t sock) {
   request[len] = '\0';
   char name[LOG_PAGE_NAME_MAX];
   static const char NO[] = "Scan the code on the Vita's screen again.";
-  switch (log_page_request(request, s_code, name, sizeof(name))) {
+  int page = 0;
+  switch (log_page_request(request, s_code, name, sizeof(name), &page)) {
     case LOG_REQUEST_LIST:
-      answer_list(sock);
+      answer_list(sock, page);
       break;
     case LOG_REQUEST_FILE:
       answer_file(sock, name);

@@ -18,30 +18,39 @@ void auto_test_start(AutoTest *t) {
 }
 
 bool auto_test_wants_on(const AutoTest *t) {
-  return t->running && t->part == 1;
+  return t->running && !auto_test_over(t) && (t->part & 1);
 }
 
 void auto_test_stream_started(AutoTest *t) {
   t->settle_s = AUTO_TEST_SETTLE_STREAM_S;
   t->freezes_seen = 0;
+  t->acts_seen = 0;
 }
 
-bool auto_test_second(AutoTest *t, uint32_t delay_ms, uint32_t shown, uint32_t target,
-                      uint32_t freezes) {
+/** What a total gained since @seen, which it replaces. */
+static uint32_t gained(uint32_t *seen, uint32_t total) {
+  const uint32_t more = total > *seen ? total - *seen : 0;
+  *seen = total;
+  return more;
+}
+
+bool auto_test_second(AutoTest *t, const AutoTestSecond *second) {
   if (!t->running || auto_test_over(t))
     return false;
-  const uint32_t new_freezes = freezes > t->freezes_seen ? freezes - t->freezes_seen : 0;
-  t->freezes_seen = freezes;
+  const uint32_t new_freezes = gained(&t->freezes_seen, second->freezes);
+  const uint32_t new_acts = gained(&t->acts_seen, second->acts);
   if (t->settle_s > 0) {
     t->settle_s--;
     return false;
   }
-  AutoTestSide *s = &t->side[t->part == 1 ? 1 : 0];
-  s->delay_hist[delay_ms < AUTO_TEST_DELAY_MAX_MS ? delay_ms : AUTO_TEST_DELAY_MAX_MS]++;
+  AutoTestSide *s = &t->side[t->part & 1];
+  s->delay_hist[second->delay_ms < AUTO_TEST_DELAY_MAX_MS ? second->delay_ms
+                                                          : AUTO_TEST_DELAY_MAX_MS]++;
   s->seconds++;
-  s->shown += shown;
+  s->shown += second->shown;
   s->freezes += new_freezes;
-  if (target > 0 && shown * 12u < target * 11u)
+  s->acts += new_acts;
+  if (second->target > 0 && second->shown * 12u < second->target * 11u)
     s->uneven++;
   if (++t->part_s < AUTO_TEST_PART_S)
     return false;
@@ -54,8 +63,9 @@ bool auto_test_second(AutoTest *t, uint32_t delay_ms, uint32_t shown, uint32_t t
 int auto_test_minutes_left(const AutoTest *t) {
   if (auto_test_over(t))
     return 0;
+  const uint32_t parts = (uint32_t)(AUTO_TEST_PARTS - t->part);
   const uint32_t left =
-      (uint32_t)(AUTO_TEST_PARTS - t->part) * AUTO_TEST_PART_S - t->part_s + t->settle_s;
+      parts * AUTO_TEST_PART_S - t->part_s + t->settle_s + (parts - 1u) * AUTO_TEST_SETTLE_S;
   return (int)((left + 59u) / 60u);
 }
 
@@ -78,6 +88,7 @@ static AutoTestFigures figures(const AutoTestSide *s) {
   f.shown_x10 = (int)((s->shown * 10u + s->seconds / 2u) / s->seconds);
   f.uneven_x10 = (int)((s->uneven * 6000u + s->seconds / 2u) / s->seconds);
   f.freezes_x10 = (int)((s->freezes * 6000u + s->seconds / 2u) / s->seconds);
+  f.acts = (int)s->acts;
   return f;
 }
 
@@ -92,6 +103,10 @@ AutoTestResult auto_test_result(const AutoTest *t, bool changes_rate) {
   AutoTestResult r = {.off = figures(&t->side[0]), .on = figures(&t->side[1])};
   if (t->side[0].seconds < AUTO_TEST_ENOUGH_S || t->side[1].seconds < AUTO_TEST_ENOUGH_S)
     return r;
+  if (r.on.acts == 0) {
+    r.verdict = AUTO_TEST_IDLE;
+    return r;
+  }
   bool better = false, worse = false;
   const int delay = compare(r.off.delay_ms, r.on.delay_ms, DELAY_MS);
   better |= delay < 0;

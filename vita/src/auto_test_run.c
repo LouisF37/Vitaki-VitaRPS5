@@ -10,28 +10,30 @@
 #include "context.h"
 #include "logging.h"
 #include "test_options.h"
+#include "video.h"
 
 #define NOTICE_US 8000000ULL
 
 static AutoTest s_test;
 static int s_option = AUTO_TEST_NONE;
-static bool s_before = false;     /* the option as the player had it */
-static bool s_set = false;        /* as the test last left it */
-static uint32_t s_generation = 0; /* the connection the last second came from */
+static bool s_before = false;                    /* the option as the player had it */
+static bool s_set = false;                       /* as the test last left it */
+static bool s_needs_before[AUTO_TEST_NEEDS_MAX]; /* the options it needs, as the player had them */
+static uint32_t s_generation = 0;                /* the connection the last second came from */
 static uint64_t s_notice_until_us = 0;
 
 /* One line of the session log's records, so a test can be read again from the log alone. */
 static void record(const char *what) {
   const AutoTestResult r = auto_test_result(&s_test, s_option == AUTO_TEST_SKIP_REPEATS);
-  char rec[320];
+  char rec[360];
   const int n = sceClibSnprintf(
       rec, sizeof(rec),
-      "H|%ju|kind=auto_test|what=%s|option=%s|part=%d|on=%d|verdict=%d|off=%d,%d,%d,%d,%d|"
-      "on=%d,%d,%d,%d,%d\n",
+      "H|%ju|kind=auto_test|what=%s|option=%s|part=%d|is_on=%d|verdict=%d|off=%d,%d,%d,%d,%d,%d|"
+      "on=%d,%d,%d,%d,%d,%d\n",
       (uintmax_t)sceKernelGetProcessTimeWide(), what, auto_test_option_label(s_option), s_test.part,
       s_set ? 1 : 0, (int)r.verdict, r.off.minutes, r.off.delay_ms, r.off.shown_x10,
-      r.off.uneven_x10, r.off.freezes_x10, r.on.minutes, r.on.delay_ms, r.on.shown_x10,
-      r.on.uneven_x10, r.on.freezes_x10);
+      r.off.uneven_x10, r.off.freezes_x10, r.off.acts, r.on.minutes, r.on.delay_ms, r.on.shown_x10,
+      r.on.uneven_x10, r.on.freezes_x10, r.on.acts);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -39,6 +41,38 @@ static void record(const char *what) {
 static void set_option(bool on) {
   s_set = on;
   auto_test_option_set(s_option, on);
+}
+
+/* How many times the option had something to do since the stream began; for those that work on
+ * every picture, one more each second. */
+static uint32_t option_acts(void) {
+  VitaVideoActs video;
+  vita_video_acts(&video);
+  ChiakiStreamConnection *link = &context.stream.session.stream_connection;
+  const ChiakiVideoReceiver *receiver = context.stream.session_init ? link->video_receiver : NULL;
+  switch (s_option) {
+    case AUTO_TEST_LATE_DRAW:
+    case AUTO_TEST_DRAW_MARGIN:
+    case AUTO_TEST_AUTO_MARGIN:
+      return video.late_draws;
+    case AUTO_TEST_DIRECT:
+      return video.direct;
+    case AUTO_TEST_SKIP_REPEATS:
+      return video.repeats_skipped;
+    case AUTO_TEST_CATCHUP:
+      return video.catchups;
+    case AUTO_TEST_LATE_WAIT:
+      return receiver ? receiver->late_total_waits : 0;
+    case AUTO_TEST_DAMAGE_REPORTS:
+    case AUTO_TEST_EARLY_DAMAGE:
+    case AUTO_TEST_REPORT_ONLY:
+    case AUTO_TEST_PATIENT_REQUEST:
+      return receiver ? receiver->damage_total : 0;
+    case AUTO_TEST_LOSS_REPORTS:
+      return link->congestion_control.total_hidden;
+    default:
+      return s_test.acts_seen + 1;
+  }
 }
 
 void auto_test_run_second(uint32_t delay_ms, uint32_t shown, uint32_t target, uint32_t freezes) {
@@ -50,12 +84,13 @@ void auto_test_run_second(uint32_t delay_ms, uint32_t shown, uint32_t target, ui
     s_before = auto_test_option_get(s_option);
     s_generation = context.stream.session_generation;
     auto_test_start(&s_test);
+    auto_test_needs_take(s_option, s_needs_before);
     set_option(false);
     record("start");
   }
   if (auto_test_over(&s_test))
     return;
-  if (auto_test_option_get(s_option) != s_set) {
+  if (auto_test_option_get(s_option) != s_set || !auto_test_needs_met(s_option)) {
     record("stopped");
     LOGD("AUTO_TEST the player changed %s: stopped", auto_test_option_label(s_option));
     s_test.running = false;
@@ -67,10 +102,16 @@ void auto_test_run_second(uint32_t delay_ms, uint32_t shown, uint32_t target, ui
     s_generation = context.stream.session_generation;
     auto_test_stream_started(&s_test);
   }
-  if (!auto_test_second(&s_test, delay_ms, shown, target, freezes))
+  const AutoTestSecond second = {.delay_ms = delay_ms,
+                                 .shown = shown,
+                                 .target = target,
+                                 .freezes = freezes,
+                                 .acts = option_acts()};
+  if (!auto_test_second(&s_test, &second))
     return;
   if (auto_test_over(&s_test)) {
     set_option(s_before);
+    auto_test_needs_give_back(s_option, s_needs_before);
     record("done");
     s_notice_until_us = sceKernelGetProcessTimeWide() + NOTICE_US;
   } else {
@@ -85,8 +126,8 @@ const char *auto_test_run_text(void) {
     return NULL;
   if (auto_test_over(&s_test))
     return "Automatic test done";
-  snprintf(text, sizeof(text), "Automatic test %d of %d \xC2\xB7 %d min left", s_test.part + 1,
-           AUTO_TEST_PARTS, auto_test_minutes_left(&s_test));
+  snprintf(text, sizeof(text), "Automatic test: now %s \xC2\xB7 %d min left", s_set ? "on" : "off",
+           auto_test_minutes_left(&s_test));
   return text;
 }
 
@@ -101,8 +142,10 @@ bool auto_test_run_take_result(int *option, AutoTestResult *result) {
     return false;
   if (!auto_test_over(&s_test)) {
     record("end");
-    if (auto_test_option_get(s_option) == s_set)
+    if (auto_test_option_get(s_option) == s_set && auto_test_needs_met(s_option)) {
       auto_test_option_set(s_option, s_before);
+      auto_test_needs_give_back(s_option, s_needs_before);
+    }
   }
   s_test.running = false;
   context.config.auto_test = AUTO_TEST_NONE;

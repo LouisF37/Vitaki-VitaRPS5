@@ -51,14 +51,39 @@ int vita_h264_decode_frame(uint8_t *buf, size_t buf_size, bool frame_corrupt,
                            uint64_t frame_first_packet_ms, int frame_qp, int frame_deblock);
 bool vita_video_render_latest_frame(void);
 /* VitaPlay 0.1.28, Smooth Late Draw (docs/design/streaming.md 15.4): one UI pass in Smooth with the
- * setting on. Waits for the next vblank, then for the claim point vita_video_draw_margin_us()
- * before the one after, and draws the oldest waiting picture (polling every 1 ms until its last
+ * setting on. vita_video_late_draw_pass() waits for the claim point vita_video_draw_margin_us()
+ * before the next vblank, and draws the oldest waiting picture (polling every 1 ms until its last
  * call before that vblank). Returns whether a picture was drawn. UI thread. Only while
  * vita_video_late_draw_possible(): with the usual decoder the claim can wait for a whole decode. */
+/* VitaPlay 0.1.33 (19.1): vita_video_late_draw_wait() waits for the refresh, unless it began while
+ * the last pass was finishing; the work of the stream comes between the two, where time is left. */
+void vita_video_late_draw_wait(void);
 bool vita_video_late_draw_pass(void);
 bool vita_video_late_draw_possible(void);
-/* The time Smooth Late Draw keeps before the vblank: 7 ms, or 5 ms (Draw margin, 18.3). */
+/* The time Smooth Late Draw keeps before the vblank: 7 ms, 5 ms, or what a drawing takes (Draw
+ * margin, 18.3 and 19.1). */
 uint32_t vita_video_draw_margin_us(void);
+
+/* What the late draw passes did since the last call, for the session log. UI thread. */
+typedef struct {
+  uint32_t missed;   /* swaps after the refresh they were meant for */
+  uint32_t unwaited; /* passes that began in a refresh already under way */
+  uint32_t drawn;    /* pictures drawn by the graphics chip */
+  uint32_t direct;   /* pictures given to the screen as they are (19.2) */
+  uint32_t margin_us;
+  uint32_t cost_us; /* what a drawing takes, smoothed */
+} LateDrawWindow;
+void vita_video_late_draw_take(LateDrawWindow *out);
+
+/** How many times each display option had something to do since the stream began, for the automatic
+ * test. UI thread. */
+typedef struct {
+  uint32_t late_draws;      /* passes held until the draw margin */
+  uint32_t direct;          /* pictures shown without the graphics chip */
+  uint32_t repeats_skipped; /* Skip repeated pictures */
+  uint32_t catchups;        /* pictures Decoder catch-up took sooner */
+} VitaVideoActs;
+void vita_video_acts(VitaVideoActs *out);
 
 /* PIPE/PRESENT (#416, docs/design/streaming.md section 9.10): what the UI thread's presentation
  * passes did in one window. Counts buffer swaps, not what the panel displayed. */
@@ -93,3 +118,9 @@ void vita_video_press_meter_totals(PressCounters *counters);
 void vita_video_press_measure_request(void);
 const PressMeasure *vita_video_press_measure_update(uint64_t now_us);
 bool vita_video_press_measure_running(void);
+/* The last result, in milliseconds (0 before the first one), and its parts in one line. */
+uint32_t vita_video_press_measure_last(const char **line);
+
+/* This stream can show a picture without the graphics chip (19.2): the memory for it is taken when
+ * the stream begins. */
+bool vita_video_direct_ready(void);

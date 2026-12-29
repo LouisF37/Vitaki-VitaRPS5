@@ -23,4 +23,5 @@ typedef enum ui_connection_stage_t {
   UI_CONNECTION_STAGE_PSN_PUNCH_CTRL,
   UI_CONNECTION_STAGE_PSN_PUNCH_DATA,
   UI_CONNECTION_STAGE_STARTING_STREAM,
+  UI_CONNECTION_STAGE_BUSY, /* VitaPlay 0.1.33: refused, the console still holds the last session */
 } UIConnectionStage;

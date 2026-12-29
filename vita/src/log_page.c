@@ -35,9 +35,26 @@ void log_page_code(const uint8_t random[LOG_PAGE_CODE_LEN], char out[LOG_PAGE_CO
   out[LOG_PAGE_CODE_LEN] = '\0';
 }
 
-LogRequest log_page_request(const char *request, const char *code, char *name, size_t name_size) {
+int log_page_count(int logs) {
+  return logs > LOG_PAGE_ENTRIES ? (logs + LOG_PAGE_ENTRIES - 1) / LOG_PAGE_ENTRIES : 1;
+}
+
+/* "?p=2" right after the path: 1. Anything else is the first page. */
+static int page_asked(const char *query) {
+  if (strncmp(query, "?p=", 3) != 0)
+    return 0;
+  int page = 0;
+  for (const char *c = query + 3; *c >= '0' && *c <= '9' && page < 10000; c++)
+    page = page * 10 + (*c - '0');
+  return page > 0 ? page - 1 : 0;
+}
+
+LogRequest log_page_request(const char *request, const char *code, char *name, size_t name_size,
+                            int *page) {
   if (name && name_size > 0)
     name[0] = '\0';
+  if (page)
+    *page = 0;
   if (!request || !code || !code[0] || strncmp(request, "GET /", 5) != 0)
     return LOG_REQUEST_BAD;
   const char *path = request + 5;
@@ -48,8 +65,11 @@ LogRequest log_page_request(const char *request, const char *code, char *name, s
   const size_t len = (size_t)(end - path);
   if (len < code_len || strncmp(path, code, code_len) != 0)
     return LOG_REQUEST_UNKNOWN;
-  if (len == code_len || (len == code_len + 1 && path[code_len] == '/'))
+  if (len == code_len || (len == code_len + 1 && path[code_len] == '/')) {
+    if (page)
+      *page = page_asked(end);
     return LOG_REQUEST_LIST;
+  }
   if (path[code_len] != '/')
     return LOG_REQUEST_UNKNOWN;
   const char *file = path + code_len + 1;
@@ -129,6 +149,19 @@ size_t log_page_entry(char *out, size_t size, const char *code, const char *name
               size);
 }
 
-size_t log_page_foot(char *out, size_t size) {
-  return fits(snprintf(out, size, "</main></body></html>"), size);
+size_t log_page_foot(char *out, size_t size, const char *code, int page, int logs) {
+  const int pages = log_page_count(logs);
+  size_t used = 0;
+  if (pages > 1) {
+    used = fits(snprintf(out, size, "<p>Page %d of %d, %d logs</p>", page + 1, pages, logs), size);
+    if (page > 0)
+      used +=
+          fits(snprintf(out + used, size - used, "<a href=\"/%s?p=%d\">Newer logs</a>", code, page),
+               size - used);
+    if (page + 1 < pages)
+      used += fits(
+          snprintf(out + used, size - used, "<a href=\"/%s?p=%d\">Older logs</a>", code, page + 2),
+          size - used);
+  }
+  return used + fits(snprintf(out + used, size - used, "</main></body></html>"), size - used);
 }

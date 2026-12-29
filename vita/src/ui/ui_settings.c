@@ -293,7 +293,9 @@ static const char *away_label(int i) {
   return ui_label_away_bitrate(i - 1, context.config.latency_mode);
 }
 static const char *const AWAY_DETAILS[VITA_AWAY_BITRATE_COUNT + 1] = {
-    "Three quarters of Bitrate at home"};
+    [0] = "Three quarters of Bitrate at home",
+    [VITA_LATENCY_MODE_EXTREME_15 + 1] = "To test, with Light reception on",
+    [VITA_LATENCY_MODE_EXTREME_20 + 1] = "To test, with Light reception on"};
 static const PickerTag AWAY_TAGS[VITA_AWAY_BITRATE_COUNT + 1] = {TAG_RECOMMENDED};
 static const SettingPicker AWAY_PICKER = {
     VITA_AWAY_BITRATE_COUNT + 1,     away_current, away_label, AWAY_DETAILS, AWAY_TAGS,
@@ -647,26 +649,49 @@ static void late_packet_wait_change(int step) {
   ui_settings_persist_config();
 }
 
-static bool extend_damage_reports_is_on(void) {
-  return context.config.extend_damage_reports;
+/* Off, after 0.5 s, and after 0.2 s (VitaPlay 0.1.33, 19.8). */
+static const char *const DAMAGE_LABELS[] = {"Off", "After 0.5 s", "After 0.2 s"};
+static const char *const DAMAGE_DETAILS[] = {"Told once", "Told again half a second later",
+                                             "Told again sooner"};
+static int damage_reports_current(void) {
+  if (!context.config.extend_damage_reports)
+    return 0;
+  return context.config.early_damage_report ? 2 : 1;
 }
-
-static void extend_damage_reports_change(int step) {
-  (void)step;
-  context.config.extend_damage_reports = !context.config.extend_damage_reports;
+static const char *damage_reports_label(int i) {
+  return DAMAGE_LABELS[i];
+}
+static const char *damage_reports_text(void) {
+  return DAMAGE_LABELS[damage_reports_current()];
+}
+static void damage_reports_change(int step) {
+  const int next = wrap_index(damage_reports_current(), step, 3);
+  context.config.extend_damage_reports = next > 0;
+  context.config.early_damage_report = next == 2;
   host_apply_live_tests();
   ui_settings_persist_config();
 }
+static const SettingPicker DAMAGE_REPORTS_PICKER = {
+    3, damage_reports_current, damage_reports_label, DAMAGE_DETAILS, NULL, NOTE_AT_ONCE};
 
-static bool smooth_late_draw_is_on(void) {
-  return context.config.smooth_late_draw;
+/* VitaPlay 0.1.33: two options in one row, since the direct display is a way to draw late
+ * (docs/design/streaming.md 19.2). */
+static const char *const LATE_DRAW_DETAILS[] = {
+    "As until now", "Each picture just before the refresh", "The same, without the graphics chip"};
+static int late_draw_current(void) {
+  return ui_late_draw_choice(&context.config);
 }
-
-static void smooth_late_draw_change(int step) {
-  (void)step;
-  context.config.smooth_late_draw = !context.config.smooth_late_draw;
+static const char *late_draw_text(void) {
+  return ui_label_late_draw(late_draw_current());
+}
+static void late_draw_change(int step) {
+  const int next = wrap_index(late_draw_current(), step, 3);
+  context.config.smooth_late_draw = next > 0;
+  context.config.direct_display = next == 2;
   ui_settings_persist_config();
 }
+static const SettingPicker LATE_DRAW_PICKER = {
+    3, late_draw_current, ui_label_late_draw, LATE_DRAW_DETAILS, NULL, NOTE_AT_ONCE};
 
 static bool decoder_catchup_is_on(void) {
   return context.config.decoder_catchup;
@@ -764,10 +789,12 @@ static const SettingPicker SPEED_PICKER = {VITA_SPEED_COUNT, speed_current, spee
                                            SPEED_DETAILS,    NULL,          NOTE_AT_ONCE};
 
 /* VitaPlay 0.1.32 */
-static const char *const DRAW_MARGIN_LABELS[] = {"7 ms", "5 ms"};
-static const char *const DRAW_MARGIN_DETAILS[] = {"As until now",
-                                                  "Fresher picture, less time to draw"};
+static const char *const DRAW_MARGIN_LABELS[] = {"7 ms", "5 ms", "Automatic"};
+static const char *const DRAW_MARGIN_DETAILS[] = {
+    "As until now", "Fresher picture, less time to draw", "Follows the time a drawing takes"};
 static int draw_margin_current(void) {
+  if (context.config.auto_draw_margin)
+    return 2;
   return context.config.short_draw_margin ? 1 : 0;
 }
 static const char *draw_margin_option_label(int i) {
@@ -777,12 +804,13 @@ static const char *draw_margin_text(void) {
   return DRAW_MARGIN_LABELS[draw_margin_current()];
 }
 static void draw_margin_change(int step) {
-  (void)step;
-  context.config.short_draw_margin = !context.config.short_draw_margin;
+  const int next = wrap_index(draw_margin_current(), step, 3);
+  context.config.short_draw_margin = next == 1;
+  context.config.auto_draw_margin = next == 2;
   ui_settings_persist_config();
 }
 static const SettingPicker DRAW_MARGIN_PICKER = {
-    2, draw_margin_current, draw_margin_option_label, DRAW_MARGIN_DETAILS, NULL, NOTE_AT_ONCE};
+    3, draw_margin_current, draw_margin_option_label, DRAW_MARGIN_DETAILS, NULL, NOTE_AT_ONCE};
 
 static bool fast_display_is_on(void) {
   return context.config.fast_display;
@@ -804,6 +832,44 @@ static void light_receive_change(int step) {
   context.config.light_receive = !context.config.light_receive;
   ui_settings_persist_config();
 }
+
+/* VitaPlay 0.1.33 (docs/design/streaming.md 19): plain switches, off by default. */
+#define TEST_SWITCH(field)                        \
+  static bool field##_is_on(void) {               \
+    return context.config.field;                  \
+  }                                               \
+  static void field##_change(int step) {          \
+    (void)step;                                   \
+    context.config.field = !context.config.field; \
+    host_apply_live_tests();                      \
+    ui_settings_persist_config();                 \
+  }
+TEST_SWITCH(picture_thread)
+TEST_SWITCH(low_delay_decoder)
+TEST_SWITCH(damage_report_only)
+TEST_SWITCH(patient_key_request)
+TEST_SWITCH(exact_loss_count)
+TEST_SWITCH(quiet_heartbeat)
+TEST_SWITCH(fast_message_resend)
+
+static const char *const DARK_SCENES_DETAILS[VITA_DARK_SCENES_COUNT] = {
+    "The picture as it comes", "A light grain on dark parts"};
+static int dark_scenes_current(void) {
+  return context.config.dark_scenes;
+}
+static const char *dark_scenes_text(void) {
+  return ui_label_dark_scenes(context.config.dark_scenes);
+}
+static void dark_scenes_change(int step) {
+  context.config.dark_scenes = wrap_index(context.config.dark_scenes, step, VITA_DARK_SCENES_COUNT);
+  ui_settings_persist_config();
+}
+static const SettingPicker DARK_SCENES_PICKER = {VITA_DARK_SCENES_COUNT,
+                                                 dark_scenes_current,
+                                                 ui_label_dark_scenes,
+                                                 DARK_SCENES_DETAILS,
+                                                 NULL,
+                                                 NOTE_AT_ONCE};
 
 static int auto_test_current(void) {
   return context.config.auto_test;
@@ -1146,7 +1212,7 @@ static const SettingDef STREAM_ROWS[] = {
      NULL, latency_text, latency_change, .picker = &LATENCY_PICKER, .side = SIDE_BITRATE},
     {"Bitrate away", UI_SETTING_CHOICE,
      "Bitrate asked of the console when you play over the Internet. Auto uses three quarters of "
-     "Bitrate at home, 10 Mbit/s at most.",
+     "Bitrate at home, 10 Mbit/s at most. With 15 or 20, turn Light reception on in Test options.",
      NULL, away_text, away_change, .picker = &AWAY_PICKER, .side = SIDE_BITRATE, .tip = TIP_AWAY},
     {"Display", UI_SETTING_CHOICE,
      "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest latency: the "
@@ -1293,18 +1359,19 @@ static const SettingDef ADVANCED_ROWS[] = {
  * their own: a player never needs them. */
 static const SettingDef TEST_ROWS[] = {
     {"Automatic test", UI_SETTING_CHOICE,
-     "VitaPlay tries one option for you while you play: 10 minutes off, 10 on, 10 off again. Home "
-     "then shows the delay, the pictures and the freezes, and asks which to keep.",
+     "VitaPlay tries one option for you while you play for half an hour, off and on in turn every "
+     "two minutes. Home then shows the delay, the pictures and the freezes, and asks which to "
+     "keep.",
      NULL, auto_test_text, auto_test_change, .picker = &AUTO_TEST_PICKER},
     {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",
      late_packet_wait_is_on, NULL, late_packet_wait_change},
-    {"Smooth late draw", UI_SETTING_TOGGLE,
-     "In Smooth, draw each picture just before the screen refresh instead of right after the "
-     "previous one, so it does not wait behind it. About 15 ms less delay. Needs the two-step "
-     "decoder.",
-     smooth_late_draw_is_on, NULL, smooth_late_draw_change},
+    {"Smooth late draw", UI_SETTING_CHOICE,
+     "In Smooth, show each picture just before the screen refresh, so it does not wait behind the "
+     "previous one: about 15 ms less delay. Direct gives the screen the decoder's own picture; "
+     "choose it before the stream.",
+     NULL, late_draw_text, late_draw_change, .picker = &LATE_DRAW_PICKER},
     {"Skip repeated pictures", UI_SETTING_TOGGLE,
      "In Smooth, a game that runs at 30 fps sends each picture twice: show it once, without "
      "queueing its copy. Less delay in those games, but less even motion.",
@@ -1319,8 +1386,22 @@ static const SettingDef TEST_ROWS[] = {
      plain_picture_is_on, NULL, plain_picture_change},
     {"Draw margin", UI_SETTING_CHOICE,
      "The time Smooth late draw keeps to draw a picture before the screen refresh. 5 ms shows a "
-     "fresher one; turn Picture without smoothing on with it.",
+     "fresher one, with Picture without smoothing on. Automatic measures the drawings: about 9 ms "
+     "with graphics at 111 MHz.",
      NULL, draw_margin_text, draw_margin_change, .picker = &DRAW_MARGIN_PICKER},
+    {"Dark scenes", UI_SETTING_CHOICE,
+     "The PS5 compresses the night and the smoke into small squares. Fine grain lays a light "
+     "noise over them, on dark parts only. Not with Smooth late draw on Direct. Also in the stream "
+     "menu.",
+     NULL, dark_scenes_text, dark_scenes_change, .picker = &DARK_SCENES_PICKER},
+    {"Picture thread", UI_SETTING_TOGGLE,
+     "Take the pictures out of the decoder on a thread that waits for each one, as Sony's app "
+     "does. "
+     "It would replace Decoder catch-up. From the next stream.",
+     picture_thread_is_on, NULL, picture_thread_change},
+    {"Low delay decoder", UI_SETTING_TOGGLE,
+     "Ask the decoder for its low delay mode, the one Sony's app uses. From the next stream.",
+     low_delay_decoder_is_on, NULL, low_delay_decoder_change},
     {"Faster display", UI_SETTING_TOGGLE,
      "Take each picture the moment the decoder has it, without making the screen wait, and send "
      "the buttons as soon as the Vita reads them. About 1 or 2 ms less delay.",
@@ -1333,10 +1414,31 @@ static const SettingDef TEST_ROWS[] = {
      "The speed of the Vita's processor and graphics chip. Lower is cooler and lasts longer. With "
      "graphics at 111 MHz, turn Picture without smoothing on.",
      NULL, speed_text, speed_change, .picker = &SPEED_PICKER},
-    {"Extend damage reports", UI_SETTING_TOGGLE,
-     "With Motion during loss, tell the PS5 again after 0.5 s that the picture is still damaged, "
-     "so it sends a clean one sooner.",
-     extend_damage_reports_is_on, NULL, extend_damage_reports_change},
+    {"Extend damage reports", UI_SETTING_CHOICE,
+     "With Motion during loss, tell the PS5 again, 0.5 or 0.2 s later, that the picture is still "
+     "damaged, so it sends a clean one sooner.",
+     NULL, damage_reports_text, damage_reports_change, .picker = &DAMAGE_REPORTS_PICKER},
+    {"Damage report only", UI_SETTING_TOGGLE,
+     "Tell the PS5 which pictures are damaged and let it repair them, without asking for a whole "
+     "one. After a second without a repair, ask as usual.",
+     damage_report_only_is_on, NULL, damage_report_only_change},
+    {"Patient picture request", UI_SETTING_TOGGLE,
+     "Ask again for a whole picture after 1.3 s instead of 1. The PS5 answers after 1.1 s, so the "
+     "second one came for nothing.",
+     patient_key_request_is_on, NULL, patient_key_request_change},
+    {"Exact loss count", UI_SETTING_TOGGLE,
+     "Do not count as lost a packet that was only late, and count the repair packets, as Sony's "
+     "app "
+     "does. The PS5 lowers its bitrate on what it is told.",
+     exact_loss_count_is_on, NULL, exact_loss_count_change},
+    {"Quiet heartbeat", UI_SETTING_TOGGLE,
+     "With a PS5, only answer its heartbeats instead of sending ours too, as Sony's app does. Ours "
+     "comes back when the PS5 is silent for a second.",
+     quiet_heartbeat_is_on, NULL, quiet_heartbeat_change},
+    {"Faster resend", UI_SETTING_TOGGLE,
+     "Send a lost message again after 50 ms instead of 190, and answer at once one the PS5 "
+     "repeats. From the next stream.",
+     fast_message_resend_is_on, NULL, fast_message_resend_change},
     {"Faster connect", UI_SETTING_TOGGLE,
      "At home, start as soon as the PS5 accepts: about 2 s less. Through PlayStation, do the slow "
      "searches while the rest goes on: about half the time.",

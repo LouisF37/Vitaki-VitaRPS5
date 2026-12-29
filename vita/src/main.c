@@ -52,7 +52,7 @@
 #include "vita_clocks.h"
 #include "ui/ui_controller_diagram.h"
 
-static int vita_init() {
+static int vita_init(void) {
   /* The highest speeds while the app opens; the setting Speed applies once it is read (main()). */
   vita_clocks_apply(VITA_SPEED_FULL);
   // Seed OpenSSL
@@ -136,6 +136,7 @@ static int vita_init() {
 
   // Initialize touch sampling
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, 1);
+  return 0;
 }
 
 // set newlib heap size to 64mb, default is 32mb

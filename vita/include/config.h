@@ -5,6 +5,7 @@
 
 #include "app_paths.h"
 #include "console_book.h"
+#include "dark_scenes.h"
 #include "display_mode.h"
 #include "host.h"
 #include "legacy_import.h"
@@ -142,10 +143,22 @@ typedef struct vita_chiaki_config_t {
   int speed;           // 17.2: VitaSpeed, processor and graphics chip (full)
   int auto_test;       // 17.3: AutoTestOption to test at the next stream (none)
   /* VitaPlay 0.1.32 (streaming.md 18), all off until the A-B-A tests. */
-  bool light_receive;           // 18.1: less work on the receive thread, from the next stream
-  bool fast_display;            // 18.2: decode without the display's lock, buttons sent at once
-  bool short_draw_margin;       // 18.3: Smooth late draw keeps 5 ms before the vblank, not 7
-  bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
+  bool light_receive;      // 18.1: less work on the receive thread, from the next stream
+  bool fast_display;       // 18.2: decode without the display's lock, buttons sent at once
+  bool short_draw_margin;  // 18.3: Smooth late draw keeps 5 ms before the vblank, not 7
+  /* VitaPlay 0.1.33 (streaming.md 19), all off until the A-B-A tests. */
+  bool auto_draw_margin;     // 19.1: the draw margin follows the time a drawing takes
+  bool direct_display;       // 19.2: with Smooth late draw, no drawing: the decoder's own picture
+  bool picture_thread;       // 19.3: a thread of its own waits for the decoder's pictures
+  bool low_delay_decoder;    // 19.4: the decoder's low delay mode, from the next stream
+  bool exact_loss_count;     // 19.5: late packets are not lost, repair packets are packets
+  bool quiet_heartbeat;      // 19.6: with a PS5, answer its heartbeats and send none
+  bool patient_key_request;  // 19.7: 1.3 s, not 1, before a full picture is asked for again
+  bool early_damage_report;  // 19.8: Extend damage reports after 0.2 s instead of 0.5
+  bool damage_report_only;   // 19.9: report the damage, do not ask for a full picture
+  bool fast_message_resend;  // 19.10: each lost message on its own timer, repeats confirmed
+  int dark_scenes;           // 19.11: VitaDarkScenes, what is drawn against the small squares
+  bool connect_at_launch;    // go straight to the console played last when VitaPlay opens (off)
   uint8_t last_console_mac[6];  // the console of the last stream, zero before the first one
   int update_checked_day;       // days since 1970 of the last look for a newer VitaPlay
   char update_seen[16];         // the newer version Home already announced, "" for none

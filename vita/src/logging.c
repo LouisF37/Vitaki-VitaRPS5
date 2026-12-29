@@ -1,5 +1,7 @@
 #include "logging.h"
+#include "context.h"
 #include "version.h"
+#include "vita_radio.h"
 
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
@@ -214,10 +216,10 @@ static bool log_open_next_part(void) {
   stat_part = part;
   part_written = 0;
 
-  char header[1536];
+  char header[2048];
   int n = sceClibSnprintf(
       header, sizeof(header),
-      "# VitaPlay session log, format 3, part %u\n"
+      "# VitaPlay session log, format 4, part %u\n"
       "# app=VitaPlay version=%s commit=%s branch=%s dirty=%d built=%s title=%s\n"
       "# launched=%04u-%02u-%02u %02u:%02u:%02u (Vita local time). Times are the process clock "
       "in microseconds.\n"
@@ -231,9 +233,11 @@ static bool log_open_next_part(void) {
       "<deblock>  frame handed to the decode queue (receive thread; qp = the first slice's "
       "quantiser 0-51, deblock = disable_deblocking_filter_idc, -1 = not read, since format 3)\n"
       "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
-      "decoder call (decode thread)\n"
-      "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>|<vcount>  picture put on screen "
-      "(UI thread; vcount = screen refresh number at the swap, since format 2)\n"
+      "decoder call (decode thread; pulled = 2 on the picture thread, since format 4)\n"
+      "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>|<vcount>|<scan_us>|<direct>  "
+      "picture put on screen (UI thread; vcount = screen refresh number at the swap, since format "
+      "2; scan_us = from the swap to the screen, since format 3; direct = 1 without the graphics "
+      "chip, since format 4)\n"
       "# PS5/MSG lines: control messages from the console that the app does not use, raw.\n",
       part, VITAKI_FORK_VERSION_STRING, VITARPS5_BUILD_GIT_COMMIT, VITARPS5_BUILD_GIT_BRANCH,
       VITARPS5_BUILD_GIT_DIRTY, VITARPS5_BUILD_TIMESTAMP, VITAPLAY_TITLE_ID, launch_time.year,
@@ -312,6 +316,7 @@ static int log_writer_func(SceSize args, void *argp) {
   (void)argp;
   while (!writer_exit) {
     sceKernelDelayThread(LOG_WRITER_PERIOD_US);
+    vita_radio_watch(vita_log_full_active() && context.stream.is_streaming);
     log_drain();
   }
   log_drain();

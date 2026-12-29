@@ -54,6 +54,13 @@ void host_apply_live_tests(void) {
   /* VitaPlay 0.1.32 (streaming.md 18). light_receive is read when the stream connects. */
   session->light_receive = context.config.light_receive;
   session->buttons_first = context.config.fast_display;
+  /* VitaPlay 0.1.33 (streaming.md 19). fast_message_resend is read when the stream connects. */
+  session->exact_loss_count = context.config.exact_loss_count;
+  session->quiet_heartbeat = context.config.quiet_heartbeat;
+  session->patient_key_request = context.config.patient_key_request;
+  session->early_damage_report = context.config.early_damage_report;
+  session->damage_report_only = context.config.damage_report_only;
+  session->fast_message_resend = context.config.fast_message_resend;
   session->fast_connect = context.config.fast_connect &&
                           (context.stream.last_route == HOST_ROUTE_PSN || !s_early_start_refused);
 }
@@ -557,7 +564,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
        profile.bitrate, profile.width, profile.height, profile.max_fps);
   {
     /* VitaPlay H record: the facts of this stream, for the session log. */
-    char rec[1120];
+    char rec[1500];
     const StreamProfileValues values = config_profile_values(&context.config);
     int n = sceClibSnprintf(
         rec, sizeof(rec),
@@ -569,7 +576,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "smooth_catchup=%d|faster_input=%d|loss_reports=%d|relaunch_pct=%d|start_cause=%s|"
         "late_wait=%d|extend_reports=%d|late_draw=%d|decoder_catchup=%d|fast_connect=%d|"
         "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d|plain_picture=%d|speed=%d|"
-        "auto_test=%d|light_receive=%d|fast_display=%d|draw_margin_us=%u\n",
+        "auto_test=%d|light_receive=%d|fast_display=%d|draw_margin_us=%u|auto_margin=%d|direct=%d|"
+        "picture_thread=%d|low_delay=%d|exact_loss=%d|quiet_heartbeat=%d|patient_request=%d|"
+        "early_damage=%d|report_only=%d|fast_resend=%d|dark_scenes=%d\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
         profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
@@ -590,7 +599,13 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.skip_repeats ? 1 : 0, stream_profile_label(stream_profile_of(&values)),
         context.config.console_keyboard ? 1 : 0, context.config.plain_picture ? 1 : 0,
         context.config.speed, context.config.auto_test, context.config.light_receive ? 1 : 0,
-        context.config.fast_display ? 1 : 0, vita_video_draw_margin_us());
+        context.config.fast_display ? 1 : 0, vita_video_draw_margin_us(),
+        context.config.auto_draw_margin ? 1 : 0, context.config.direct_display ? 1 : 0,
+        context.config.picture_thread ? 1 : 0, context.config.low_delay_decoder ? 1 : 0,
+        context.config.exact_loss_count ? 1 : 0, context.config.quiet_heartbeat ? 1 : 0,
+        context.config.patient_key_request ? 1 : 0, context.config.early_damage_report ? 1 : 0,
+        context.config.damage_report_only ? 1 : 0, context.config.fast_message_resend ? 1 : 0,
+        context.config.dark_scenes);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

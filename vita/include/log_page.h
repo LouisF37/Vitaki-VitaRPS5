@@ -17,6 +17,7 @@
 
 #define LOG_PAGE_CODE_LEN 6
 #define LOG_PAGE_NAME_MAX 96
+#define LOG_PAGE_ENTRIES 60 /* logs on one page; the others are behind "Older" */
 
 typedef enum log_request_t {
   LOG_REQUEST_BAD = 0,  ///< not a GET, or cut
@@ -32,8 +33,13 @@ bool log_page_name_ok(const char *name);
 /** log_page_code() - Write LOG_PAGE_CODE_LEN characters drawn from @random into @out. */
 void log_page_code(const uint8_t random[LOG_PAGE_CODE_LEN], char out[LOG_PAGE_CODE_LEN + 1]);
 
-/** log_page_request() - What the first line of @request asks for. */
-LogRequest log_page_request(const char *request, const char *code, char *name, size_t name_size);
+/** log_page_request() - What the first line of @request asks for. @page: for the list, the page
+ * asked for ("?p=2"), from 0; may be NULL. */
+LogRequest log_page_request(const char *request, const char *code, char *name, size_t name_size,
+                            int *page);
+
+/** log_page_count() - Pages for @logs logs, at least one. */
+int log_page_count(int logs);
 
 /** log_page_title() - "24 Dec, 19:26 · version 0.1.28" from a log's name; the name itself when it
  * has another shape. */
@@ -43,4 +49,5 @@ void log_page_title(const char *name, char *out, size_t out_size);
  * not fit). */
 size_t log_page_head(char *out, size_t size, const char *version, int count);
 size_t log_page_entry(char *out, size_t size, const char *code, const char *name, uint64_t bytes);
-size_t log_page_foot(char *out, size_t size);
+/** The foot leads to the @page before and after, when there is one. */
+size_t log_page_foot(char *out, size_t size, const char *code, int page, int logs);

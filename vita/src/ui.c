@@ -669,6 +669,16 @@ static bool menu_repeats(UIScreenType screen) {
 // MAIN UI LOOP
 // ============================================================================
 
+/** stream_work() - What a pass of the stream does besides the picture. */
+static void stream_work(void) {
+  // Metrics update runs here so the 1Hz sceNetCtlInetGetInfo probe and
+  // diag_mutex trylock are off the Takion recv thread entirely.
+  host_metrics_update_latency();
+  // GH #474: starts the microphone once the stream is flowing (UI thread, as it must be).
+  vitamic_ui_tick();
+  ui_mic_tick();
+}
+
 /**
  * draw_ui() - Main UI rendering and event loop
  *
@@ -710,33 +720,8 @@ void draw_ui() {
     debug_tools_ui_tick();
 #endif
 
-    // --- RP_IN_USE single auto-retry (armed by host_handle_quit_event in
-    // host_quit.c) --- Must run on this UI main-loop thread, never on the
-    // chiaki event callback thread: that thread only arms the flag, the
-    // actual reconnect kickoff happens here. Gated on screen == MAIN so the
-    // retry never hijacks Settings/Profile/PIN-entry/Controller
-    // config if the user navigated away while the timer was counting down;
-    // rp_in_use_retry_pending is left armed (not cleared) whenever the
-    // connect can't actually be attempted yet, so it fires later once the
-    // user returns to MAIN or the in-flight connection finishes.
-    if (context.stream.rp_in_use_retry_pending && screen == UI_SCREEN_TYPE_MAIN &&
-        sceKernelGetProcessTimeWide() >= context.stream.rp_in_use_retry_at_us) {
-      bool connection_busy = context.stream.session_init || ui_state_connection_thread_active();
-      if (context.active_host && !connection_busy) {
-        context.stream.rp_in_use_retry_pending = false;
-        context.stream.rp_in_use_retry_used = true;
-        /* The route that was refused, again. */
-        host_route_repeat(context.stream.rp_in_use_retry_route);
-        ui_connection_begin(UI_CONNECTION_STAGE_CONNECTING, context.stream.rp_in_use_retry_route);
-        if (start_connection_thread(context.active_host))
-          screen = UI_SCREEN_TYPE_WAKING;
-        else
-          ui_connection_cancel();
-      }
-    }
-
-    /* VitaPlay 0.1.30: a session ended before its first picture and the plan has another route
-     * (host_quit.c). The Connecting screen is still up. */
+    /* VitaPlay 0.1.30: a session ended before its first picture and the plan has another route, or
+     * the console was busy and is asked again (host_quit.c). The Connecting screen is still up. */
     if (context.stream.route_retry_pending && !context.stream.session_finalize_pending &&
         !context.stream.session_init && !ui_state_connection_thread_active() &&
         sceKernelGetProcessTimeWide() >= context.stream.route_retry_at_us) {
@@ -1006,17 +991,16 @@ void draw_ui() {
         ui_set_vblank_wait(stream_vblank);
       if (stream_vblank && context.config.smooth_late_draw && vita_video_late_draw_possible()) {
         /* VitaPlay 0.1.28: Smooth Late Draw paces itself on the vblank (streaming.md 15.4, 16.1).
-         */
+         * 0.1.33: the work below comes right after the vblank, not after the drawing: once a second
+         * it takes 3 ms, and only 2 are left there at 333 / 111 MHz (19.1). */
+        vita_video_late_draw_wait();
+        stream_work();
         vita_video_late_draw_pass();
-      } else if (!vita_video_render_latest_frame()) {
-        sceKernelDelayThread(1000);  // 1ms sleep to avoid busy-spin
+      } else {
+        if (!vita_video_render_latest_frame())
+          sceKernelDelayThread(1000);  // 1ms sleep to avoid busy-spin
+        stream_work();
       }
-      // Metrics update runs here so the 1Hz sceNetCtlInetGetInfo probe and
-      // diag_mutex trylock are off the Takion recv thread entirely.
-      host_metrics_update_latency();
-      // GH #474: starts the microphone once the stream is flowing (UI thread, as it must be).
-      vitamic_ui_tick();
-      ui_mic_tick();
     }
   }
 }

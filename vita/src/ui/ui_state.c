@@ -84,6 +84,10 @@ void ui_connection_begin(UIConnectionStage stage, HostRoute route) {
 void ui_connection_set_stage(UIConnectionStage stage) {
   if (!connection_overlay.active || connection_overlay.stage == stage)
     return;
+  /* A busy console is asked again every second: the line does not blink between two tries. */
+  if (connection_overlay.stage == UI_CONNECTION_STAGE_BUSY &&
+      stage == UI_CONNECTION_STAGE_CONNECTING)
+    return;
   connection_overlay.stage = stage;
   connection_overlay.stage_updated_us = sceKernelGetProcessTimeWide();
 }

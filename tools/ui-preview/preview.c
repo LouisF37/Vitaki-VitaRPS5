@@ -80,6 +80,7 @@ const char *psn_auth_device_verification_url(void) {
 #include "ui/ui_passcode.h"
 #include "auto_test_run.h"
 #include "stream_marker.h"
+#include "test_options.h"
 #include "ui/ui_connecting_flow.h"
 static bool g_radio;
 VitaRadio vita_radio_read(void) {
@@ -614,6 +615,10 @@ static void run_scenario(const char *name) {
     stats_shot("m0-stream-menu", true);
     g_menu_item = QM_LOSS_REPORTS;
     stats_shot("m1-stream-tests", true);
+    context.config.smooth_late_draw = context.config.direct_display = true;
+    context.config.dark_scenes = VITA_DARK_SCENES_FINE_GRAIN;
+    g_menu_item = QM_DARK_SCENES;
+    stats_shot("m1b-stream-tests-dark", true);
     g_menu_open = false;
     context.config.show_network_indicator = true;
     context.stream.loss_alert_until_us = shim_now_us + 5000000;
@@ -632,14 +637,20 @@ static void run_scenario(const char *name) {
     frames(30);
     shot("n0-stopped");
   } else if (strcmp(name, "autotest") == 0) {
-    context.config.auto_test = 1;
+    context.config.auto_test = AUTO_TEST_PLAIN_PICTURE;
     for (int i = 0; i < 1900; i++)
-      auto_test_run_second(context.config.smooth_late_draw ? 57 + i % 3 : 72 + i % 4,
-                           i % 40 ? 60 : 53, 60, i / (context.config.smooth_late_draw ? 700 : 600));
+      auto_test_run_second(context.config.plain_picture ? 57 + i % 3 : 72 + i % 4,
+                           i % 40 ? 60 : 53, 60, i / (context.config.plain_picture ? 700 : 600));
     frames(30);
     shot("n1-autotest");
     press(SCE_CTRL_CROSS);
     shot("n2-after");
+  } else if (strcmp(name, "autotestidle") == 0) {
+    context.config.auto_test = AUTO_TEST_LATE_WAIT;
+    for (int i = 0; i < 1900; i++)
+      auto_test_run_second(70, 60, 60, 0);
+    frames(30);
+    shot("n9-autotest-idle");
   } else if (strcmp(name, "tests") == 0) {
     context.config.auto_test = 1;
     goto_settings();
@@ -658,12 +669,31 @@ static void run_scenario(const char *name) {
     shot("n5-draw-margin");
     press(SCE_CTRL_CIRCLE);
     press(SCE_CTRL_DOWN);
-    shot("n6-faster-display");
-    press(SCE_CTRL_DOWN);
-    shot("n7-light-reception");
-    press(SCE_CTRL_DOWN);
     press(SCE_CTRL_CROSS);
-    shot("n8-speed");
+    shot("n6-dark-scenes");
+    press(SCE_CTRL_CIRCLE);
+    static const char *const ROWS[] = {"thread",  "low-delay", "faster-display", "light", "speed",
+                                       "extend",  "report",    "patient",        "exact", "quiet",
+                                       "resend"};
+    for (int i = 0; i < 11; i++) {
+      char shot_name[32];
+      snprintf(shot_name, sizeof(shot_name), "n7-%02d-%s", i, ROWS[i]);
+      press(SCE_CTRL_DOWN);
+      shot(shot_name);
+    }
+  } else if (strcmp(name, "latedraw") == 0) {
+    context.config.smooth_late_draw = context.config.direct_display = true;
+    goto_settings();
+    for (int i = 0; i < 4; i++)
+      press(SCE_CTRL_RTRIGGER);
+    for (int i = 0; i < 7; i++)
+      press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_DOWN);
+    shot("n8-late-draw");
+    press(SCE_CTRL_CROSS);
+    shot("n8b-late-draw-pick");
   } else if (strcmp(name, "controller") == 0) {
     goto_controller();
     press(SCE_CTRL_DOWN);

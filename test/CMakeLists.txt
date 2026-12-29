@@ -830,3 +830,36 @@ target_sources(console_book_tests PRIVATE
 add_executable(auto_test_tests auto_test_tests.c ../vita/src/auto_test.c)
 target_include_directories(auto_test_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 add_test(NAME vitarps5_auto_test_tests COMMAND auto_test_tests)
+
+# VitaPlay 0.1.33: the timing of Smooth late draw (late_draw_tests.c), the grain of Dark scenes
+# (fine_grain_tests.c), and the losses of the exact count (late_units_tests.c).
+add_executable(late_draw_tests late_draw_tests.c ../vita/src/late_draw.c)
+target_include_directories(late_draw_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_late_draw_tests COMMAND late_draw_tests)
+add_executable(fine_grain_tests fine_grain_tests.c ../vita/src/fine_grain.c)
+target_include_directories(fine_grain_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_fine_grain_tests COMMAND fine_grain_tests)
+add_executable(late_units_tests late_units_tests.c ../lib/src/lateunits.c)
+target_include_directories(late_units_tests PRIVATE ${VITARPS5_ROOT}/lib/include)
+add_test(NAME vitaplay_late_units_tests COMMAND late_units_tests)
+
+# video_receiver_tests.c (VitaPlay 0.1.33) runs the real video receiver and frame processor against a
+# made-up console: the losses reported, the damage reports and the requests of a whole picture.
+add_executable(video_receiver_tests
+    video_receiver_tests.c
+    ../lib/src/videoreceiver.c
+    ../lib/src/videoreceiver_gap.c
+    ../lib/src/frameprocessor.c
+    ../lib/src/packetstats.c
+    ../lib/src/lateunits.c
+    ../lib/src/thread.c
+    ../lib/src/log.c
+    ../lib/src/redact.c
+)
+target_include_directories(video_receiver_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs/video_receiver
+    ${VITARPS5_ROOT}/lib/include
+    ${VITARPS5_ROOT}/lib/src
+)
+target_link_libraries(video_receiver_tests PRIVATE Threads::Threads)
+add_test(NAME vitaplay_video_receiver_tests COMMAND video_receiver_tests)

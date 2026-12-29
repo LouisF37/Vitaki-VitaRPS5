@@ -103,8 +103,9 @@ static void test_actions(void) {
       {QM_LOSS_REPORTS, QM_ACT_CYCLE_LOSS_REPORTS, true},
       {QM_RELAUNCH, QM_ACT_TOGGLE_RELAUNCH, true},
       {QM_LATE_WAIT, QM_ACT_TOGGLE_LATE_WAIT, true},
-      {QM_LATE_DRAW, QM_ACT_TOGGLE_LATE_DRAW, true},
+      {QM_LATE_DRAW, QM_ACT_CYCLE_LATE_DRAW, true},
       {QM_SKIP_REPEATS, QM_ACT_TOGGLE_SKIP, true},
+      {QM_DARK_SCENES, QM_ACT_CYCLE_DARK_SCENES, true},
   };
   for (unsigned i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
     QuickMenu m;

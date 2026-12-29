@@ -5,6 +5,7 @@
 #include "host_lifecycle.h"
 #include "host.h"
 #include "mic.h"
+#include "psn_remote.h"
 
 #include <psp2/kernel/processmgr.h>
 
@@ -87,7 +88,13 @@ void host_finalize_deferred_session(void) {
   }
 
   vitamic_stop();  // GH #474: no-op after host_shutdown_media_pipeline(); a safety net
+#if CHIAKI_CAN_USE_HOLEPUNCH
+  const ChiakiHolepunchSession psn_session = chiaki_session_take_holepunch(&context.stream.session);
+#endif
   chiaki_session_fini(&context.stream.session);
+#if CHIAKI_CAN_USE_HOLEPUNCH
+  psn_remote_close_later(psn_session);
+#endif
   LOGD("Session finalized (deferred path)");
 
   context.stream.session_finalize_pending = false;

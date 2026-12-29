@@ -60,9 +60,11 @@ static void test_psn_fixed_step_used_as_is(void) {
   assert(latency_policy_start_kbps(VITA_LATENCY_MODE_EXTREME, true, VITA_LATENCY_MODE_BALANCED,
                                    NULL) == 3500);
   assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_COUNT) == 4500);
-  /* 15 and 20 Mbit/s are not offered away from home: a file that says so means Auto. */
-  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_EXTREME_15) == 4500);
-  assert(VITA_AWAY_BITRATE_COUNT == VITA_LATENCY_MODE_EXTREME + 1);
+  /* 15 and 20 Mbit/s away from home only when chosen: Auto never asks more than 10. */
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_EXTREME_15) == 15000);
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, VITA_LATENCY_MODE_EXTREME_20) == 20000);
+  assert(VITA_AWAY_BITRATE_COUNT == VITA_LATENCY_MODE_COUNT);
+  assert(latency_policy_away_kbps(VITA_LATENCY_MODE_EXTREME_20, VITA_AWAY_BITRATE_AUTO) == 10000);
   assert(latency_policy_away_kbps(VITA_LATENCY_MODE_MAX, -7) == 4500);
 }
 

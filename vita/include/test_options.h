@@ -24,6 +24,11 @@ typedef enum {
   AUTO_TEST_LOSS_REPORTS,
   AUTO_TEST_FAST_DISPLAY,
   AUTO_TEST_DRAW_MARGIN,
+  AUTO_TEST_AUTO_MARGIN, /* 0.1.33 */
+  AUTO_TEST_DIRECT,
+  AUTO_TEST_EARLY_DAMAGE,
+  AUTO_TEST_REPORT_ONLY,
+  AUTO_TEST_PATIENT_REQUEST,
   AUTO_TEST_OPTION_COUNT
 } AutoTestOption;
 
@@ -41,3 +46,18 @@ const char *auto_test_option_label(int option);
  * saving. */
 bool auto_test_option_get(int option);
 void auto_test_option_set(int option, bool on);
+
+#define AUTO_TEST_NEEDS_MAX 3
+
+/** auto_test_needs_take() - Give the other options the value @option needs to do anything (Smooth
+ * late draw on for the draw margins), without saving; what they were goes in @before. */
+void auto_test_needs_take(int option, bool before[AUTO_TEST_NEEDS_MAX]);
+
+/** auto_test_needs_met() - They still have that value: the player changed none of them. */
+bool auto_test_needs_met(int option);
+
+/** auto_test_needs_give_back() - Put them back as they were. */
+void auto_test_needs_give_back(int option, const bool before[AUTO_TEST_NEEDS_MAX]);
+
+/** auto_test_option_idle_text() - What to say when the option had nothing to do. */
+const char *auto_test_option_idle_text(int option);

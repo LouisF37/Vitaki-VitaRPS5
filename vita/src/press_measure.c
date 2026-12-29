@@ -5,6 +5,7 @@
 
 #include "press_measure.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void press_measure_reset(PressMeasure *pm) {
@@ -50,9 +51,14 @@ static void finish(PressMeasure *pm, uint64_t now_us) {
     return;
   }
   int32_t vita[PRESS_MEASURE_TARGET] = {0};
+  int32_t receive[PRESS_MEASURE_TARGET] = {0}, decode[PRESS_MEASURE_TARGET] = {0};
+  int32_t wait[PRESS_MEASURE_TARGET] = {0};
   int32_t lo = pm->total_us[0], hi = pm->total_us[0];
   for (uint32_t i = 0; i < pm->n; i++) {
     vita[i] = pm->total_us[i] - pm->first_us[i];
+    receive[i] = pm->assembled_us[i] - pm->first_us[i];
+    decode[i] = pm->decoded_us[i] - pm->assembled_us[i];
+    wait[i] = pm->total_us[i] - pm->decoded_us[i];
     if (pm->total_us[i] < lo)
       lo = pm->total_us[i];
     if (pm->total_us[i] > hi)
@@ -61,6 +67,9 @@ static void finish(PressMeasure *pm, uint64_t now_us) {
   pm->total_ms = to_ms(median(pm->total_us, pm->n));
   pm->first_ms = to_ms(median(pm->first_us, pm->n));
   pm->vita_ms = to_ms(median(vita, pm->n));
+  pm->receive_ms = to_ms(median(receive, pm->n));
+  pm->decode_ms = to_ms(median(decode, pm->n));
+  pm->wait_ms = to_ms(median(wait, pm->n));
   pm->min_ms = to_ms(lo);
   pm->max_ms = to_ms(hi);
   pm->state = PRESS_MEASURE_DONE;
@@ -75,6 +84,8 @@ bool press_measure_add(PressMeasure *pm, const PressSample *s, uint64_t now_us) 
   }
   pm->total_us[pm->n] = s->shown_us;
   pm->first_us[pm->n] = s->first_us;
+  pm->assembled_us[pm->n] = s->assembled_us;
+  pm->decoded_us[pm->n] = s->decoded_us;
   pm->n++;
   if (pm->n < PRESS_MEASURE_TARGET)
     return false;
@@ -98,4 +109,15 @@ bool press_measure_tick(PressMeasure *pm, uint64_t now_us) {
     default:
       return false;
   }
+}
+
+void press_measure_line(const PressMeasure *pm, uint32_t rtt_ms, char *out, size_t size) {
+  char far_side[48];
+  if (rtt_ms > 0 && rtt_ms < pm->first_ms)
+    snprintf(far_side, sizeof(far_side), "PS5 %u, network %u", (unsigned)(pm->first_ms - rtt_ms),
+             (unsigned)rtt_ms);
+  else
+    snprintf(far_side, sizeof(far_side), "PS5 and network %u", (unsigned)pm->first_ms);
+  snprintf(out, size, "%s, Vita %u ms (%u + %u + %u)", far_side, (unsigned)pm->vita_ms,
+           (unsigned)pm->receive_ms, (unsigned)pm->decode_ms, (unsigned)pm->wait_ms);
 }

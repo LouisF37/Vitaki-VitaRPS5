@@ -97,6 +97,18 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->light_receive = false;
   cfg->fast_display = false;
   cfg->short_draw_margin = false;
+  /* VitaPlay 0.1.33 (streaming.md 19). */
+  cfg->auto_draw_margin = false;
+  cfg->direct_display = false;
+  cfg->picture_thread = false;
+  cfg->low_delay_decoder = false;
+  cfg->exact_loss_count = false;
+  cfg->quiet_heartbeat = false;
+  cfg->patient_key_request = false;
+  cfg->early_damage_report = false;
+  cfg->damage_report_only = false;
+  cfg->fast_message_resend = false;
+  cfg->dark_scenes = VITA_DARK_SCENES_OFF;
   cfg->connect_at_launch = false;
   memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
   cfg->update_checked_day = 0;
@@ -581,6 +593,9 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
   datum = toml_int_in(settings, "auto_test");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < AUTO_TEST_OPTION_COUNT)
     cfg->auto_test = (int)datum.u.i;
+  datum = toml_int_in(settings, "dark_scenes");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DARK_SCENES_COUNT)
+    cfg->dark_scenes = (int)datum.u.i;
   datum = toml_int_in(settings, "update_checked_day");
   if (datum.ok)
     cfg->update_checked_day = (int)datum.u.i;
@@ -653,6 +668,16 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"light_receive", false, &cfg->light_receive},
       {"fast_display", false, &cfg->fast_display},
       {"short_draw_margin", false, &cfg->short_draw_margin},
+      {"auto_draw_margin", false, &cfg->auto_draw_margin},
+      {"direct_display", false, &cfg->direct_display},
+      {"picture_thread", false, &cfg->picture_thread},
+      {"low_delay_decoder", false, &cfg->low_delay_decoder},
+      {"exact_loss_count", false, &cfg->exact_loss_count},
+      {"quiet_heartbeat", false, &cfg->quiet_heartbeat},
+      {"patient_key_request", false, &cfg->patient_key_request},
+      {"early_damage_report", false, &cfg->early_damage_report},
+      {"damage_report_only", false, &cfg->damage_report_only},
+      {"fast_message_resend", false, &cfg->fast_message_resend},
       {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
@@ -1058,6 +1083,16 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"light_receive", cfg->light_receive},
       {"fast_display", cfg->fast_display},
       {"short_draw_margin", cfg->short_draw_margin},
+      {"auto_draw_margin", cfg->auto_draw_margin},
+      {"direct_display", cfg->direct_display},
+      {"picture_thread", cfg->picture_thread},
+      {"low_delay_decoder", cfg->low_delay_decoder},
+      {"exact_loss_count", cfg->exact_loss_count},
+      {"quiet_heartbeat", cfg->quiet_heartbeat},
+      {"patient_key_request", cfg->patient_key_request},
+      {"early_damage_report", cfg->early_damage_report},
+      {"damage_report_only", cfg->damage_report_only},
+      {"fast_message_resend", cfg->fast_message_resend},
       {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
@@ -1081,6 +1116,8 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       fprintf(fp, "speed = %d\n", cfg->speed);
     if (cfg->auto_test)
       fprintf(fp, "auto_test = %d\n", cfg->auto_test);
+    if (cfg->dark_scenes)
+      fprintf(fp, "dark_scenes = %d\n", cfg->dark_scenes);
     if (cfg->update_checked_day > 0)
       fprintf(fp, "update_checked_day = %d\n", cfg->update_checked_day);
     if (cfg->update_seen[0])

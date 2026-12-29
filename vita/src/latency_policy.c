@@ -37,7 +37,7 @@ unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode) {
 }
 
 /* Auto away bitrate: three quarters of the home bitrate, rounded to the nearest 100 kbps, and never
- * above the highest step offered away from home. */
+ * above 10 Mbps: 15 and 20 are a choice of the player's. */
 #define AWAY_AUTO_NUM 3
 #define AWAY_AUTO_DEN 4
 #define AWAY_ROUND_KBPS 100

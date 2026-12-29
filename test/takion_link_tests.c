@@ -51,6 +51,7 @@ typedef struct {
   volatile bool stop;
   volatile uint32_t vita_tag;
   volatile uint32_t acked; /* highest control message acknowledged by us */
+  volatile int acks;
 } Console;
 
 static void header(uint8_t *m, uint32_t tag, uint8_t type, uint8_t flags, size_t payload) {
@@ -103,6 +104,7 @@ static void *console_thread(void *arg) {
       case DATA_ACK:
         memcpy(&tag, in + 17, 4);
         c->acked = ntohl(tag);
+        c->acks++;
         break;
       default:
         break;
@@ -148,7 +150,7 @@ static void quiet(ChiakiLogLevel level, const char *msg, void *user) {
 }
 
 static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms, bool talk,
-                bool light) {
+                bool light, bool fast) {
   Console c = {.lose_init = lose_init, .lose_cookie = lose_cookie};
   c.sock = socket(AF_INET, SOCK_DGRAM, 0);
   struct sockaddr_in here = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
@@ -169,7 +171,8 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
                                   .cb_user = &h,
                                   .protocol_version = 7,
                                   .close_socket = true,
-                                  .light_receive = light};
+                                  .light_receive = light,
+                                  .fast_resend = fast};
   static ChiakiTakion takion;
   memset(&takion, 0, sizeof(takion));
   uint64_t start = chiaki_time_now_monotonic_ms();
@@ -206,6 +209,17 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
     usleep(50000);
     assert(h.said_n == 26 && memcmp(h.said + 6, "ABCDEFGHIJKLMNOPQRST", 20) == 0);
     assert(c.acked == CONSOLE_TAG + 26);
+    /* VitaPlay 0.1.33, Faster resend: our ack was lost, the console repeats its message. It is
+     * acknowledged again, and not heard twice. */
+    const int acks = c.acks;
+    console_say(&c, CONSOLE_TAG + 26, 'T');
+    console_say(&c, CONSOLE_TAG + 3, 'd');
+    usleep(50000);
+    assert(h.said_n == 26 && c.acks - acks == (fast ? 2 : 0) && c.acked == CONSOLE_TAG + 26);
+    assert(takion.repeats_acked == (fast ? 2u : 0u));
+    console_say(&c, CONSOLE_TAG + 27, 'U');
+    usleep(50000);
+    assert(h.said_n == 27 && c.acked == CONSOLE_TAG + 27);
   }
 
   ChiakiTakion *late = &takion;
@@ -222,10 +236,10 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
 }
 
 int main(void) {
-  run(0, 0, 0, 300, true, false);
-  run(0, 0, 0, 300, true, true); /* Light reception */
-  run(1, 0, 450, 1200, false, true);
-  run(3, 1, 1900, 3200, false, false);
+  run(0, 0, 0, 300, true, false, false);
+  run(0, 0, 0, 300, true, true, true); /* Light reception, Faster resend */
+  run(1, 0, 450, 1200, false, true, false);
+  run(3, 1, 1900, 3200, false, false, false);
   printf("takion link tests: OK\n");
   return 0;
 }

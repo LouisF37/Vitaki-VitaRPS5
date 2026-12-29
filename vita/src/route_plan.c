@@ -148,6 +148,21 @@ static int hex_value(char c) {
   return -1;
 }
 
+bool route_probe_has_name(const char *text, size_t size, const char *name) {
+  static const char HOST_NAME[] = "host-name:";
+  const size_t key_len = sizeof(HOST_NAME) - 1, name_len = name ? strlen(name) : 0;
+  if (!text || name_len == 0)
+    return false;
+  for (size_t i = 0; i + key_len + name_len <= size; i++) {
+    if ((i > 0 && text[i - 1] != '\n') || memcmp(text + i, HOST_NAME, key_len) != 0)
+      continue;
+    const size_t end = i + key_len + name_len;
+    return memcmp(text + i + key_len, name, name_len) == 0 &&
+           (end == size || text[end] == '\n' || text[end] == '\r' || text[end] == '\0');
+  }
+  return false;
+}
+
 RouteProbeState route_probe_parse(const char *text, size_t size, unsigned char mac[6]) {
   static const char STATUS[] = "HTTP/1.1 ";
   static const char HOST_ID[] = "host-id:";
