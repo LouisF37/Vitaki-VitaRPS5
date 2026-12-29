@@ -59,6 +59,7 @@ CHIAKI_EXPORT void chiaki_frame_processor_init(ChiakiFrameProcessor *frame_proce
 	frame_processor->flushed = true;
 	frame_processor->stats_reported = true; // virgin processor: nothing to report
 	frame_processor->duplicate_units = 0;
+	frame_processor->count_repair_units = false;
 	chiaki_stream_stats_reset(&frame_processor->stream_stats);
 	/* CHIAKI_NEW uses plain malloc (not calloc), so explicitly zero the monotonic
 	 * counters that chiaki_stream_stats_reset() intentionally leaves untouched. */
@@ -168,6 +169,11 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_frame_processor_alloc_frame(ChiakiFrameProc
 	memset(frame_processor->frame_buf, 0, frame_buf_size_required + CHIAKI_VIDEO_BUFFER_PADDING_SIZE);
 
 	return CHIAKI_ERR_SUCCESS;
+}
+
+CHIAKI_EXPORT bool chiaki_frame_processor_has_unit(const ChiakiFrameProcessor *frame_processor, unsigned int index)
+{
+	return index < frame_processor->unit_slots_size && frame_processor->unit_slots[index].data_size != 0;
 }
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_frame_processor_put_unit(ChiakiFrameProcessor *frame_processor, ChiakiTakionAVPacket *packet)
@@ -288,7 +294,8 @@ CHIAKI_EXPORT void chiaki_frame_processor_report_frame_stats(ChiakiFrameProcesso
 #ifdef VITARPS5_CONGESTION_PARITY_INCLUSIVE_RECEIVED
 	uint64_t received_bonus = frame_processor->units_fec_received;
 #else
-	uint64_t received_bonus = 0;
+	// VitaPlay 0.1.33 (streaming.md 19.5): the same at run time, an option off by default.
+	uint64_t received_bonus = frame_processor->count_repair_units ? frame_processor->units_fec_received : 0;
 #endif
 
 	if(outcome == CHIAKI_FRAME_OUTCOME_FEC_RECOVERED)

@@ -18,6 +18,7 @@ typedef struct chiaki_packet_stats_t
 	uint64_t gen_received;
 	uint64_t gen_lost;
 	uint64_t gen_recovered;
+	uint32_t resets; // VitaPlay 0.1.33: resets so far, so the number of the report being filled
 
 	// For sequential packets, i.e. where packets are identified by a sequence number
 	ChiakiSeqNum16 seq_min; // sequence number that was max at the last reset
@@ -29,6 +30,11 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_packet_stats_init(ChiakiPacketStats *stats)
 CHIAKI_EXPORT void chiaki_packet_stats_fini(ChiakiPacketStats *stats);
 CHIAKI_EXPORT void chiaki_packet_stats_reset(ChiakiPacketStats *stats);
 CHIAKI_EXPORT void chiaki_packet_stats_push_generation(ChiakiPacketStats *stats, uint64_t received, uint64_t lost, uint64_t recovered);
+/** VitaPlay 0.1.33 (streaming.md 19.5): the number of the report being filled. */
+CHIAKI_EXPORT uint32_t chiaki_packet_stats_report(ChiakiPacketStats *stats);
+/** A unit counted as missing in @report came after all. It leaves the lost total for the received
+ * one, or with @recovered only the recovered total. False when that report has left. */
+CHIAKI_EXPORT bool chiaki_packet_stats_take_back(ChiakiPacketStats *stats, uint32_t report, bool recovered);
 CHIAKI_EXPORT void chiaki_packet_stats_push_seq(ChiakiPacketStats *stats, ChiakiSeqNum16 seq_num);
 CHIAKI_EXPORT void chiaki_packet_stats_get(ChiakiPacketStats *stats, bool reset, uint64_t *received, uint64_t *lost, uint64_t *recovered);
 

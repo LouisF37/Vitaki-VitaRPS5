@@ -8,6 +8,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_packet_stats_init(ChiakiPacketStats *stats)
 	stats->gen_received = 0;
 	stats->gen_lost = 0;
 	stats->gen_recovered = 0;
+	stats->resets = 0;
 	stats->seq_min = 0;
 	stats->seq_max = 0;
 	stats->seq_received = 0;
@@ -26,6 +27,7 @@ static void reset_stats(ChiakiPacketStats *stats)
 	stats->gen_recovered = 0;
 	stats->seq_min = stats->seq_max;
 	stats->seq_received = 0;
+	stats->resets++;
 }
 
 CHIAKI_EXPORT void chiaki_packet_stats_reset(ChiakiPacketStats *stats)
@@ -42,6 +44,36 @@ CHIAKI_EXPORT void chiaki_packet_stats_push_generation(ChiakiPacketStats *stats,
 	stats->gen_lost += lost;
 	stats->gen_recovered += recovered;
 	chiaki_mutex_unlock(&stats->mutex);
+}
+
+CHIAKI_EXPORT uint32_t chiaki_packet_stats_report(ChiakiPacketStats *stats)
+{
+	chiaki_mutex_lock(&stats->mutex);
+	uint32_t report = stats->resets;
+	chiaki_mutex_unlock(&stats->mutex);
+	return report;
+}
+
+CHIAKI_EXPORT bool chiaki_packet_stats_take_back(ChiakiPacketStats *stats, uint32_t report, bool recovered)
+{
+	bool taken = false;
+	chiaki_mutex_lock(&stats->mutex);
+	if(report == stats->resets)
+	{
+		if(recovered && stats->gen_recovered > 0)
+		{
+			stats->gen_recovered--; // already among the received ones
+			taken = true;
+		}
+		else if(!recovered && stats->gen_lost > 0)
+		{
+			stats->gen_lost--;
+			stats->gen_received++;
+			taken = true;
+		}
+	}
+	chiaki_mutex_unlock(&stats->mutex);
+	return taken;
 }
 
 CHIAKI_EXPORT void chiaki_packet_stats_push_seq(ChiakiPacketStats *stats, ChiakiSeqNum16 seq_num)

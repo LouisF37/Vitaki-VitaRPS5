@@ -299,6 +299,15 @@ error:
 	return err;
 }
 
+#if CHIAKI_CAN_USE_HOLEPUNCH
+CHIAKI_EXPORT ChiakiHolepunchSession chiaki_session_take_holepunch(ChiakiSession *session)
+{
+	ChiakiHolepunchSession taken = session->holepunch_session;
+	session->holepunch_session = NULL;
+	return taken;
+}
+#endif
+
 CHIAKI_EXPORT void chiaki_session_fini(ChiakiSession *session)
 {
 	if(!session)

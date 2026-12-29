@@ -49,6 +49,7 @@ typedef struct chiaki_frame_processor_t
 	bool stats_reported; // whether packet stats for the current frame have already been reported, to avoid double-reporting.
 	ChiakiStreamStats stream_stats;
 	uint32_t duplicate_units; // VitaPlay: identical units received again since the start (monotonic)
+	bool count_repair_units; // VitaPlay 0.1.33 (streaming.md 19.5): the repair units that came are in the received total
 } ChiakiFrameProcessor;
 
 typedef enum chiaki_frame_flush_result_t {
@@ -78,6 +79,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_frame_processor_put_unit(ChiakiFrameProcess
  * MUST NOT be used after the next call to this frame processor!
  */
 CHIAKI_EXPORT ChiakiFrameProcessorFlushResult chiaki_frame_processor_flush(ChiakiFrameProcessor *frame_processor, uint8_t **frame, size_t *frame_size);
+
+/** VitaPlay 0.1.33: whether unit @index of the current picture came. */
+CHIAKI_EXPORT bool chiaki_frame_processor_has_unit(const ChiakiFrameProcessor *frame_processor, unsigned int index);
 
 static inline bool chiaki_frame_processor_flush_possible(ChiakiFrameProcessor *frame_processor)
 {

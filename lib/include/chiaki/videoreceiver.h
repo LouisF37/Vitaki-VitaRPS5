@@ -8,6 +8,7 @@
 #include "video.h"
 #include "takion.h"
 #include "frameprocessor.h"
+#include "lateunits.h"
 #include "bitstream.h"
 
 #ifdef __cplusplus
@@ -25,6 +26,9 @@ extern "C" {
 // for them) live with the sampling code in lib/src/videoreceiver_gap.h -- only
 // the count needs to be here, to size gap_hist[] below.
 #define CHIAKI_VIDEO_GAP_HIST_BUCKETS 9
+
+/** VitaPlay 0.1.33: units of a picture whose number of blocks is kept for PIPE/BLOCKS. */
+#define CHIAKI_VIDEO_UNIT_BLOCKS 32
 
 typedef struct chiaki_video_receiver_t
 {
@@ -175,6 +179,15 @@ typedef struct chiaki_video_receiver_t
 	uint16_t extend_start;
 	uint64_t extend_since_ms;            // when the extension started; it stops after 3 s
 	uint32_t extend_win_sent;
+	// --- VitaPlay 0.1.33 (docs/design/streaming.md 19), receive thread only ---
+	ChiakiLateUnits late_units;          // 19.5: units counted as missing, taken back when they come
+	uint32_t late_units_total;           // since the start
+	bool extend_repeated;                // 19.8: the damage was already reported again
+	uint64_t damage_since_ms;            // 19.9: first damage not repaired yet, 0 for none
+	uint16_t damage_start;               // its first missing picture
+	uint32_t damage_total;               // damaged pictures since the start (read in the app's video callback)
+	uint16_t unit_blocks[CHIAKI_VIDEO_UNIT_BLOCKS]; // the 16x16 blocks each unit of the current picture says it holds
+	uint64_t unit_blocks_log_ms;
 } ChiakiVideoReceiver;
 
 CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receiver, struct chiaki_session_t *session, ChiakiPacketStats *packet_stats);

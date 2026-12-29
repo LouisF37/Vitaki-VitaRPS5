@@ -27,6 +27,7 @@ set(HEADER_FILES
 		include/chiaki/discovery.h
 		include/chiaki/congestioncontrol.h
 		include/chiaki/lossfilter.h
+		include/chiaki/lateunits.h
 		include/chiaki/stoppipe.h
 		include/chiaki/reorderqueue.h
 		include/chiaki/discoveryservice.h
@@ -77,6 +78,7 @@ set(SOURCE_FILES
 		src/discovery.c
 		src/congestioncontrol.c
 		src/lossfilter.c
+		src/lateunits.c
 		src/stoppipe.c
 		src/reorderqueue.c
 		src/discoveryservice.c

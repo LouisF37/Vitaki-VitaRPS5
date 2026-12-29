@@ -44,6 +44,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_init(ChiakiTakionSendBuf
 	send_buffer->packets_count = 0;
 
 	send_buffer->should_stop = false;
+	send_buffer->pushed = false;
 	send_buffer->ack_rtt_lock = 0;
 	memset(&send_buffer->ack_rtt, 0, sizeof(send_buffer->ack_rtt));
 	send_buffer->resends = 0;
@@ -131,7 +132,12 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_push(ChiakiTakionSendBuf
 
 	CHIAKI_LOGV(send_buffer->log, "Pushed seq num %#llx into Takion Send Buffer", (unsigned long long)seq_num);
 
-	if(send_buffer->packets_count == 1)
+	// VitaPlay 0.1.33 (docs/design/streaming.md 19.10): the thread sleeps until the time worked out for
+	// the packets it knew, up to 200 ms; a new one is due after 50 ms on a short link.
+	const bool fast = send_buffer->takion && send_buffer->takion->fast_resend;
+	if(fast)
+		send_buffer->pushed = true;
+	if(send_buffer->packets_count == 1 || fast)
 	{
 		// buffer was empty before, so it will sleep without timeout => WAKE UP!!
 		chiaki_cond_signal(&send_buffer->cond);
@@ -280,7 +286,7 @@ static void takion_send_buffer_resend(ChiakiTakionSendBuffer *send_buffer);
 static bool takion_send_buffer_check_pred_packets(void *user)
 {
 	ChiakiTakionSendBuffer *send_buffer = user;
-	return send_buffer->should_stop;
+	return send_buffer->should_stop || send_buffer->pushed;
 }
 
 static bool takion_send_buffer_check_pred_no_packets(void *user)
@@ -310,6 +316,7 @@ static void *takion_send_buffer_thread_func(void *user)
 		if(send_buffer->should_stop)
 			break;
 
+		send_buffer->pushed = false;
 		takion_send_buffer_resend(send_buffer);
 	}
 	chiaki_mutex_unlock(&send_buffer->mutex);

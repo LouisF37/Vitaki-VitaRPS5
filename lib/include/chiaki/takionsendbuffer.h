@@ -47,6 +47,7 @@ typedef struct chiaki_takion_send_buffer_t
 	ChiakiMutex mutex;
 	ChiakiCond cond;
 	bool should_stop;
+	bool pushed; // VitaPlay 0.1.33: with fast_resend, a packet came: the wait is worked out again
 	ChiakiThread thread;
 
 	// VitaPlay: see ChiakiTakionAckRtt. ack_rtt_lock is odd while ack_rtt is written.

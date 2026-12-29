@@ -116,6 +116,7 @@ typedef struct chiaki_takion_connect_info_t
 	uint8_t protocol_version;
 	bool close_socket; // close socket when finishing takion
 	bool light_receive; // VitaPlay 0.1.32: see ChiakiTakion.light_receive
+	bool fast_resend; // VitaPlay 0.1.33: see ChiakiTakion.fast_resend
 } ChiakiTakionConnectInfo;
 
 /** Fixed-point scale of ChiakiTakionRecvbufWindow.drained_avg_x100 (two decimals). */
@@ -232,6 +233,13 @@ typedef struct chiaki_takion_t
 
 	/** Packets that already wait are read with one non-blocking recv() instead of select() and recv(). */
 	bool light_receive;
+
+	/**
+	 * VitaPlay 0.1.33 (docs/design/streaming.md 19.10): a message sent while others wait for their ack
+	 * gets its own resend time at once, and a message the other side repeats is acked again at once.
+	 */
+	bool fast_resend;
+	uint32_t repeats_acked; // since the start, receive thread
 
 	/**
 	 * Drop counters for the CONTROL-channel reorder queue (takion->data_queue).

@@ -375,6 +375,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	takion->postponed_packets_count = 0;
 	takion->enable_dualsense = info->enable_dualsense;
 	takion->light_receive = info->light_receive;
+	takion->fast_resend = info->fast_resend;
+	takion->repeats_acked = 0;
 
 	CHIAKI_LOGI(takion->log, "Takion connecting (version %u)", (unsigned int)info->protocol_version);
 	bool mac_dontfrag = true;
@@ -2632,6 +2634,19 @@ static void takion_handle_packet_message_data(ChiakiTakion *takion, uint8_t *pac
 	{
 		CHIAKI_LOGE(takion->log, "Takion received data with a size less than the header size");
 		return;
+	}
+
+	/* VitaPlay 0.1.33 (streaming.md 19.10): a message read already comes again when our ack was lost.
+	 * It used to be dropped without a word, so it came again and again until a newer message. */
+	if(takion->fast_resend)
+	{
+		const ChiakiSeqNum32 begin = (ChiakiSeqNum32)chiaki_reorder_queue_begin_seq(&takion->data_queue);
+		if(chiaki_seq_num_32_lt(ntohl(*((chiaki_unaligned_uint32_t *)(payload + 0))), begin))
+		{
+			takion->repeats_acked++;
+			chiaki_takion_send_message_data_ack(takion, begin - 1);
+			return;
+		}
 	}
 
 	entry = malloc(sizeof(TakionDataPacketEntry));

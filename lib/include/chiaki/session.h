@@ -296,11 +296,26 @@ typedef struct chiaki_session_t
 	/* VitaPlay 0.1.32 (docs/design/streaming.md 18): same rules. */
 	volatile bool light_receive;         // 18.1: packets that wait are read without select(); read when the stream connects
 	volatile bool buttons_first;         // 18.2: a press leaves before the sticks that moved with it
+	/* VitaPlay 0.1.33 (docs/design/streaming.md 19): same rules. */
+	volatile bool exact_loss_count;      // 19.5: a unit that comes before the report is not lost; repair units count as received
+	volatile bool quiet_heartbeat;       // 19.6: with a PS5 that speaks, no heartbeat of ours besides the answers
+	volatile bool patient_key_request;   // 19.7: 1.3 s, not 1, before a full picture is asked for again
+	volatile bool early_damage_report;   // 19.8: the first repeat of the damage report after 0.2 s, not 0.5
+	volatile bool damage_report_only;    // 19.9: no full picture asked for in the first second of a damage
+	volatile bool fast_message_resend;   // 19.10: read when the stream connects, see ChiakiTakion.fast_resend
 	bool started_early;                  // VitaPlay 0.1.31: this session went on without waiting for the id
 } ChiakiSession;
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_init(ChiakiSession *session, ChiakiConnectInfo *connect_info, ChiakiLog *log);
 CHIAKI_EXPORT void chiaki_session_fini(ChiakiSession *session);
+#if CHIAKI_CAN_USE_HOLEPUNCH
+/**
+ * VitaPlay 0.1.33: before chiaki_session_fini(), takes away the PlayStation session, NULL when there
+ * is none. The caller ends it with chiaki_holepunch_session_fini(), which waits for Sony's servers
+ * (1 s measured, up to 13), on a thread that can wait.
+ */
+CHIAKI_EXPORT ChiakiHolepunchSession chiaki_session_take_holepunch(ChiakiSession *session);
+#endif
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_start(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_stop(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_join(ChiakiSession *session);

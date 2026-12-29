@@ -43,6 +43,9 @@ typedef enum {
 #define CHIAKI_CONSOLE_INFO_SEEN_UPSTREAM_LOSS (1u << 2)
 #define CHIAKI_CONSOLE_INFO_SEEN_LOSS (1u << 3)
 
+/** Our own heartbeat, once a second. */
+#define CHIAKI_HEARTBEAT_INTERVAL_MS 1000u
+
 /**
  * PIPE/CONSOLE (#413, docs/design/streaming.md section 9.4): what the console tells us in
  * control messages. Written only by the Takion receive thread, always between two increments of
@@ -53,6 +56,7 @@ typedef enum {
 typedef struct chiaki_console_info_t
 {
 	uint32_t quality_msgs;      // CONNECTIONQUALITY messages received
+	uint64_t quality_last_ms;   // VitaPlay 0.1.33: monotonic ms of the last one
 	uint32_t quality_rtt_msgs;  // of those, how many carried an rtt
 	uint32_t quality_seen;      // CHIAKI_CONSOLE_INFO_SEEN_* bits
 	double rtt;                 // latest rtt the console sent (unit unverified); valid if quality_rtt_msgs > 0
@@ -79,6 +83,8 @@ typedef struct chiaki_console_info_t
 	uint32_t hb_reply_fail;     // answers whose send failed
 	// Monotonic ms of the latest arrivals, newest at (hb_rx - 1) % CHIAKI_CONSOLE_INFO_HB_RING.
 	uint64_t hb_rx_ms_ring[CHIAKI_CONSOLE_INFO_HB_RING];
+	// VitaPlay 0.1.33: how long each of our answers took to leave (us), 0 without an answer.
+	uint32_t hb_reply_us_ring[CHIAKI_CONSOLE_INFO_HB_RING];
 } ChiakiConsoleInfo;
 
 typedef struct chiaki_stream_connection_t
@@ -210,7 +216,16 @@ typedef struct chiaki_stream_connection_t
 	// aligned word; the UI thread reads them without a lock for the log, a torn pair is harmless.
 	volatile uint32_t hb_own_sent;
 	volatile uint32_t hb_own_last_ms;  // monotonic ms, low 32 bits
+	volatile uint32_t hb_console_last_ms; // VitaPlay 0.1.33: the console's last heartbeat, same clock
 } ChiakiStreamConnection;
+
+/** VitaPlay 0.1.33 (docs/design/streaming.md 19.6): with quiet_heartbeat, ours leaves only when the
+ * console has been silent for more than a second, and then once a second. Pure. */
+static inline bool chiaki_heartbeat_own_due(uint32_t now_ms, uint32_t console_last_ms, uint32_t own_last_ms)
+{
+	return now_ms - console_last_ms > CHIAKI_HEARTBEAT_INTERVAL_MS
+		&& now_ms - own_last_ms >= CHIAKI_HEARTBEAT_INTERVAL_MS;
+}
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnection *stream_connection, ChiakiSession *session);
 CHIAKI_EXPORT void chiaki_stream_connection_fini(ChiakiStreamConnection *stream_connection);

@@ -32,7 +32,10 @@
 
 #define EXPECT_TIMEOUT_MS 5000
 
-#define HEARTBEAT_INTERVAL_MS 1000
+#define HEARTBEAT_INTERVAL_MS CHIAKI_HEARTBEAT_INTERVAL_MS
+// VitaPlay 0.1.33 (docs/design/streaming.md 19.6), with quiet_heartbeat: how often the silence of the
+// console is looked at.
+#define HEARTBEAT_QUIET_CHECK_MS 250
 #define STREAM_CONNECTION_MAGIC 0x53434E58u
 
 // Bounded wait for the PS5 to ack our DISCONNECT message before closing Takion.
@@ -65,6 +68,13 @@ static void stream_connection_takion_data_expect_bang(ChiakiStreamConnection *st
 static void stream_connection_takion_data_expect_streaminfo(ChiakiStreamConnection *stream_connection, uint8_t *buf, size_t buf_size);
 static ChiakiErrorCode stream_connection_send_streaminfo_ack(ChiakiStreamConnection *stream_connection);
 static void stream_connection_takion_av(ChiakiStreamConnection *stream_connection, ChiakiTakionAVPacket *packet);
+/** VitaPlay 0.1.33 (streaming.md 19.6): a PS5 speaks about five times a second; the official app only
+ * answers it. A PS4 keeps our heartbeat once a second. */
+static bool heartbeat_quiet(const ChiakiSession *session)
+{
+	return session->quiet_heartbeat && chiaki_target_is_ps5(session->target);
+}
+
 static ChiakiErrorCode stream_connection_send_heartbeat(ChiakiStreamConnection *stream_connection);
 static bool stream_connection_validate_magic(ChiakiStreamConnection *stream_connection, const char *caller);
 
@@ -125,6 +135,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_init(ChiakiStreamConnecti
 	stream_connection->av_last_corrupt_end = 0;
 	stream_connection->console_info_lock = 0;
 	memset(&stream_connection->console_info, 0, sizeof(stream_connection->console_info));
+	stream_connection->hb_own_sent = 0;
+	stream_connection->hb_own_last_ms = 0;
+	stream_connection->hb_console_last_ms = 0;
 
 	return CHIAKI_ERR_SUCCESS;
 
@@ -226,6 +239,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	takion_info.enable_dualsense = session->connect_info.enable_dualsense;
 	takion_info.protocol_version = chiaki_target_is_ps5(session->target) ? 12 : 9;
 	takion_info.light_receive = session->light_receive;
+	takion_info.fast_resend = session->fast_message_resend;
 
 	takion_info.cb = stream_connection_takion_cb;
 	takion_info.cb_user = stream_connection;
@@ -432,9 +446,14 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 
 	while(true)
 	{
-		err = chiaki_cond_timedwait_pred(&stream_connection->state_cond, &stream_connection->state_mutex, HEARTBEAT_INTERVAL_MS, state_finished_cond_check, stream_connection);
+		const bool quiet = heartbeat_quiet(session);
+		err = chiaki_cond_timedwait_pred(&stream_connection->state_cond, &stream_connection->state_mutex,
+			quiet ? HEARTBEAT_QUIET_CHECK_MS : HEARTBEAT_INTERVAL_MS, state_finished_cond_check, stream_connection);
 		if(err != CHIAKI_ERR_TIMEOUT)
 			break;
+		if(quiet && !chiaki_heartbeat_own_due((uint32_t)chiaki_time_now_monotonic_ms(),
+				stream_connection->hb_console_last_ms, stream_connection->hb_own_last_ms))
+			continue;
 
 		err = stream_connection_send_heartbeat(stream_connection);
 		if(err != CHIAKI_ERR_SUCCESS)
@@ -722,10 +741,12 @@ static void stream_connection_takion_data_handle_disconnect(ChiakiStreamConnecti
  */
 static void stream_connection_note_connection_quality(ChiakiStreamConnection *stream_connection, const tkproto_ConnectionQualityPayload *q)
 {
+	const uint64_t now_ms = chiaki_time_now_monotonic_ms();
 	ChiakiConsoleInfo *info = &stream_connection->console_info;
 	stream_connection->console_info_lock++;
 	__sync_synchronize();
 	info->quality_msgs++;
+	info->quality_last_ms = now_ms;
 	if(q->has_rtt)
 	{
 		info->rtt = q->rtt;
@@ -854,16 +875,24 @@ static void stream_connection_note_ignored(ChiakiStreamConnection *stream_connec
  */
 static void stream_connection_handle_console_heartbeat(ChiakiStreamConnection *stream_connection, uint8_t *buf, size_t buf_size)
 {
-	uint64_t now_ms = chiaki_time_now_monotonic_ms();
-	bool reply = stream_connection->session && stream_connection->session->heartbeat_reply;
+	const uint64_t now_us = chiaki_time_now_monotonic_us();
+	const uint64_t now_ms = now_us / 1000;
+	stream_connection->hb_console_last_ms = (uint32_t)now_ms;
+	bool reply = stream_connection->session
+		&& (stream_connection->session->heartbeat_reply || heartbeat_quiet(stream_connection->session));
 	bool reply_ok = false;
+	uint32_t reply_us = 0;
 	if(reply)
+	{
 		reply_ok = stream_connection_send_heartbeat(stream_connection) == CHIAKI_ERR_SUCCESS;
+		reply_us = (uint32_t)(chiaki_time_now_monotonic_us() - now_us);
+	}
 	stream_connection_note_ignored(stream_connection, tkproto_TakionMessage_PayloadType_HEARTBEAT, buf, buf_size);
 	ChiakiConsoleInfo *info = &stream_connection->console_info;
 	stream_connection->console_info_lock++;
 	__sync_synchronize();
 	info->hb_rx_ms_ring[info->hb_rx % CHIAKI_CONSOLE_INFO_HB_RING] = now_ms;
+	info->hb_reply_us_ring[info->hb_rx % CHIAKI_CONSOLE_INFO_HB_RING] = reply_us;
 	info->hb_rx++;
 	if(reply)
 	{

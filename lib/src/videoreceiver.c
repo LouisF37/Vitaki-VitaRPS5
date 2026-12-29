@@ -4,6 +4,7 @@
 #include <chiaki/session.h>
 #include <chiaki/time.h>
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "videoreceiver_gap.h"
@@ -50,6 +51,14 @@ static void drop_unallocated_frame(ChiakiVideoReceiver *video_receiver, uint64_t
 #define VIDEO_CORRUPT_REPORT_GROWTH_BYPASS_SPAN 32
 #define IDR_REQUEST_COOLDOWN_MS 100
 #define IDR_REQUEST_TIMEOUT_MS 1000
+// VitaPlay 0.1.33 (docs/design/streaming.md 19.7): the PS5 answers a request 1.07 to 1.14 s after it
+// (1 712 losses), so asking again at 1 s brings a second full picture for nothing.
+#define IDR_REQUEST_TIMEOUT_PATIENT_MS 1300
+// 19.8: the first repeat of the damage report with early_damage_report.
+#define VIDEO_CORRUPT_REPORT_EARLY_MS 200
+// 19.9: with damage_report_only, no I slice this long after a damage: ask for a full picture.
+#define REPORT_ONLY_FALLBACK_MS 1000
+#define UNIT_BLOCKS_LOG_MS 10000 // one picture's blocks, PIPE/BLOCKS
 #define CASCADE_SKIP_THRESHOLD 3
 
 // --- D5: console->Vita video delivery-pattern probe (GH #251) --------------
@@ -188,7 +197,7 @@ static uint32_t video_receiver_clamp_fps(unsigned int max_fps)
 //   start value will never be offered again) rather than routinely
 //   re-reported -- see the call sites in chiaki_video_receiver_av_packet()
 //   and chiaki_video_receiver_flush_frame() for why each needs this.
-static ChiakiVideoCorruptReportDisposition report_corrupt_frame_range(ChiakiVideoReceiver *video_receiver, ChiakiSeqNum16 start, ChiakiSeqNum16 end, const char *reason, uint64_t now_ms, bool bypass_cooldown)
+static ChiakiVideoCorruptReportDisposition report_corrupt_frame_range_after(ChiakiVideoReceiver *video_receiver, ChiakiSeqNum16 start, ChiakiSeqNum16 end, const char *reason, uint64_t now_ms, bool bypass_cooldown, uint32_t cooldown_ms)
 {
 	uint32_t span = chiaki_seq16_span(start, end);
 	ChiakiVideoCorruptReportDisposition disposition = chiaki_video_corrupt_report_classify(
@@ -196,7 +205,7 @@ static ChiakiVideoCorruptReportDisposition report_corrupt_frame_range(ChiakiVide
 		(ChiakiSeqNum16)video_receiver->last_reported_corrupt_end,
 		video_receiver->last_reported_corrupt_at_ms,
 		start, end, now_ms, bypass_cooldown,
-		VIDEO_CORRUPT_REPORT_COOLDOWN_MS,
+		cooldown_ms,
 		VIDEO_CORRUPT_REPORT_GROWTH_BYPASS_SPAN,
 		VIDEO_SPAN_SANITY_MAX);
 	if(disposition != CHIAKI_VIDEO_CORRUPT_REPORT_EMIT)
@@ -223,6 +232,12 @@ static ChiakiVideoCorruptReportDisposition report_corrupt_frame_range(ChiakiVide
 	video_receiver->last_reported_corrupt_end = end;
 	video_receiver->last_reported_corrupt_at_ms = now_ms;
 	return CHIAKI_VIDEO_CORRUPT_REPORT_EMIT;
+}
+
+static ChiakiVideoCorruptReportDisposition report_corrupt_frame_range(ChiakiVideoReceiver *video_receiver, ChiakiSeqNum16 start, ChiakiSeqNum16 end, const char *reason, uint64_t now_ms, bool bypass_cooldown)
+{
+	return report_corrupt_frame_range_after(video_receiver, start, end, reason, now_ms, bypass_cooldown,
+		VIDEO_CORRUPT_REPORT_COOLDOWN_MS);
 }
 
 static void flush_pending_gap_report(ChiakiVideoReceiver *video_receiver, uint64_t now_ms, bool force)
@@ -263,10 +278,24 @@ static void flush_pending_gap_report(ChiakiVideoReceiver *video_receiver, uint64
 
 static void video_receiver_maybe_request_idr(ChiakiVideoReceiver *video_receiver, uint64_t now_ms, const char *reason)
 {
+	// VitaPlay 0.1.33 (streaming.md 19.9): the damage report alone first, as chiaki-ng does by default
+	// since April 2026; a full picture is asked for only when nothing repaired the damage in a second.
+	if(video_receiver->session->damage_report_only && !video_receiver->idr_request_pending)
+	{
+		if(video_receiver->damage_since_ms == 0)
+		{
+			video_receiver->damage_since_ms = now_ms;
+			video_receiver->damage_start = (uint16_t)(video_receiver->frame_index_prev_complete + 1);
+		}
+		if(now_ms - video_receiver->damage_since_ms < REPORT_ONLY_FALLBACK_MS)
+			return;
+	}
+	const uint64_t timeout_ms = video_receiver->session->patient_key_request
+		? IDR_REQUEST_TIMEOUT_PATIENT_MS : IDR_REQUEST_TIMEOUT_MS;
 	if(video_receiver->idr_request_pending)
 	{
 		uint64_t idr_age_ms = now_ms - video_receiver->idr_request_start_ms;
-		if(idr_age_ms > IDR_REQUEST_TIMEOUT_MS)
+		if(idr_age_ms > timeout_ms)
 		{
 			CHIAKI_LOGW(video_receiver->log,
 				"IDR request timed out after %llu ms (%s), clearing pending state",
@@ -401,6 +430,14 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 	video_receiver->late_win_held_max = 0;
 	video_receiver->late_win_wait_max_ms = 0;
 	video_receiver->late_total_waits = 0;
+	chiaki_late_units_reset(&video_receiver->late_units);
+	video_receiver->late_units_total = 0;
+	video_receiver->extend_repeated = false;
+	video_receiver->damage_since_ms = 0;
+	video_receiver->damage_total = 0;
+	video_receiver->damage_start = 0;
+	memset(video_receiver->unit_blocks, 0, sizeof(video_receiver->unit_blocks));
+	video_receiver->unit_blocks_log_ms = 0;
 	video_receiver->late_total_saved = 0;
 	video_receiver->late_total_gave_up = 0;
 	video_receiver->cur_frame_qp = -1;
@@ -444,6 +481,9 @@ CHIAKI_EXPORT void chiaki_video_receiver_fini(ChiakiVideoReceiver *video_receive
 		CHIAKI_LOGI(video_receiver->log, "PIPE/LATEWAIT totals waits=%u saved=%u gave_up=%u",
 			video_receiver->late_total_waits, video_receiver->late_total_saved,
 			video_receiver->late_total_gave_up);
+	if(video_receiver->damage_total > 0)
+		CHIAKI_LOGI(video_receiver->log, "PIPE/DAMAGE totals damaged=%u late_units_taken_back=%u",
+			video_receiver->damage_total, video_receiver->late_units_total);
 	free(video_receiver->late_slots);
 	free(video_receiver->late_pkts);
 	free(video_receiver->late_arrival_ms);
@@ -517,6 +557,7 @@ static void late_hold(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket 
 
 static void video_receiver_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms);
 static void late_wait_packet(ChiakiVideoReceiver *video_receiver, ChiakiTakionAVPacket *packet, uint64_t now_ms);
+static void late_units_packet(ChiakiVideoReceiver *video_receiver, const ChiakiTakionAVPacket *packet, bool current);
 
 /* Ends the wait: the current frame is flushed if it is still open (FEC then
  * tries what it has, as without the wait), then the held packets go through in
@@ -626,6 +667,7 @@ static void video_receiver_packet(ChiakiVideoReceiver *video_receiver, ChiakiTak
 	{
 		CHIAKI_LOGW(video_receiver->log, "Video Receiver received old frame packet");
 		video_receiver->old_frame_rejects_window++;
+		late_units_packet(video_receiver, packet, false);
 		return;
 	}
 
@@ -842,6 +884,10 @@ static void video_receiver_packet(ChiakiVideoReceiver *video_receiver, ChiakiTak
 	if(video_receiver->cur_frame_alloc_failed)
 		return;
 
+	if(packet->unit_index < CHIAKI_VIDEO_UNIT_BLOCKS)
+		video_receiver->unit_blocks[packet->unit_index] = packet->word_at_0x18;
+	if(video_receiver->frame_processor.stats_reported)
+		late_units_packet(video_receiver, packet, true); // its picture went on without it
 	chiaki_frame_processor_put_unit(&video_receiver->frame_processor, packet);
 	if(packet->units_in_frame_total > 0 &&
 		packet->unit_index == packet->units_in_frame_total - 1)
@@ -888,6 +934,7 @@ static void extend_begin(ChiakiVideoReceiver *video_receiver, ChiakiSeqNum16 sta
 		|| !video_receiver->session->connect_info.submit_on_missing_ref)
 		return;
 	video_receiver->extend_active = true;
+	video_receiver->extend_repeated = false;
 	video_receiver->extend_start = (uint16_t)start;
 	video_receiver->extend_since_ms = now_ms;
 }
@@ -905,17 +952,91 @@ static void extend_tick(ChiakiVideoReceiver *video_receiver, uint64_t now_ms)
 	ChiakiSeqNum16 end = (ChiakiSeqNum16)video_receiver->frame_index_cur;
 	if(!chiaki_seq_num_16_gt(end, (ChiakiSeqNum16)video_receiver->extend_start))
 		return;
-	if(report_corrupt_frame_range(video_receiver, (ChiakiSeqNum16)video_receiver->extend_start, end,
-			"extended", now_ms, false) == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT)
+	// The first report of a damage can leave from here too: only the next one is a repeat.
+	const bool repeat = video_receiver->last_reported_corrupt_start == video_receiver->extend_start;
+	const uint32_t after_ms = video_receiver->session->early_damage_report && !video_receiver->extend_repeated
+		? VIDEO_CORRUPT_REPORT_EARLY_MS : VIDEO_CORRUPT_REPORT_COOLDOWN_MS;
+	if(report_corrupt_frame_range_after(video_receiver, (ChiakiSeqNum16)video_receiver->extend_start, end,
+			"extended", now_ms, false, after_ms) == CHIAKI_VIDEO_CORRUPT_REPORT_EMIT)
+	{
+		video_receiver->extend_repeated = repeat;
 		video_receiver->extend_win_sent++;
+	}
+}
+
+/* VitaPlay 0.1.33, Exact loss count (docs/design/streaming.md 19.5). Before the picture is put together
+ * (which fills the holes): the source units that did not come. */
+static bool late_units_missing(ChiakiVideoReceiver *video_receiver, ChiakiLateUnitsFrame *missing)
+{
+	const ChiakiFrameProcessor *processor = &video_receiver->frame_processor;
+	video_receiver->frame_processor.count_repair_units = video_receiver->session->exact_loss_count;
+	if(!video_receiver->session->exact_loss_count || processor->stats_reported
+		|| processor->units_source_received >= processor->units_source_expected)
+		return false;
+	memset(missing, 0, sizeof(*missing));
+	missing->frame_index = (ChiakiSeqNum16)video_receiver->frame_index_cur;
+	if(video_receiver->packet_stats)
+		missing->report = chiaki_packet_stats_report(video_receiver->packet_stats);
+	for(unsigned int i = 0; i < processor->units_source_expected && i < CHIAKI_LATE_UNITS_MAX; i++)
+	{
+		if(!chiaki_frame_processor_has_unit(processor, i))
+			chiaki_late_units_frame_miss(missing, i);
+	}
+	return true;
+}
+
+/* A packet of a picture already counted: when it was counted as missing, the report no longer says so.
+ * A repair unit of the @current picture is received too: a picture is put together as soon as its own
+ * units are there, before its repair units come. */
+static void late_units_packet(ChiakiVideoReceiver *video_receiver, const ChiakiTakionAVPacket *packet, bool current)
+{
+	if(!video_receiver->session->exact_loss_count || !video_receiver->packet_stats)
+		return;
+	if(current && packet->unit_index >= video_receiver->frame_processor.units_source_expected)
+	{
+		if(packet->unit_index < packet->units_in_frame_total
+			&& !chiaki_frame_processor_has_unit(&video_receiver->frame_processor, packet->unit_index))
+			chiaki_packet_stats_push_generation(video_receiver->packet_stats, 1, 0, 0);
+		return;
+	}
+	const ChiakiLateUnitsFrame *counted =
+		chiaki_late_units_arrived(&video_receiver->late_units, packet->frame_index, packet->unit_index);
+	if(counted && chiaki_packet_stats_take_back(video_receiver->packet_stats, counted->report, counted->recovered))
+		video_receiver->late_units_total++;
+}
+
+/* VitaPlay 0.1.33: each video packet carries the number of 16x16 blocks it holds (word_at_0x18). One
+ * whole picture every ten seconds, to see how the console cuts its pictures (streaming.md 19.13). */
+static void unit_blocks_log(ChiakiVideoReceiver *video_receiver, uint64_t now_ms)
+{
+	const ChiakiFrameProcessor *processor = &video_receiver->frame_processor;
+	const unsigned int units = processor->units_source_expected;
+	if(now_ms - video_receiver->unit_blocks_log_ms < UNIT_BLOCKS_LOG_MS || units == 0
+		|| units > CHIAKI_VIDEO_UNIT_BLOCKS || processor->units_source_received < units)
+		return;
+	video_receiver->unit_blocks_log_ms = now_ms;
+	char list[CHIAKI_VIDEO_UNIT_BLOCKS * 6 + 1];
+	size_t len = 0;
+	uint32_t total = 0;
+	for(unsigned int i = 0; i < units; i++)
+	{
+		len += (size_t)snprintf(list + len, sizeof(list) - len, "%s%u", i ? "," : "",
+			(unsigned int)video_receiver->unit_blocks[i]);
+		total += video_receiver->unit_blocks[i];
+	}
+	CHIAKI_LOGD(video_receiver->log, "PIPE/BLOCKS frame=%d units=%u repair=%u blocks=[%s] total=%u",
+		(int)video_receiver->frame_index_cur, units, processor->units_fec_expected, list, (unsigned int)total);
 }
 
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver)
 {
 	uint8_t *frame;
 	size_t frame_size;
+	ChiakiLateUnitsFrame missing_units;
+	const bool units_missing = late_units_missing(video_receiver, &missing_units);
 	uint64_t flush_start_ms = chiaki_time_now_monotonic_ms();
 	uint64_t assemble_ms = 0;
+	unit_blocks_log(video_receiver, flush_start_ms);
 	if(video_receiver->cur_frame_first_packet_ms > 0 &&
 		flush_start_ms >= video_receiver->cur_frame_first_packet_ms)
 	{
@@ -925,7 +1046,12 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 	// CASCADE SKIP: after 3+ consecutive missing-ref failures, skip the
 	// expensive flush+decode cycle. The frame will fail anyway (broken
 	// reference chain). Still count as lost and maintain IDR pressure.
-	if(video_receiver->consecutive_missing_ref >= CASCADE_SKIP_THRESHOLD)
+	// VitaPlay 0.1.33 (streaming.md 19.9): with the damage report alone, the repair can be a P slice
+	// drawn from a picture older than the damage. Forgetting the references here would refuse it.
+	const bool repair_expected = video_receiver->session->damage_report_only
+		&& video_receiver->damage_since_ms != 0
+		&& flush_start_ms - video_receiver->damage_since_ms < REPORT_ONLY_FALLBACK_MS;
+	if(video_receiver->consecutive_missing_ref >= CASCADE_SKIP_THRESHOLD && !repair_expected)
 	{
 		count_lost_through_cur(video_receiver);
 		video_receiver->stage_window_drops++;
@@ -946,6 +1072,8 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 		// Report once for this abandoned generation before giving up on it.
 		if(video_receiver->packet_stats)
 			chiaki_frame_processor_report_frame_stats(&video_receiver->frame_processor, CHIAKI_FRAME_OUTCOME_ABANDONED, video_receiver->packet_stats);
+		if(units_missing)
+			chiaki_late_units_note(&video_receiver->late_units, &missing_units);
 		return CHIAKI_ERR_UNKNOWN;
 	}
 
@@ -971,12 +1099,18 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 				break;
 		}
 		chiaki_frame_processor_report_frame_stats(&video_receiver->frame_processor, outcome, video_receiver->packet_stats);
+		if(units_missing)
+		{
+			missing_units.recovered = outcome == CHIAKI_FRAME_OUTCOME_FEC_RECOVERED;
+			chiaki_late_units_note(&video_receiver->late_units, &missing_units);
+		}
 	}
 
 	if(flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FAILED
 		|| flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_FAILED)
 	{
 		video_receiver->stage_window_drops++;
+		video_receiver->damage_total++;
 
 		if(flush_result == CHIAKI_FRAME_PROCESSOR_FLUSH_RESULT_FEC_FAILED)
 		{
@@ -1033,6 +1167,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			video_receiver->drift_submit_streak = 0;
 			video_receiver->cascade_reset_attempts = 0;
 			video_receiver->extend_active = false;
+			video_receiver->damage_since_ms = 0;
 
 			uint64_t islice_now_ms = chiaki_time_now_monotonic_ms();
 			uint64_t idr_age_ms = (video_receiver->idr_request_pending && islice_now_ms >= video_receiver->idr_request_start_ms)
@@ -1057,6 +1192,18 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 				video_receiver_maybe_request_idr(video_receiver, chiaki_time_now_monotonic_ms(), "pending_non_i");
 			}
 		}
+		else if(video_receiver->damage_since_ms != 0)
+		{
+			// 19.9: a P slice drawn from a picture older than the damage repairs it as an I slice does.
+			ChiakiSeqNum16 ref = video_receiver->frame_index_cur - slice.reference_frame - 1;
+			if(!video_receiver->session->damage_report_only
+				|| (slice.slice_type == CHIAKI_BITSTREAM_SLICE_P && slice.reference_frame != 0xff
+					&& chiaki_seq_num_16_lt(ref, (ChiakiSeqNum16)video_receiver->damage_start)
+					&& have_ref_frame(video_receiver, ref)))
+				video_receiver->damage_since_ms = 0;
+			else
+				video_receiver_maybe_request_idr(video_receiver, flush_start_ms, "report_alone_not_enough");
+		}
 		// P-frames fall through to the existing reference-recovery logic below.
 		// Missing refs -> try alternate reference (recovered=true) or mark succ=false.
 		// Either way the pipeline advances. Brief visual artifacts, not a blackout.
@@ -1066,6 +1213,7 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			ChiakiSeqNum16 ref_frame_index = video_receiver->frame_index_cur - slice.reference_frame - 1;
 			if(slice.reference_frame != 0xff && !have_ref_frame(video_receiver, ref_frame_index))
 			{
+				video_receiver->damage_total++;
 				for(unsigned i = slice.reference_frame + 1; i < RECEIVER_REF_SLOTS; i++)
 				{
 					ChiakiSeqNum16 ref_frame_index_new = video_receiver->frame_index_cur - i - 1;
