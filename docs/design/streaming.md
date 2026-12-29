@@ -203,7 +203,7 @@ The microphone's mute (#474) survives a recovery reconnect and nothing else does
 
 ### 8.6 RP_IN_USE outside a recovery (PR #215 path)
 
-When the console answers a plain user connect with RP_IN_USE, `arm_rp_in_use_auto_retry` (`host_quit.c:176-178`) arms one automatic retry: `rp_in_use_retry_at_us` = now + `RP_IN_USE_AUTO_RETRY_DELAY_US` (6 s, `host_quit.c:36`), or later if a cooldown is still running (`host_quit.c:266-268`). `rp_in_use_retry_used` makes it fire once. The UI loop starts it only when the screen is the main menu and no connection is in flight, and it restores the user's PSN-versus-LAN choice (`ui.c:538-553`). Inside a recovery this path is off (`!restart_context`) because the recovery logic above handles RP_IN_USE.
+When the console answers a plain user connect with RP_IN_USE, it is asked again (VitaPlay 0.1.33): every `RP_IN_USE_POLL_INTERVAL_US` = 1 s, `RP_IN_USE_POLL_MAX` = 10 times at most, by the route that was refused. `host_quit.c` counts the tries in `rp_in_use_polls`, takes the route again (`host_route_again()`) and leaves the Connecting screen up, which says that the console is still ending the last session; the UI loop starts each try as it starts the next route of a plan (`route_retry_pending`). *Cancel* stops it. By PlayStation, where a try costs far more than a second, it is one retry after 6 s. Until 0.1.32 every route had that single retry. Inside a recovery this path is off (`!restart_context`) because the recovery logic above handles RP_IN_USE.
 
 The post-stop guard applies when the user ends a stream: after a clean disconnect the console acknowledged, a new connect is blocked for `POST_STOP_GUARD_DISCONNECT_ACKED_US` = 2 s; sent but not acknowledged, or never sent after the stream was live, 8 s (`POST_STOP_GUARD_DISCONNECT_UNACKED_US`); a connect cancelled before any stream started has no guard (`host_quit.c:34-35`, `229-258`).
 
@@ -835,7 +835,7 @@ This part adds the network round trip, the delay from a button press to the pict
 
 **Why.** The Real delay row times only the Vita (first packet to screen); what a player feels is the press to the changed picture, and the press meter of section 9.1 already measures it, but only in the log and only cleanly in a quiet PS5 menu, where each press moves a tile and the next picture is much larger than the quiet ones before it.
 
-**What the player does.** Stream menu, Measure delay: the menu closes and a panel at the top centre says "Delay test 0 / 20" and "In a PS5 menu, press left or right about once a second." The same row again (it reads Running) stops the test. After 20 clear answers, or after 90 s with at least 5, the panel shows the result for 20 s: "Press to picture: N ms", the split, and "Median of N presses, min to max ms. Also in the log." With fewer than 5 it says "Delay test stopped" and why. Hidden while the stream menu is open; a reconnect ends the test.
+**What the player does.** Stream menu, Measure delay: the menu closes and a panel at the top centre says "Delay test 0 / 20" and "In a PS5 menu, press left or right about once a second." The same row again (it reads Running) stops the test. After 20 clear answers, or after 90 s with at least 5, the panel shows the result for 20 s: "Press to picture: N ms", the split, and "Median of N presses, min to max ms. Kept in Tests." (since 0.1.33 the Vita's part is split in three, 19.13) With fewer than 5 it says "Delay test stopped" and why. Hidden while the stream menu is open; a reconnect ends the test.
 
 **What counts** (`vita/src/press_measure.c`, pure, `test/press_measure_tests.c`). Only samples the press meter can vouch for: one press waiting (`waiting=1`), stages in order (`order_ok=1`), not sent during the previous move (`inburst=0`) and a known first packet; others are counted as `rejected`. The result is three medians in whole ms: the total (press sent to swap, `shown_us`), PS5 and network (press sent to the answer's first packet, `first_us`, 1 ms resolution) and the Vita (`shown_us - first_us` per sample, then the median). The press is timed when the Vita sends it, so the input thread's polling before that (a few ms) is not in it. When the round trip of 13.1 is known and smaller, the panel splits PS5 and network as "PS5 ~(first - round trip), network ~round trip": an estimate, since the two directions need not be equal and the round trip can include the console's ack time.
 
@@ -997,7 +997,7 @@ It stays 6 s, and the same one does not come back within a minute. *Alerts durin
 
 ### 16.5 Bitrates of 15 and 20 Mbit/s
 
-Two more steps of *Bitrate at home* (`VITA_LATENCY_MODE_EXTREME_15` and `_20`, `latency_mode.h`), for the squares of dark scenes. *Bitrate away* stops at 10, and its *Auto* never asks more than 10. Whether the Vita's Wi-Fi and decoder hold them, and whether the PS5 grants them, is what the test must say: `PIPE/CONSOLE` gives the bitrate it aims at.
+Two more steps of *Bitrate at home* (`VITA_LATENCY_MODE_EXTREME_15` and `_20`, `latency_mode.h`), for the squares of dark scenes. *Bitrate away* stopped at 10 until 0.1.33 (19.12), and its *Auto* never asks more than 10. Whether the Vita's Wi-Fi and decoder hold them, and whether the PS5 grants them, is what the test must say: `PIPE/CONSOLE` gives the bitrate it aims at.
 
 ### 16.6 The stream menu and the passcode
 
@@ -1025,7 +1025,7 @@ The options are on Settings > Advanced > Test options, off (or at their usual va
 
 **Why.** An A-B-A test asked the player to change an option every ten minutes and to read figures afterwards; between two trips to the menu, the game was forgotten.
 
-**What it does.** The option chosen is turned off, on, then off again, ten minutes each, by the second-by-second metrics of the UI thread. Not counted: 20 s after a change, 60 s after a connection (the console finds its bitrate); a relaunch or a break in the Wi-Fi does not start the test again. If the player changes the option himself, the test stops. For each way: median of the seconds' real delay, pictures shown a second, *uneven* seconds (more than one picture in twelve missing), freezes. On Home, once the game is over, `ui_home_notice.c` shows both ways and a verdict: a difference counts from 3 ms, 0.5 picture a second, five uneven seconds or one freeze in ten minutes (what two identical sessions in a row differ by is less). *Skip repeated pictures* shows fewer pictures on purpose, so their number is given and not judged. Four minutes each way are the least for a verdict. The option then stays as the player answers; until then it is as he had left it. `H|...|kind=auto_test` holds each step and its figures, tenths for the last three.
+**What it does** (the lengths changed in 0.1.33, see 19.13). The option chosen is turned off and on in turn, two minutes each, twelve times, by the second-by-second metrics of the UI thread. Not counted: 15 s after a change, 60 s after a connection (the console finds its bitrate); a relaunch or a break in the Wi-Fi does not start the test again. If the player changes the option himself, the test stops. For each way: median of the seconds' real delay, pictures shown a second, *uneven* seconds (more than one picture in twelve missing), freezes. On Home, once the game is over, `ui_home_notice.c` shows both ways and a verdict: a difference counts from 3 ms, 0.5 picture a second, five uneven seconds or one freeze in ten minutes (what two identical sessions in a row differ by is less). *Skip repeated pictures* shows fewer pictures on purpose, so their number is given and not judged. Four minutes each way are the least for a verdict. The option then stays as the player answers; until then it is as he had left it. `H|...|kind=auto_test` holds each step and its figures, tenths for the last three.
 
 Only options read live can be tested so: Smooth late draw, Decoder catch-up, Skip repeated pictures, Late packet wait, Picture without smoothing, Extend damage reports, Loss reports (Sustained only against every loss).
 
@@ -1082,3 +1082,112 @@ Expected: 1 ms or less for the picture, about 1 ms for a press. Too little to fe
 
 - **The block number of the key stream was cut to 32 bits** (`chiaki_gkcrypt_gen_key_stream()`), which turned negative after 32 GB in one connection, four hours at 20 Mbit/s: the pictures would very likely have been undecipherable from there. It has 64 bits now, as in the seal and in today's chiaki-ng.
 - **The Opus decoder was never freed** (`chiaki_opus_decoder_fini()`): 27 KB lost at each session. chiaki-ng had corrected it too.
+
+## 19. VitaPlay 0.1.33: the refreshes missed, a picture without the graphics chip, finer talk with the console
+
+Everything that changes the stream is a switch of Settings > Advanced > Test options, off (or at its usual value) by default. The core reads its switches from `ChiakiSession` (`exact_loss_count`, `quiet_heartbeat`, `patient_key_request`, `early_damage_report`, `damage_report_only`, `fast_message_resend`), copied by `host_apply_live_tests()` as in section 12. `H|...|kind=stream_start` gains `auto_margin`, `direct`, `picture_thread`, `low_delay`, `exact_loss`, `quiet_heartbeat`, `patient_request`, `early_damage`, `report_only`, `fast_resend` and `dark_scenes`. The session log is format 4 (19.13).
+
+### 19.1 Smooth late draw at 111 MHz, and the automatic margin (`late_draw.c`, `auto_draw_margin`)
+
+**What the logs showed.** With the graphics chip at 111 MHz, *Smooth late draw* (15.4, 16.1) made things worse: 157 pauses a minute instead of 2, 57 pictures a second instead of 60. At 222 MHz it had none of this, and took 4 ms off the delay. Two causes:
+
+- *Once a second*, the measurements of the stream (`host_metrics_update_latency()`) ran after the drawing. They take about 3 ms, 2.2 were left before the refresh: the pass then waited for the refresh after, and one refresh showed nothing new. 53 of the pauses.
+- *A drawing takes 4.3 ms* at 111 MHz without smoothing, and a swap less than half a millisecond before the refresh is not always taken. With a margin of 7 ms, too many came late. The 104 others.
+
+**What changes.** A pass now belongs to one refresh (`LateDraw`, pure, `test/late_draw_tests.c`): `vita_video_late_draw_wait()` waits for it to begin, the work of the stream (`stream_work()`, `ui.c`) comes right after, where there is time, then `vita_video_late_draw_pass()` claims the picture. When a pass ends after the next refresh has begun, that refresh is used, if enough of it is left, instead of being lost. This is a correction: it applies whenever *Smooth late draw* is on.
+
+*Draw margin* has a third value, **Automatic**: what a drawing takes, smoothed over 32, plus 4.6 ms, between 5 and 11 ms. About 7 ms at 222 MHz and 9 at 111. In replays of a 60 fps game at 111 MHz: from 113 pauses a minute to 7, and from 51 ms to 41.
+
+**How to judge it**: in `S|`, `late_missed` (swaps after the refresh they were meant for), `late_unwaited` (refreshes that would have been lost), `late_drawn`, `late_direct`, `late_margin_us` and `late_cost_us`.
+
+### 19.2 Direct display (`direct_display`, *Smooth late draw* on *Direct*)
+
+**Why.** Drawing the picture is copying it, point by point, by the graphics chip: 2 to 4 ms of margin before the refresh, and a chip that never rests. At 540p the decoder's picture is already the size of the screen, in a format the screen reads. GreenVita, a client for another console, shows its pictures so.
+
+**What it does.** With *Smooth late draw* on *Direct*, in *Smooth*, at 540p with the two-step decoder, a picture over which nothing has to be drawn is given to the screen as it is (`direct_show()`, `sceDisplaySetFrameBuf()` for the next refresh). The margin becomes 6 ms, the last call 1.5. The few rows the decoder adds under a picture of 540 rows are blackened, and the picture starts at the top of the screen, drawn or not, so that it does not move by two points between the two.
+
+- **What stays still over the game** (the statistics, the delay test) is drawn once, read back from vita2d's buffer (`direct_panels.c`) and copied into each picture by the processor, until its text changes; the overlay says so (`vitavideo_overlay_needs_drawing()`, `vitavideo_overlay_still_panels()`). The stream menu, the hints and the alerts are drawn as usual, so those pictures go through the chip.
+- **The picture on screen must not be written over.** It waits in `scan_release` until a later refresh has replaced it; hence one more texture than *Smooth* needs, taken when the stream begins and only when the option, or its automatic test, is on. The stream menu offers *Direct* only then.
+- **At the end of the stream** the screen is blackened before the textures are freed.
+- *Dark scenes* (19.11) needs the graphics chip: with it on, pictures are drawn.
+- If the screen refuses a picture, or a panel cannot be copied, the stream goes on as with *On*.
+
+**Expected, in replays**: 3 ms less than *On* with the automatic margin at 111 MHz, 1 to 2 at 222, and less battery. **Not proven**: that no picture is torn. `V|` has a last field, 1 for a picture shown so.
+
+### 19.3 Picture thread (`picture_thread`)
+
+**Why.** With the two-step decoder (11.5), one stumble at the start of a stream leaves the decoder one picture behind until the end: in nine long sessions, 93 to 100 % of the pictures came out only when the next one went in, 9 ms later than they could at 540p. *Decoder catch-up* (15.5) repairs it afterwards. Sony's own Remote Play for the Vita, as read in a public reconstruction, does not fall into it: one thread feeds the decoder, another waits for each picture.
+
+**What it does.** The decode thread only feeds; a thread of its own (`picture_thread_func()`) sleeps in the decoder's reading call, up to 20 ms at a time, and hands each picture over the moment it is out. No more than three frames are inside at once. The locks are those of 18.2: `mtx` is free while the picture is written. After 100 ms without a picture, the frames fed are given up. It replaces *Decoder catch-up* and *Faster display*'s wait while it is on. From the next stream.
+
+**How to judge it**: `DECODE/PICTURE_THREAD totals`, the decoder's stage of *Measure delay*, `pulled=2` in `D|`.
+
+### 19.4 Low delay decoder (`low_delay_decoder`)
+
+The decoder has a low delay mode that Sony's app sets (6) and no homebrew client could: the system refuses it before the configuration 2 that the two-step decoder uses, and the SDK lists its function in the wrong library. It is imported by hand (`low_delay_stub.c`: `SceVideodecLowDelayUser`, weak), and set before the decoder is made. The mode belongs to the process: turned off, the next stream sets it back. `DECODE/SETUP low delay mode` says whether the system took it. What it brings is not known: that is the test.
+
+### 19.5 Exact loss count (`exact_loss_count`, `lateunits.c`)
+
+The PS5 lowers its bitrate on the losses it is told about (section 14). Ours were too high in two ways:
+
+- **A packet that is only late was reported lost** when its picture had been given up, or repaired, without it. The Vita's Wi-Fi hands packets sent again after those that follow: 80 to 98 % of the pictures given up at home had all their packets less than 8 ms later. With the option, the units missing from the last eight pictures are remembered with the report they were counted in (`ChiakiLateUnits`, `ChiakiPacketStats.resets`); one that comes before that report leaves is taken back. chiaki-ng-core does the same.
+- **The repair packets were not in the total**, so the share of losses came out 15 to 27 % too high. Sony's app counts them. The ones that come are now received ones, before or after the picture is put together.
+
+`late_units=` in `S|` counts the units taken back. Tested with the real receiver in `test/video_receiver_tests.c`, as are 19.6 to 19.9.
+
+### 19.6 Quiet heartbeat (`quiet_heartbeat`)
+
+The PS5 sends a heartbeat every 205 ms or so. *Heartbeat reply* (12.1) answers each; our own still left once a second beside the answers, which Sony's app does not do, and which may count as an answer that came too soon or too late. With the option and a PS5, we only answer. If the console has been silent for more than a second, ours comes back, once a second (`chiaki_heartbeat_own_due()`). A PS4 keeps the usual one. `PIPE/HEARTBEAT` says `quiet=`, and `reply_us=[...]`, how long each answer took to leave.
+
+### 19.7 Patient picture request (`patient_key_request`)
+
+In 1 712 losses of 17 sessions, the PS5 answered a request of a whole picture 1.07 to 1.14 s later, whatever came before. The request was repeated after 1.0 s: one time in five to nearly always, a second whole picture of 12 to 25 KB came for nothing. With the option it is repeated after 1.3 s.
+
+### 19.8 Extend damage reports, after 0.2 s (`early_damage_report`)
+
+The repeat of the damage report (15.3) brought a whole picture within 66 ms in 64 cases of 66, half a second after the first report. The new value sends the first repeat after 0.2 s; the next ones stay half a second apart. The first report of a damage is not a repeat, whichever path sends it.
+
+### 19.9 Damage report only (`damage_report_only`)
+
+chiaki-ng stopped asking for a whole picture by default in April 2026: the damage report alone lets the console repair with a picture drawn from an older one, which costs far less than a whole one. With the option the request waits for a second after the damage, and leaves only if nothing repaired it: an I slice, or a P slice drawn from a picture older than the damage. Meanwhile the references are kept: without *Motion during loss*, three pictures without their reference in a row used to make the receiver forget them all, and the repair would have been refused. Whether a PS5 repairs so is what the test must say.
+
+### 19.10 Faster resend (`fast_message_resend`)
+
+Two leftovers of 17.5, on the reliable messages (damage reports, requests, heartbeats):
+
+- the thread that sends again slept until the time worked out for the messages it knew, up to 200 ms; a new one, due after 50, waited for it (190 ms seen). It is woken by each message.
+- a message of the console that comes again, because our acknowledgement was lost, was dropped without a word: it came again and again. It is acknowledged at once (`repeats_acked=` in `S|`).
+
+Read when the stream connects. Tests: `core_link_tests.c`, `takion_link_tests.c`.
+
+### 19.11 Dark scenes (`dark_scenes`, `fine_grain.c`)
+
+**Why.** In the dark and in smoke, the picture is made of squares of 16 x 16 points, a level or three apart. Two causes in the logs: the PS5 caps each picture (about 16 KB at 10 Mbit/s), and under 3 Mbit/s, in calm dark scenes, it stops at a fixed quality with two thirds of the bitrate unused. The second one no bitrate cures.
+
+**Fine grain.** A white texture whose only content is an opacity, 0 to 8 out of 255, is drawn over the picture with the usual blending: it adds opacity x (255 - level), so up to 8 levels on black and nothing on white, and the steps between squares drown in it. The grain is the same everywhere at the scale of a square, neighbours are as different as possible, and it moves at each picture. No shader of ours, one more drawing. In a simulation, steps at the edges of the squares 1.15 times those inside, against 1.87 as received and 1.11 in the original. On a still preview the maintainer saw the squares more with it than without: it is to be judged in motion, on the Vita.
+
+*Soft edges*, a local average where the steps are small, looked better on the same preview. It needs a shader of our own, and is not in this version.
+
+Changed in Test options or in the stream menu (*Tests*). Not with *Direct* (19.2).
+
+### 19.12 Bitrate away: 15 and 20 Mbit/s
+
+*Bitrate away* has the two steps of 16.5. *Auto* still never asks more than 10. The setting advises *Light reception* with them: in a 60 fps game at 333 MHz, the core that receives is two thirds busy at 7 to 8 Mbit/s, and would be full at about 13 (extended from the log). Nothing turns it on by itself.
+
+### 19.13 The log, format 4, and the automatic test
+
+- `S|` gains the figures of 19.1, `damaged` (pictures damaged since the start), `late_units`, `resent` (messages sent again) and `repeats_acked`. `V|` gains `direct`; `pulled` is 2 in `D|` for a picture of 19.3.
+- `H|...|kind=radio`: the Vita's Wi-Fi power saving and Bluetooth settings, when a stream begins and at each change. Read every 10 s by the log's writer thread, so that the registry never holds a picture back.
+- `PIPE/CONSOLE` says when the last quality message came (`quality_last_ms`).
+- `PIPE/BLOCKS`, one picture every ten seconds: how many 16 x 16 blocks each of its packets holds. That number is in every video packet (`word_at_0x18`, unknown to Chiaki). On a PS4 each packet is a slice that decodes alone; if the PS5 cuts its pictures so, one that lacks two packets could keep the rest.
+- **The automatic test** (17.3) is off and on in turn every two minutes, twelve times, instead of ten minutes three times: a scene, or a bad moment of the network, no longer weighs on one side only. It sets what the option needs for its whole length (*Smooth late draw* for the margins, *Extend damage reports* for 19.8), and puts it back. It counts how many times the option had something to do; when it never had, the result says so instead of "no difference". It can also try the automatic margin, *Direct*, and the options of 19.7 to 19.9.
+- **Measure delay** (13.2) splits the Vita's part: reception, decoder, wait for the screen. The last result stays in the stream menu, *Tests*, until the app closes.
+
+### 19.14 Corrected, without a switch
+
+- **Connect, right after leaving a game.** The console refuses for 2 to 11 s, while it ends the last session. The app waited 6 s for its only retry, 11 s to be back. It now asks again every second, ten times at most, with the Connecting screen still up (8.6).
+- **The direct link knows a console by any of its pairings**, and wakes it (psn.md).
+- **After a session through PlayStation the menus stood still** while Sony's servers closed it, 1 s in the log, up to 13. It is closed on a thread of its own (`psn_remote_close_later()`); the next connection through PlayStation waits for it.
+- ***Faster display* could make *As VitaRPS5* and the Reconnecting screen skip refreshes**: two threads read the buttons through one read position of the system, and took each other's readings. `ctrl_wake.c` uses the variant that has its own (`sceCtrlReadBufferPositiveExt()`).
+- **"Part of the Vita did not start"** at every launch: `vita_init()` did not return anything when all went well.
+- *Send logs to a phone* listed the eighty newest logs only. It lists them all, sixty a page.

@@ -129,7 +129,8 @@ console en retard, image dégradée, batterie basse. *Settings > On screen > Ale
 la batterie.
 
 **Measure delay.** Dans un menu de la PS5, appuyez à gauche ou à droite environ une fois par seconde : après vingt appuis,
-vous avez le temps entre un appui et son image, et la part de la Vita.
+vous avez le temps entre un appui et son image, et la part de la Vita : réception, décodeur, attente de l'écran. Le dernier
+résultat reste dans *Tests*.
 
 **Lire les statistiques.** *Shown* : les images affichées par seconde. *Real delay* : du premier paquet de l'image
 jusqu'à l'écran, sur la Vita seulement. *Bitrate* : le débit reçu, puis celui que vise la PS5. *Round trip* :
@@ -156,7 +157,7 @@ canal.
 | Quality | **540p** : l'écran même de la Vita, plus rapide à décoder et plus vite remis d'une perte |
 | Frame rate | **60 fps** |
 | Bitrate at home | jusqu'à 10 Mbit/s près de la box ; 15 et 20 sont là pour essayer. Baissez si l'image se fige |
-| Bitrate away | *Auto*, trois quarts de celui de la maison, 10 au plus |
+| Bitrate away | *Auto*, trois quarts de celui de la maison, 10 au plus. 15 et 20 sont là pour essayer, avec *Light reception* |
 | Display | **Smooth** pour la fluidité, *Lowest latency* pour le délai le plus court |
 
 **On screen** : les statistiques, les alertes, les rappels. **Account** : la connexion PSN et le Wi-Fi de la Vita.
@@ -182,12 +183,20 @@ essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'e
 | Option | Par défaut | Effet |
 |---|---|---|
 | Late packet wait | désactivé | attend jusqu'à 16 ms les derniers morceaux d'une image |
-| Smooth late draw | désactivé | dans *Smooth*, environ 15 ms de délai en moins |
+| Smooth late draw | désactivé | dans *Smooth*, jusqu'à 15 ms de délai en moins. *Direct* montre l'image du décodeur sans la puce graphique, en 540p : à choisir avant la partie |
 | Skip repeated pictures | désactivé | dans *Smooth*, moins de délai dans les jeux à 30 images/s, avec un mouvement moins régulier |
 | Decoder catch-up | désactivé | rattrape une image après une rafale |
-| Extend damage reports | désactivé | redemande une image propre |
+| Extend damage reports | désactivé | redemande une image propre, après 0,5 ou 0,2 s |
+| Damage report only | désactivé | laisse la PS5 réparer une image abîmée, sans en demander une entière |
+| Patient picture request | désactivé | attend la réponse de la PS5 avant de demander une deuxième fois |
+| Exact loss count | désactivé | ne déclare pas perdu un paquet qui était seulement en retard |
+| Quiet heartbeat | désactivé | répond aux battements de la PS5 et n'en envoie pas d'autre |
+| Faster resend | désactivé | un message perdu repart après 50 ms au lieu de 190 |
 | Picture without smoothing | désactivé | la même image, moins de travail pour la puce graphique |
-| Draw margin | 7 ms | à 5 ms, *Smooth late draw* montre une image plus fraîche, environ 2 ms de moins. Seulement avec *Picture without smoothing* |
+| Draw margin | 7 ms | à 5 ms, *Smooth late draw* montre une image plus fraîche, environ 2 ms de moins. Seulement avec *Picture without smoothing*. *Automatic* suit le temps que prend un dessin : le bon choix à 111 MHz |
+| Dark scenes | désactivé | *Fine grain* pose un léger bruit sur les petits carrés des scènes sombres. Aussi dans le menu du stream |
+| Picture thread | désactivé | sort chaque image du décodeur dès qu'elle est prête |
+| Low delay decoder | désactivé | le mode à délai court du décodeur, comme dans l'appli de Sony |
 | Faster display | désactivé | prend chaque image et chaque appui un peu plus tôt : 1 ou 2 ms |
 | Light reception | désactivé | le même travail sur les paquets du réseau avec moins de processeur, pour les hauts débits et les vitesses basses |
 | Speed | 444 / 222 MHz | le processeur et la puce graphique : plus bas, la Vita chauffe moins, dure plus et l'écran peut être plus lumineux |

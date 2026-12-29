@@ -15,9 +15,10 @@ again (A-B-A). The third part says whether the difference came from the setting 
 ### Letting VitaPlay do it
 
 *Settings > Advanced > Test options > Automatic test*: choose one option, then play as usual for half an hour. VitaPlay
-turns it off, on, then off again, ten minutes each, and Home shows both ways side by side: delay, pictures a second,
-uneven seconds, freezes. A break in the connection does not start it again. Sixteen minutes are the least for an
-answer. Only the options that apply during a game can be tested so.
+turns it off and on in turn, every two minutes, and Home shows both ways side by side: delay, pictures a second,
+uneven seconds, freezes. A break in the connection does not start it again. Ten minutes are the least for an answer. When
+the option had nothing to do, no lost packet for *Late packet wait* for example, Home says so: it is neither good nor
+useless. Only the options that apply during a game can be tested so.
 
 ### Getting the logs
 
@@ -51,6 +52,9 @@ What to look at first:
 | `CONGESTION/LOSS` | the packets lost, and what the PS5 was told |
 | `PIPE/LATENCY` | the real delay, once a second |
 | `DISPLAY/MODE totals` | pictures shown, skipped, late |
+| `late_missed=`, `late_margin_us=` in `S\|` | with *Smooth late draw*: pictures that came after their refresh, and the time kept to draw |
+| `damaged=`, `late_units=` in `S\|` | pictures damaged since the start, and packets counted as lost that came after all |
+| `H\|...\|kind=radio` | Wi-Fi power saving and Bluetooth, as set on the Vita |
 | `ROUTE/PLAN`, `ROUTE/RESULT` | the ways to the console that were tried, and what each one answered |
 | `cpu=` in `S\|` | how busy each core of the Vita is, in percent |
 | `GKCrypt:`, `light reception` | with *Light reception*: whether the fast code was accepted, and the time the sound takes |

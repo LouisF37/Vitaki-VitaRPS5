@@ -127,7 +127,8 @@ that is late, a picture that has lost quality, a low battery. *Settings > On scr
 off, except the battery's.
 
 **Measure delay.** In a menu of the PS5, press left or right about once a second: after twenty presses, you get the time from
-a press to its picture, and how much of it is the Vita's.
+a press to its picture, and how much of it is the Vita's: reception, decoder, wait for the screen. The last result stays in
+*Tests*.
 
 **Reading the statistics.** *Shown*: pictures put on the screen each second. *Real delay*: from the first packet of
 the picture to the screen, on the Vita only. *Bitrate*: received, then what the PS5 aims at. *Round trip*: to the PS5
@@ -153,7 +154,7 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Quality | **540p**: the Vita's own screen, faster to decode and quicker to recover |
 | Frame rate | **60 fps** |
 | Bitrate at home | up to 10 Mbit/s close to the box; 15 and 20 are there to try. Lower it if the picture freezes |
-| Bitrate away | *Auto*, three quarters of the one at home, 10 at most |
+| Bitrate away | *Auto*, three quarters of the one at home, 10 at most. 15 and 20 are there to try, with *Light reception* |
 | Display | **Smooth** for fluidity, *Lowest latency* for the shortest delay |
 
 **On screen**: the statistics, the alerts, the reminders. **Account**: the PSN sign-in and the Wi-Fi of the Vita.
@@ -179,12 +180,20 @@ you while you play, half an hour, then shows what it changed and asks which to k
 | Option | Default | Effect |
 |---|---|---|
 | Late packet wait | off | waits up to 16 ms for the last pieces of a picture |
-| Smooth late draw | off | in *Smooth*, about 15 ms less delay |
+| Smooth late draw | off | in *Smooth*, up to 15 ms less delay. *Direct* shows the decoder's picture without the graphics chip, at 540p: choose it before the stream |
 | Skip repeated pictures | off | in *Smooth*, less delay in games that run at 30 fps, with a less even motion |
 | Decoder catch-up | off | gets back one picture after a burst |
-| Extend damage reports | off | asks again for a clean picture |
+| Extend damage reports | off | asks again for a clean picture, after 0.5 or 0.2 s |
+| Damage report only | off | lets the PS5 repair a damaged picture, without asking for a whole one |
+| Patient picture request | off | waits for the PS5's answer before asking a second time |
+| Exact loss count | off | does not report as lost a packet that was only late |
+| Quiet heartbeat | off | answers the PS5's heartbeats and sends no other |
+| Faster resend | off | a lost message leaves again after 50 ms instead of 190 |
 | Picture without smoothing | off | same picture, less work for the graphics chip |
-| Draw margin | 7 ms | at 5 ms, *Smooth late draw* shows a fresher picture, about 2 ms less. With *Picture without smoothing* only |
+| Draw margin | 7 ms | at 5 ms, *Smooth late draw* shows a fresher picture, about 2 ms less. With *Picture without smoothing* only. *Automatic* follows the time a drawing takes: the one for 111 MHz |
+| Dark scenes | off | *Fine grain* lays a light noise over the small squares of dark scenes. Also in the stream menu |
+| Picture thread | off | takes each picture out of the decoder the moment it is ready |
+| Low delay decoder | off | the decoder's low delay mode, as in Sony's app |
 | Faster display | off | takes each picture and each press a little sooner: 1 or 2 ms |
 | Light reception | off | the same work on the network's packets with less of the processor, for high bitrates and lower speeds |
 | Speed | 444 / 222 MHz | the processor and the graphics chip: lower is cooler, lasts longer, and lets the screen go brighter |

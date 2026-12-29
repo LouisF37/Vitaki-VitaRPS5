@@ -54,12 +54,12 @@ Compared with VitaRPS5 4.2, on one Vita, one PS5 and one home Wi-Fi
 | | As in VitaRPS5 4.2 | VitaPlay |
 |---|---|---|
 | Pictures shown each second, out of 60 | 44 to 49 | **59 to 60** |
-| Delay on the Vita (720p, first packet to drawing) | 94 ms | **58 ms** |
 | From a button to the network | 4.4 ms | **0.28 ms** |
-| Bitrate after 15 to 20 minutes | 3.8 Mbit/s | **7.8 Mbit/s** |
 
 <sub>The first line compares the two apps. For the others, the left column is VitaPlay with the change turned off,
-which is what VitaRPS5 does.</sub>
+which is what VitaRPS5 does. The delay on the Vita, from the first packet to the screen, is about the same at home at 540p
+(76 ms); *Smooth late draw*, being tested, brought it to 36 ms on a quiet Wi-Fi. At home the PS5 still lowers its bitrate
+over a long game.</sub>
 
 ## Features
 

@@ -9,12 +9,50 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.33 (2026-12-29)
+
+What the first tests of 0.1.32 showed, corrected; and new options, all off (*Settings > Advanced > Test options*). How
+each part works, and why: [streaming.md](docs/design/streaming.md), section 19.
+
+### Corrected
+
+- **Smooth late draw at 333 / 111 MHz** missed a refresh two or three times a second. The work done once a second now
+  comes right after a refresh, where there is time, and a refresh already begun is used instead of being lost. The new
+  *Draw margin*, *Automatic*, goes with it at that speed.
+- **Connect, right after leaving a game**: the PS5 is asked again every second while it ends the last session, instead of
+  once after 6 seconds. About 7 seconds instead of 11.
+- **The direct link** knows a console that was paired several times, and wakes it from rest mode; only PlayStation could.
+- **The menus stood still** for a second or more after a game through PlayStation.
+- **Send logs to a phone** lists every log, sixty a page; it stopped at eighty.
+- *Faster display* could skip pictures in *As VitaRPS5*.
+- "Part of the Vita did not start", at each launch, was a false alarm.
+
+### To test, all off
+
+- **Smooth late draw, Direct**: at 540p, the screen shows the decoder's own picture, without the graphics chip. Choose it
+  before the stream.
+- **Draw margin, Automatic**: follows the time a drawing takes.
+- **Dark scenes, Fine grain**: a light moving noise over the small squares of the night and of smoke. Also in the stream
+  menu.
+- **Picture thread** and **Low delay decoder**: two habits of Sony's own app with the decoder.
+- **About lost packets**: *Extend damage reports* after 0.2 s, *Damage report only*, *Patient picture request*, *Exact loss
+  count*, *Quiet heartbeat*, *Faster resend*.
+- **Bitrate away**: 15 and 20 Mbit/s. Turn *Light reception* on with them.
+
+### Measuring
+
+- **Automatic test**: off and on in turn every two minutes, instead of ten minutes three times. It turns on what the option
+  needs, and says when the option never had anything to do.
+- **Measure delay**: the Vita's part in three, reception, decoder and wait for the screen; the last result stays in *Tests*.
+- The log says more: the refreshes missed, the Vita's Wi-Fi power saving and Bluetooth, the time of each heartbeat's
+  answer, how the PS5 cuts its pictures.
 
 ## 0.1.32 (2026-12-26)
 

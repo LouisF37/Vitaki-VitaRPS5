@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | celle à essayer |
+| [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | celle à essayer |
+| [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | bêta |
 | [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | bêta |
 | [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | bêta |
 | [**0.1.28**](#0128--paquets-en-retard-délai-plus-juste-connexion-plus-rapide) | 22 décembre 2026 | Paquets en retard, délai plus juste, connexion plus rapide | bêta |
@@ -62,13 +63,22 @@ test de laboratoire.
 | Délai sur la Vita, du premier paquet au dessin (720p, médiane) | 94 ms | 58 ms | bêta 1, décodeur en deux temps |
 | Du bouton au réseau (médiane) | 4,4 ms | 0,28 ms | bêta 2, *Faster Input* |
 | Aller-retour mesuré par la PS5 | environ 100 ms | 4 ms | bêta 2, *Heartbeat Reply* |
-| Débit demandé par la PS5 après 15 à 20 minutes | 3,8 Mbit/s | 7,8 Mbit/s | bêta 3, *Heartbeat Reply* activé |
 
 La première ligne compare les deux applis. Pour les autres, la colonne de gauche est VitaPlay avec le changement
 désactivé, c'est-à-dire ce que fait VitaRPS5.
 
+Deux corrections, faites avec la 0.1.33 après avoir comparé 27 sessions de VitaRPS5 à celles de VitaPlay :
+
+- Le délai du tableau est celui du 720p, jusqu'au dessin. En **540p, jusqu'à l'écran lui-même**, sur le même Wi-Fi de
+  maison, les deux applis sont à environ 76 ms : *Smooth* a donné la fluidité, pas un délai plus court. (Pour VitaRPS5, une
+  part est estimée : son journal ne comptait pas les images que garde son décodeur.) Sur un Wi-Fi calme, *Smooth late draw* a
+  mené VitaPlay à 36 ms.
+- Une ligne disait que la PS5 demandait encore 7,8 Mbit/s après 15 à 20 minutes, contre 3,8 avant. C'était la meilleure
+  session. Dans les autres, elle était descendue entre 2,3 et 4,8 après 25 à 29 minutes : à la maison, la baisse n'est pas
+  réglée.
+
 Depuis la 0.1.28, le délai affiché compte aussi l'attente de l'écran lui-même : il ne se compare pas aux chiffres
-ci-dessus.
+du tableau.
 
 ## Essayé, puis abandonné
 
@@ -95,13 +105,23 @@ ci-dessus.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.33 : Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5
+
+29 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.33) · [notes complètes](../CHANGELOG.md#0133-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.32...vitaplay-v0.1.33)
+
+**La réflexion :** Les premiers tests de la 0.1.32 ont montré où passe le temps, et un défaut : à la vitesse d'origine de la Vita, Smooth late draw finissait une partie de son travail juste après le rafraîchissement visé. Trois lectures ont donné le reste. L'appli de Sony pour la Vita sort chaque image du décodeur sur un fil à part et parle moins à la console. GreenVita donne l'image du décodeur à l'écran sans la dessiner. Et 1 700 pertes dans les journaux ont montré quand la PS5 répond, et que nous demandions trop souvent. Rien de nouveau n'est activé par défaut : chaque partie doit faire ses preuves, à la maison aussi.
+
+**Ce qu'elle apporte :** Corrigés : Smooth late draw à 333 / 111 MHz ; Connect juste après avoir quitté une partie, environ 7 secondes au lieu de 11 ; le lien direct reconnaît une console appairée plusieurs fois et la réveille ; les menus figés après une partie par PlayStation ; tous les journaux sur la page du téléphone ; une fausse alerte au lancement. À tester, désactivés : Smooth late draw sur Direct, sans la puce graphique ; une marge de dessin automatique ; un grain fin pour les scènes sombres ; un fil pour les images et le mode à délai court du décodeur ; six façons de dialoguer avec la PS5. Bitrate away monte jusqu'à 20 Mbit/s. Le test automatique change de côté toutes les deux minutes et dit quand une option n'a rien eu à faire.
+
 #### 0.1.32 : Moins de travail par paquet, chaque image un peu plus tôt
 
-26 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.32) · [notes complètes](../CHANGELOG.md#0132-2026-12-26) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.31...vitaplay-v0.1.32)
+26 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.32) · [notes complètes](../CHANGELOG.md#0132-2026-12-26) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.31...vitaplay-v0.1.32)
 
 **La réflexion :** La lecture du code de Chiaki avait laissé ses trouvailles les plus profondes pour une version à part. Un seul fil fait tout pour chaque paquet du réseau, et à 20 Mbit/s il lui faudrait les deux tiers d'un cœur : il pose une question avant chaque lecture, vérifie et déchiffre en C ordinaire, et décode le son en plus. À côté, le décodeur faisait attendre l'écran pendant son travail, et on lui demandait toutes les demi-millisecondes s'il avait fini. Ces parties sont le cœur du flux : chaque nouvelle façon de faire est donc une option, désactivée, qui se vérifie elle-même.
 
 **Ce qu'elle apporte :** À tester, désactivés. Light reception : le même travail sur chaque paquet avec cinq fois moins d'instructions pour son sceau, trois fois moins pour sa clé, et le son sur un autre cœur. Faster display : l'écran n'attend plus le décodeur, qui signale quand son image est prête, et un appui part dès que la Vita le lit. Draw margin : 5 ms au lieu de 7 avant le rafraîchissement de l'écran, pour Picture without smoothing. Corrigés : un nombre qui débordait après quatre heures à 20 Mbit/s, et de la mémoire perdue à chaque session.
+
+**Ce qu'elle a montré :** Deux soirées de jeu loin de la maison, sur un Wi-Fi calme : aucun plantage, connecté en un peu plus de 3 secondes par le lien direct, et la PS5 a demandé 9,7 Mbit/s pendant une heure. La vitesse d'origine de la Vita, 333 / 111 MHz, tient 60 images par seconde avec Picture without smoothing, pour 1 à 3 ms de plus et une batterie qui dure un peu plus. Smooth late draw enlève 4 ms à 444 / 222 (36 ms sur la Vita), mais à 333 / 111 il ratait un rafraîchissement deux ou trois fois par seconde. Late packet wait n'a rien eu à faire : presque aucun paquet perdu. D'un appui à son image, 196 ms : la moitié dans la PS5, un quart en chemin, un quart sur la Vita. De petits carrés se voient dans les scènes sombres.
 
 #### 0.1.31 : Plus solide dedans, et des tests qui se font seuls
 

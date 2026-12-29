@@ -206,6 +206,12 @@ Expected: about 49 s down to about 26 s on the session of 22/12 (the first UPnP 
 
 **The sign-in** (`psn_background_login_begin()`, `psn_background_refresh.c`): sending the pasted address to Sony, and trying a saved sign-in, run on the worker thread that already renewed the token. The menus stopped until Sony answered, up to 30 s. The second connection, without a time limit, that was made on a failure only to write a line of log is gone.
 
+## VitaPlay 0.1.33
+
+- **A console paired several times.** Each pairing keeps the MAC address of its day, and not all of them are the one the console answers a search with. The direct link asked for the first pairing; "another console" answered, 0.9 s were lost before the port of Remote Play proved open, and a PS5 in rest mode, whose port is closed, could not be woken: PlayStation had to. The console that answers is now the right one when it has the MAC address asked for, the same name in its answer (`route_probe_has_name()`), or the MAC address of another pairing of the same name; Home already showed one card for all of them. The wake-up signal is sent with the key of the pairing asked for and with that of the one that answers (`host_route.c`).
+- **The PlayStation session of a game is closed on a thread of its own** (`psn_remote_close_later()`, `chiaki_session_take_holepunch()`), so the menus do not stand still while Sony's servers answer (1 s in the log, up to 13). The next connection through PlayStation waits for it: there is never more than one.
+- **A busy console is asked again every second** (streaming.md 8.6), except through PlayStation: one retry after 6 s, as before.
+
 ## Validating off the LAN
 
 1. Build with `./tools/build.sh --env testing` (the full session log, profile `full`).
