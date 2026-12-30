@@ -43,14 +43,9 @@ const char *ui_label_fps(ChiakiVideoFPSPreset preset) {
 /* VitaPlay 0.1.30: the bitrate itself. The names of the steps (Max+, Extreme) said nothing. */
 const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
   switch (mode) {
-    case VITA_LATENCY_MODE_ULTRA_LOW:
-      return "1.5 Mbit/s";
-    case VITA_LATENCY_MODE_LOW:
-      return "2.5 Mbit/s";
     case VITA_LATENCY_MODE_HIGH:
-      return "4.5 Mbit/s";
     case VITA_LATENCY_MODE_MAX:
-      return "6 Mbit/s";
+      return "5 Mbit/s";
     case VITA_LATENCY_MODE_MAX_PLUS:
       return "8 Mbit/s";
     case VITA_LATENCY_MODE_EXTREME:
@@ -59,9 +54,13 @@ const char *ui_label_latency_mode(VitaChiakiLatencyMode mode) {
       return "15 Mbit/s";
     case VITA_LATENCY_MODE_EXTREME_20:
       return "20 Mbit/s";
+    case VITA_LATENCY_MODE_EXTREME_25:
+      return "25 Mbit/s";
+    case VITA_LATENCY_MODE_ULTRA_LOW:
+    case VITA_LATENCY_MODE_LOW:
     case VITA_LATENCY_MODE_BALANCED:
     default:
-      return "3.5 Mbit/s";
+      return "3 Mbit/s";
   }
 }
 
@@ -131,10 +130,6 @@ int ui_late_draw_choice(const VitaChiakiConfig *cfg) {
 
 const char *ui_label_late_draw(int choice) {
   return choice == 2 ? "Direct" : choice == 1 ? "On" : "Off";
-}
-
-const char *ui_label_dark_scenes(int dark_scenes) {
-  return dark_scenes == VITA_DARK_SCENES_FINE_GRAIN ? "Fine grain" : "Off";
 }
 
 const char *ui_label_theme(VitaChiakiTheme theme) {

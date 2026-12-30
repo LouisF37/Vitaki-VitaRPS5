@@ -47,6 +47,10 @@
 #define RESTART_HANDSHAKE_COOLOFF_REPEAT_US (12 * 1000 * 1000ULL)
 #define RETRY_FAIL_DELAY_US (5 * 1000 * 1000ULL)
 #define HINT_DURATION_ERROR_US (7 * 1000 * 1000ULL)
+/* The link was in trouble this short a time before the console ended the session: the link is why.
+ * The console has let go by itself: a first try after two seconds, then every second as usual. */
+#define LINK_CUT_WITHIN_US (12 * 1000 * 1000ULL)
+#define LINK_CUT_DELAY_US (2 * 1000 * 1000ULL)
 
 /* VitaPlay 0.1.30: what a session that ended before its first picture says about its route. */
 static RouteOutcome route_outcome_of(ChiakiQuitReason reason) {
@@ -79,6 +83,13 @@ void host_handle_quit_event(ChiakiEvent *event) {
   // the only site that ever sets it true, so a snapshot taken here reflects
   // whether streaming genuinely started this session.
   bool had_streamed = context.stream.is_streaming;
+  context.stream.ended_by_player = user_stop_requested && !resync_quit;
+  // VitaPlay 0.1.34 (streaming.md 20.1): after a link so bad that it stopped hearing the Vita, the
+  // console ends the session with the reason it gives for a rest mode. That one is brought back.
+  const bool cut_by_link =
+      !user_stop_requested && had_streamed &&
+      event->quit.reason == CHIAKI_QUIT_REASON_STREAM_CONNECTION_REMOTE_SHUTDOWN &&
+      host_metrics_link_in_trouble(LINK_CUT_WITHIN_US);
   const char *reason_label = host_quit_reason_label(event->quit.reason);
   LOGE("EventCB CHIAKI_EVENT_QUIT (%s | code=%d \"%s\")",
        event->quit.reason_str ? event->quit.reason_str : "unknown", event->quit.reason,
@@ -151,10 +162,11 @@ void host_handle_quit_event(ChiakiEvent *event) {
       (had_streamed || recovery_was_active || context.stream.last_route == HOST_ROUTE_LOCAL);
   // Recovery (a full teardown + fresh connect, run from the UI thread) starts or continues when
   // transport died, a vita-initiated soft restart failed, or a fallback connect itself failed.
-  bool recovery_trigger = (resync_quit && context.active_host) ||
-                          (!user_stop_requested && context.active_host &&
-                           (transport_death || (restart_failed && retry_allowed_reason) ||
-                            (recovery_was_active && (remote_in_use || retry_allowed_reason))));
+  bool recovery_trigger =
+      (resync_quit && context.active_host) ||
+      (!user_stop_requested && context.active_host &&
+       (transport_death || cut_by_link || (restart_failed && retry_allowed_reason) ||
+        (recovery_was_active && (remote_in_use || retry_allowed_reason))));
   bool schedule_recovery = recovery_trigger && retry_attempts < LOSS_RETRY_MAX_ATTEMPTS;
   bool recovery_exhausted = recovery_trigger && !schedule_recovery;
   // GH #277: a fallback connect refused with RP_IN_USE inside a recovery episode is re-probed
@@ -167,7 +179,12 @@ void host_handle_quit_event(ChiakiEvent *event) {
   const bool never_streamed = !had_streamed && !user_stop_requested && !recovery_trigger &&
                               !restart_context && !remote_in_use && !remote_crash &&
                               context.active_host;
-  if (never_streamed && context.stream.session.started_early && !host_route_cancelled()) {
+  if (never_streamed && host_known_network_refused() && !host_route_cancelled()) {
+    // VitaPlay 0.1.34: the same route once more, with the network test this time
+    LOGW("ROUTE/KNOWN the start without the network test failed (%s); same route, with it",
+         reason_label);
+    host_route_again();
+  } else if (never_streamed && context.stream.session.started_early && !host_route_cancelled()) {
     // VitaPlay 0.1.31: the same route once more, waiting for the console this time
     LOGW("ROUTE/EARLY the start without the session id failed (%s); same route, the usual way",
          reason_label);
@@ -191,6 +208,10 @@ void host_handle_quit_event(ChiakiEvent *event) {
       (never_streamed || busy_again) && !host_route_cancelled() && host_route_has_next();
   if (!next_route)
     ui_connection_cancel();
+  const bool lowered = cut_by_link && context.config.late_guard && host_metrics_hold_lower();
+  if (cut_by_link)
+    LOGW("LATE_LINK/CUT the console ended the session on a link in trouble: reconnecting%s",
+         lowered ? ", at a lower bitrate" : "");
   if (recovery_was_active && user_stop_requested) {
     LOGD("Recovery cancelled by user (attempt %u/%u)", retry_attempts, LOSS_RETRY_MAX_ATTEMPTS);
   } else if (recovery_was_active && !schedule_recovery) {
@@ -256,7 +277,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
                                      : "Console Remote Play crashed - wait a moment";
     host_set_hint(context.active_host, hint, true, HINT_DURATION_ERROR_US);
   }
-  uint64_t retry_delay = STREAM_RETRY_COOLDOWN_US;
+  uint64_t retry_delay = cut_by_link ? LINK_CUT_DELAY_US : STREAM_RETRY_COOLDOWN_US;
   if (release_poll) {
     retry_delay = RECOVERY_RELEASE_POLL_INTERVAL_US;
   } else if (busy_again) {
@@ -387,6 +408,8 @@ void host_handle_quit_event(ChiakiEvent *event) {
     uint64_t ready_us = now_us + RECOVERY_CONSOLE_RELEASE_DELAY_US;
     if (resync_quit)
       ready_us = now_us;
+    else if (cut_by_link)
+      ready_us = now_us + LINK_CUT_DELAY_US;
     else if (release_poll)
       ready_us = now_us + RECOVERY_RELEASE_POLL_INTERVAL_US;
     if (context.stream.next_stream_allowed_us > ready_us)
@@ -415,11 +438,13 @@ void host_handle_quit_event(ChiakiEvent *event) {
     context.stream.recovery_bitrate_kbps = reconnect_profile.bitrate;
     context.stream.recovery_cause = resync_quit           ? "user resync"
                                     : recovery_was_active ? "follow-up after failed reconnect"
+                                    : cut_by_link         ? "cut by the console, link in trouble"
                                     : transport_death     ? "transport death"
                                                           : "failed packet-loss soft restart";
     context.stream.loss_retry_ready_us = ready_us;
     context.stream.pending_start_cause =
-        resync_quit ? context.stream.resync_cause : (uint8_t)HOST_START_RECONNECT;
+        resync_quit ? context.stream.resync_cause
+                    : (uint8_t)(lowered ? HOST_START_LATE_LINK : HOST_START_RECONNECT);
     LOGD(
         "Recovery attempt %u/%u scheduled in %llu ms at %u kbps (reason=%d fast_restart=%d "
         "continuing=%d)",

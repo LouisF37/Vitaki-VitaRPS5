@@ -9,6 +9,7 @@
 #include <psp2/net/netctl.h>
 #include <psp2/kernel/processmgr.h>
 
+int shim_wifi_percent = 86;
 uint64_t shim_now_us = 1000000ull;
 uint64_t shim_tick_us = 1; /* clock step per read; the harness raises it while the splash runs */
 uint32_t shim_buttons = 0;
@@ -75,7 +76,7 @@ int sceRtcGetCurrentClock(SceDateTime *t, int tz) {
 int sceNetCtlInetGetInfo(int code, SceNetCtlInfo *info) {
   memset(info, 0, sizeof(*info));
   if (code == SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE)
-    info->rssi_percentage = 86;
+    info->rssi_percentage = (unsigned)shim_wifi_percent;
   if (code == SCE_NETCTL_INFO_GET_CHANNEL)
     info->channel = 6;
   if (code == SCE_NETCTL_INFO_GET_SSID)

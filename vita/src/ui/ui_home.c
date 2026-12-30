@@ -31,6 +31,7 @@
 #include "host.h"
 #include "host_input.h"
 #include "host_route.h"
+#include "latency_policy.h"
 #include "launch_request.h"
 #include "psn_auth.h"
 #include "session_history.h"
@@ -236,7 +237,10 @@ static const char *s_wrap_card_src = NULL;
 static UiWrapped s_help_wrap[4];
 static int s_help_wrapped_topic = -1;
 
-static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route);
+static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route, bool ask);
+static UIScreenType connect_by_route(VitaChiakiHost *host, HostRoute route) {
+  return connect_console(host, route, true);
+}
 
 /* ============================================================================
  * Setup
@@ -257,7 +261,7 @@ void ui_home_init(void) {
   ui_mic_init();
   s_hints.count = 0;
   ui_connect_failure_init();
-  ui_home_options_init(connect_console);
+  ui_home_options_init(connect_by_route);
   ui_pair_hosts_init();
   s_focus_host = NULL;
   s_focus_pair_item = false;
@@ -353,11 +357,27 @@ static int listed_console_index(const VitaChiakiHost *host) {
   return -1;
 }
 
-static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route) {
+/* The connection that waits for the answer to "Weak Wi-Fi" (ui_home_notice.h). */
+static VitaChiakiHost *s_asked_host = NULL;
+static HostRoute s_asked_route = HOST_ROUTE_AUTO;
+
+/* @ask: the player is there to answer (not Connect at launch). */
+static UIScreenType connect_console(VitaChiakiHost *host, HostRoute route, bool ask) {
   const int index = listed_console_index(host);
   if (index < 0)
     return UI_SCREEN_TYPE_MAIN;
   ui_cards_set_selected_index(index);
+  if (ask && (host->type & REGISTERED)) {
+    const bool away =
+        route == HOST_ROUTE_AUTO ? ui_cards_get_card(index)->is_away : route_is_internet(route);
+    context.stream.held_kbps = 0; /* a new game asks for what the settings say */
+    if (ui_home_notice_weak_wifi(latency_policy_start_kbps(context.config.latency_mode, away,
+                                                           context.config.away_bitrate, NULL))) {
+      s_asked_host = host;
+      s_asked_route = route;
+      return UI_SCREEN_TYPE_MAIN;
+    }
+  }
   update_check_cancel(); /* the network is the connection's from here */
   return ui_screens_connect_host(host, route);
 }
@@ -533,7 +553,7 @@ static UIScreenType run_primary(int i) {
     go_sign_in();
     return UI_SCREEN_TYPE_MAIN;
   }
-  return connect_console(card->host, HOST_ROUTE_AUTO);
+  return connect_console(card->host, HOST_ROUTE_AUTO, true);
 }
 
 static UIScreenType activate(void) {
@@ -1213,6 +1233,10 @@ static const char *cause_text(int cause) {
       return "Restore full quality";
     case HOST_START_RECONNECT:
       return "Reconnect";
+    case HOST_START_LATE_LINK:
+      return "Lower bitrate, weak Wi-Fi";
+    case HOST_START_BITRATE:
+      return "Bitrate changed";
     default:
       return "Connect";
   }
@@ -1530,7 +1554,8 @@ static UIScreenType connect_at_launch(void) {
   LOGD("HOME/LAUNCH found=%d here=%d", found >= 0, here);
   if (found < 0 || out_of_reach(found))
     return UI_SCREEN_TYPE_MAIN;
-  return connect_console(ui_cards_get_card(found)->host, HOST_ROUTE_AUTO);
+  context.stream.held_kbps = 0;
+  return connect_console(ui_cards_get_card(found)->host, HOST_ROUTE_AUTO, false);
 }
 
 /* ============================================================================
@@ -1575,6 +1600,10 @@ UIScreenType ui_home_frame(void) {
   UIScreenType next = update_input(&in);
   if (launch_request_connect())
     ui_home_request_launch_connect();
+  if (next == UI_SCREEN_TYPE_MAIN && ui_home_notice_take_connect() && s_asked_host) {
+    next = connect_console(s_asked_host, s_asked_route, false);
+    s_asked_host = NULL;
+  }
   if (next == UI_SCREEN_TYPE_MAIN)
     next = connect_at_launch();
   if (ui_home_options_take_sign_in())

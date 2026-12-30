@@ -10,8 +10,28 @@
 #define LATENCY_MODE_MIGRATION_CURRENT 1
 
 /** latency_policy_kbps() - The start bitrate in kbps that a latency mode asks the console for
- *  (the single source of truth for the ladder). Unknown modes get the Balanced value. */
+ *  (the single source of truth for the ladder). Unknown modes get the lowest one. */
 unsigned int latency_policy_kbps(VitaChiakiLatencyMode mode);
+
+/** The most steps latency_policy_steps() gives. */
+#define LATENCY_POLICY_STEPS_MAX 7
+
+/** latency_policy_steps() - The bitrates offered, lowest first, in @steps (room for
+ *  LATENCY_POLICY_STEPS_MAX); @with_25 adds 25 Mbit/s. Returns how many. */
+int latency_policy_steps(bool with_25, VitaChiakiLatencyMode *steps);
+
+/** latency_policy_offered() - @mode if it is offered, else the nearest one that is: what a value
+ *  saved by an older VitaPlay, or 25 Mbit/s once its switch is off, becomes. */
+VitaChiakiLatencyMode latency_policy_offered(VitaChiakiLatencyMode mode, bool with_25);
+
+/** latency_policy_index() - The place of @mode among the steps offered, after
+ *  latency_policy_offered(). */
+int latency_policy_index(VitaChiakiLatencyMode mode, bool with_25);
+
+/** latency_policy_lower_kbps() - The bitrate to fall back to when a link cannot carry @kbps
+ *  (streaming.md 20.1): the highest step of at most half, the lowest step from under 6 Mbit/s, 0
+ *  when there is nothing lower. */
+unsigned int latency_policy_lower_kbps(unsigned int kbps);
 
 /**
  * latency_policy_away_kbps() - The bitrate a connection over the Internet (the PSN path) starts
@@ -30,8 +50,9 @@ unsigned int latency_policy_start_kbps(VitaChiakiLatencyMode mode, bool psn_remo
                                        int away_bitrate, unsigned int *home_kbps);
 
 /**
- * latency_policy_migrate() - Apply the one-time Max migration.
- * @mode: the loaded latency mode; set to Max when the migration fires.
+ * latency_policy_migrate() - Apply the one-time migration of a settings file whose latency mode
+ * never changed anything (GH #420; Max until 0.1.33, the default since).
+ * @mode: the loaded latency mode; set to the default, 8 Mbit/s, when the migration fires.
  * @marker: the persisted migration marker; raised to LATENCY_MODE_MIGRATION_CURRENT.
  * Return: true when the migration fired (caller must persist the config), false when the marker
  * was already current and @mode (the user's own choice) was left alone.

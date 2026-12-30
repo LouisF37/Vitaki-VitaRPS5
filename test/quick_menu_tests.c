@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native tests for the stream menu's state machine, vita/include/quick_menu.h (two pages since
-// VitaPlay 0.1.30). Run with ./tools/native_tests.sh.
+// VitaPlay 0.1.30, three since 0.1.34). Run with ./tools/native_tests.sh.
 
 #undef NDEBUG
 #include <assert.h>
@@ -41,6 +41,8 @@ static QmAction tap_item(QuickMenu *m, int item) {
 
 static void open_menu(QuickMenu *m) {
   qm_init(m);
+  m->rates = 6;
+  m->rate_now = 2;
   assert(press(m, L | R | START) == QM_ACT_OPEN);
 }
 
@@ -69,8 +71,8 @@ static void test_combo_opens_and_closes(void) {
 static void test_navigation(void) {
   QuickMenu m;
   open_menu(&m);
-  static const int DOWNS[] = {QM_PS_BUTTON, QM_DISPLAY, QM_STATS, QM_RESTORE,
-                              QM_TESTS,     QM_QUIT,    QM_RESUME};
+  static const int DOWNS[] = {QM_PS_BUTTON, QM_DISPLAY, QM_STATS, QM_BITRATE,
+                              QM_RESTORE,   QM_TESTS,   QM_QUIT,  QM_RESUME};
   for (unsigned i = 0; i < sizeof(DOWNS) / sizeof(DOWNS[0]); i++) {
     assert(press(&m, DOWN) == QM_ACT_NONE);
     assert(m.selected == DOWNS[i]);
@@ -105,7 +107,6 @@ static void test_actions(void) {
       {QM_LATE_WAIT, QM_ACT_TOGGLE_LATE_WAIT, true},
       {QM_LATE_DRAW, QM_ACT_CYCLE_LATE_DRAW, true},
       {QM_SKIP_REPEATS, QM_ACT_TOGGLE_SKIP, true},
-      {QM_DARK_SCENES, QM_ACT_CYCLE_DARK_SCENES, true},
   };
   for (unsigned i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
     QuickMenu m;
@@ -132,6 +133,38 @@ static void test_the_page_of_the_tests(void) {
   m.selected = QM_BACK;
   assert(press(&m, CROSS) == QM_ACT_PAGE && m.selected == QM_TESTS);
   assert(press(&m, CIRCLE) == QM_ACT_CLOSE && !m.open);
+}
+
+/* Bitrate opens on the one in use, goes round those offered and Back, and a choice closes the menu;
+ * a place that is not offered is neither reached nor touched. */
+static void test_the_page_of_the_bitrates(void) {
+  QuickMenu m;
+  open_menu(&m);
+  m.selected = QM_BITRATE;
+  assert(press(&m, CROSS) == QM_ACT_PAGE && m.open && m.selected == QM_RATE + 2);
+  assert(qm_page_of(m.selected) == 2);
+  for (int i = 3; i < 6; i++)
+    assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RATE + i);
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RATE_BACK);
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_RATE);
+  assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_RATE_BACK);
+  assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_RATE + 5);
+  assert(press(&m, CIRCLE) == QM_ACT_PAGE && m.open && m.selected == QM_BITRATE);
+  assert(press(&m, CROSS) == QM_ACT_PAGE);
+  assert(tap_item(&m, QM_RATE + 6) == QM_ACT_NONE && m.open); /* 25 Mbit/s is not offered */
+  assert(tap_item(&m, QM_RATE + 4) == QM_ACT_BITRATE && !m.open && m.rate == 4);
+  open_menu(&m);
+  m.rates = 7;
+  m.rate_now = -1; /* a held bitrate that is none of the list */
+  m.selected = QM_BITRATE;
+  assert(press(&m, CROSS) == QM_ACT_PAGE && m.selected == QM_RATE);
+  assert(press(&m, UP) == QM_ACT_NONE && press(&m, UP) == QM_ACT_NONE);
+  assert(m.selected == QM_RATE + 6 && press(&m, CROSS) == QM_ACT_BITRATE && m.rate == 6);
+  /* nothing known yet: the row does nothing */
+  open_menu(&m);
+  m.rates = 0;
+  m.selected = QM_BITRATE;
+  assert(press(&m, CROSS) == QM_ACT_NONE && m.open && m.selected == QM_BITRATE);
 }
 
 static void test_quit_needs_two_presses(void) {
@@ -172,8 +205,8 @@ static void test_layout(void) {
     assert(ax >= QM_X + QM_ROW_INSET && ax + aw <= QM_X + QM_W - QM_ROW_INSET);
     assert(ay >= QM_ROWS_Y && ay + ah <= QM_Y + QM_H - 8);
     assert(ax % 8 == 0 && ay % 8 == 0 && aw % 8 == 0 && ah % 8 == 0);
-    assert(qm_item_at(qm_page_of(a), ax, ay) == a);
-    assert(qm_item_at(qm_page_of(a), ax + aw - 1, ay + ah - 1) == a);
+    assert(qm_item_at(qm_page_of(a), QM_RATES_MAX, ax, ay) == a);
+    assert(qm_item_at(qm_page_of(a), QM_RATES_MAX, ax + aw - 1, ay + ah - 1) == a);
     for (int b = a + 1; b < QM_COUNT; b++) {
       int bx, by, bw, bh;
       if (qm_page_of(a) != qm_page_of(b))
@@ -182,9 +215,9 @@ static void test_layout(void) {
       assert(ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay);
     }
   }
-  assert(qm_item_at(0, QM_X - 1, 200) == -2);
-  assert(qm_item_at(0, QM_X + QM_W, 200) == -2);
-  assert(qm_item_at(0, QM_X + 20, QM_Y + 10) == -1);
+  assert(qm_item_at(0, 6, QM_X - 1, 200) == -2);
+  assert(qm_item_at(0, 6, QM_X + QM_W, 200) == -2);
+  assert(qm_item_at(0, 6, QM_X + 20, QM_Y + 10) == -1);
 }
 
 int main(void) {
@@ -192,6 +225,7 @@ int main(void) {
   test_navigation();
   test_actions();
   test_the_page_of_the_tests();
+  test_the_page_of_the_bitrates();
   test_quit_needs_two_presses();
   test_three_fingers_and_taps();
   test_layout();

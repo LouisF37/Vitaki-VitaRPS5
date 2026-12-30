@@ -10,6 +10,8 @@
 // thread sets its own priority and core when it starts; vita_audio_cb runs on the recv thread and
 // changes nothing about it.
 #define VITA_AUDIO_THREAD_PRIORITY 64
+// The thread that decodes with Sound reserve and Light reception both on: just below, on its core.
+#define VITA_AUDIO_DECODE_PRIORITY 65
 
 // Longest the hand-off queue may hold sound before the catch-up rule drops the old part of it.
 // Large enough for ordinary arrival jitter: hardware logs show the stream routinely arriving in
@@ -56,3 +58,16 @@ void vita_audio_cleanup();
 /* True once vita_audio_cb has run its one-time init successfully (queue, thread and output
  * config in place). Safe to call from any thread. */
 bool vita_audio_started(void);
+
+/* VitaPlay 0.1.34 (streaming.md 20.3): how the sound came since the last call, by the time between
+ * two packets: under 15 ms, 30, 50, 80, 100, 200, and more. With Sound reserve on, what it keeps
+ * ahead, what was ahead at the last block, and its totals for this stream. */
+#define SOUND_ARRIVAL_BUCKETS 7
+typedef struct {
+  uint32_t arrivals[SOUND_ARRIVAL_BUCKETS];
+  uint32_t longest_wait_us;
+  bool reserve_on;
+  uint32_t kept_ms, ahead_ms, gaps, skipped_ms, repeated_ms;
+} VitaSoundWindow;
+
+void vita_audio_sound_window(VitaSoundWindow *out);

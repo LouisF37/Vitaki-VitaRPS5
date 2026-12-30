@@ -20,6 +20,11 @@ typedef struct {
 
 /* The order of the page. */
 static const TestOption OPTIONS[] = {
+    {"Reconnect when late", &context.config.late_guard, false},
+    {"Keep damaged pictures", &context.config.keep_pieces, false},
+    {"Sound reserve", &context.config.sound_reserve, false},
+    {"Skip the network test", &context.config.known_network, false},
+    {"25 Mbit/s", &context.config.bitrate_25, false},
     {"Late packet wait", &context.config.late_packet_wait, false},
     {"Smooth late draw", &context.config.smooth_late_draw, false},
     {"Skip repeated pictures", &context.config.skip_repeats, false},
@@ -75,18 +80,14 @@ int test_options_changed(char *names, size_t size) {
     changed++;
     add_name(names, size, "Speed");
   }
-  if (context.config.dark_scenes != VITA_DARK_SCENES_OFF) {
-    changed++;
-    add_name(names, size, "Dark scenes");
-  }
   return changed;
 }
 
 void test_options_reset(void) {
   for (size_t i = 0; i < OPTION_COUNT; i++)
     *OPTIONS[i].value = OPTIONS[i].usual;
+  config_offered_bitrates(&context.config); /* 25 Mbit/s is off again */
   context.config.auto_test = AUTO_TEST_NONE;
-  context.config.dark_scenes = VITA_DARK_SCENES_OFF;
   if (context.config.speed != VITA_SPEED_FULL) {
     context.config.speed = VITA_SPEED_FULL;
     vita_clocks_apply(context.config.speed);

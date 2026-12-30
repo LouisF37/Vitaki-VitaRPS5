@@ -66,6 +66,28 @@ static void test_late_console(void) {
   assert(run(&a, f, 1, 20) == STREAM_ALERT_NONE);
 }
 
+/* VitaPlay 0.1.34: packets that wait in the box are not lost, and the console was blamed for them. */
+static void test_behind(void) {
+  StreamAlerts a;
+  StreamAlertFacts f = GOOD;
+  f.behind = true;
+  f.incoming_fps = 30;
+  f.wifi_percent = 26;
+  stream_alerts_reset(&a);
+  assert(run(&a, f, 1, 30) != STREAM_ALERT_CONSOLE);
+  stream_alerts_reset(&a);
+  assert(run(&a, f, 1, 1) == STREAM_ALERT_WEAK_WIFI);
+  f.wifi_percent = 80;
+  stream_alerts_reset(&a);
+  assert(run(&a, f, 1, 1) == STREAM_ALERT_BUSY_WIFI && strstr(a.text, "comes late"));
+  /* back at a lower bitrate: said once, before the rest */
+  f.lowered_kbps = 5000;
+  stream_alerts_reset(&a);
+  assert(run(&a, f, 1, 1) == STREAM_ALERT_LOWERED && strcmp(a.title, "Now at 5 Mbit/s") == 0);
+  assert(run(&a, f, 8, 1) == STREAM_ALERT_BUSY_WIFI);
+  assert(run(&a, f, 9, 300) != STREAM_ALERT_LOWERED);
+}
+
 /* catches: a warning that stays on the screen, or that comes back as soon as it left. */
 static void test_time_on_screen(void) {
   StreamAlerts a;
@@ -111,6 +133,7 @@ static void test_setting(void) {
 int main(void) {
   test_causes();
   test_late_console();
+  test_behind();
   test_time_on_screen();
   test_battery();
   test_setting();

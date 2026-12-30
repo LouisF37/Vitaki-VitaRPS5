@@ -5,6 +5,8 @@
 #include "debug_tools.h"
 #include "host.h"
 #include "host_input.h"
+#include "host_metrics.h"
+#include "latency_policy.h"
 #include "quick_menu.h"
 #include "route_plan.h"
 #include "stream_alert.h"
@@ -37,6 +39,9 @@ enum {
   SCREEN_WIDTH = 960,
   SCREEN_HEIGHT = 544,
 };
+
+/* A link that was late says so this long after: the pictures it held come back in a burst. */
+#define BEHIND_KEEP_US (3ULL * 1000000ULL)
 
 static uint64_t stream_exit_hint_start_us = 0;
 
@@ -89,6 +94,10 @@ static void alerts_update(uint64_t now_us) {
       .losing = now_us < context.stream.loss_alert_until_us,
       .internet = route_is_internet(context.stream.last_route),
       .quality_drop = now_us < context.stream.quality_drop_until_us,
+      .behind = host_metrics_link_in_trouble(BEHIND_KEEP_US),
+      .lowered_kbps = context.stream.stream_start_cause == HOST_START_LATE_LINK
+                          ? (int)context.stream.held_kbps
+                          : 0,
       .wifi_percent = (int)context.stream.wifi_rssi,
       .incoming_fps = (int)context.stream.measured_incoming_fps,
       .target_fps = (int)(context.stream.target_fps ? context.stream.target_fps
@@ -103,8 +112,8 @@ static void alerts_update(uint64_t now_us) {
     return;
   alert_title_w = ui_text_face_width(UI_FACE_T16, alerts.title);
   alert_text_w = ui_text_face_width(UI_FACE_T14, alerts.text);
-  LOGD("ALERT/SHOWN kind=%d wifi=%d fps=%d battery=%d", (int)now, facts.wifi_percent,
-       facts.incoming_fps, facts.battery_percent);
+  LOGD("ALERT/SHOWN kind=%d wifi=%d fps=%d battery=%d late_ms=%u", (int)now, facts.wifi_percent,
+       facts.incoming_fps, facts.battery_percent, (unsigned)context.stream.late_ms);
 }
 
 /* The pill at the bottom left; it fades over its last half second. The menu covers its place. */
@@ -358,6 +367,34 @@ static void draw_stream_stats_panel(void) {
  * publishes
  * ============================================================================ */
 
+/* The bitrates of the page (VitaPlay 0.1.34), as the settings offer them. */
+static const char *rate_label(int i) {
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  const int count = latency_policy_steps(context.config.bitrate_25, steps);
+  return i < count ? ui_label_latency_mode(steps[i]) : "";
+}
+
+static const char *bitrate_head(void) {
+  return context.stream.last_route == HOST_ROUTE_PSN ? "Reconnects: half a minute"
+                                                     : "Reconnects: about 3 s";
+}
+
+/* What this stream asked for, "" before it did; the page marks it Now. */
+static const char *rate_now_text(void) {
+  static uint32_t said = 0;
+  static char text[16] = "";
+  const uint32_t kbps = context.stream.session.connect_info.video_profile.bitrate;
+  if (kbps != said) {
+    said = kbps;
+    if (kbps % 1000u == 0)
+      snprintf(text, sizeof(text), "%u Mbit/s", (unsigned)(kbps / 1000u));
+    else
+      snprintf(text, sizeof(text), "%u.%u Mbit/s", (unsigned)(kbps / 1000u),
+               (unsigned)(kbps % 1000u / 100u));
+  }
+  return text;
+}
+
 static const char *quick_menu_label(int item, bool confirm_quit) {
   switch (item) {
     case QM_RESUME:
@@ -370,6 +407,8 @@ static const char *quick_menu_label(int item, bool confirm_quit) {
       return "Display";
     case QM_STATS:
       return "Statistics";
+    case QM_BITRATE:
+      return "Bitrate";
     case QM_RESTORE:
       return "Restore full quality";
     case QM_TESTS:
@@ -388,12 +427,11 @@ static const char *quick_menu_label(int item, bool confirm_quit) {
       return "Smooth late draw";
     case QM_SKIP_REPEATS:
       return "Skip repeated pictures";
-    case QM_DARK_SCENES:
-      return "Dark scenes";
     case QM_BACK:
+    case QM_RATE_BACK:
       return "Back";
     default:
-      return "";
+      return item >= QM_RATE && item < QM_RATE_BACK ? rate_label(item - QM_RATE) : "";
   }
 }
 
@@ -445,14 +483,16 @@ static const char *quick_menu_value(int item) {
       return ui_label_late_draw(ui_late_draw_choice(&context.config));
     case QM_SKIP_REPEATS:
       return on_off(context.config.skip_repeats);
-    case QM_DARK_SCENES:
-      return ui_label_dark_scenes(context.config.dark_scenes);
     case QM_MEASURE:
       return measure_value();
+    case QM_BITRATE:
+      return rate_now_text();
     case QM_RESTORE:
     case QM_TESTS:
       return "";
     default:
+      if (item >= QM_RATE && item < QM_RATE_BACK)
+        return strcmp(rate_label(item - QM_RATE), rate_now_text()) == 0 ? "Now" : NULL;
       return NULL;
   }
 }
@@ -524,15 +564,19 @@ static void draw_quick_menu(void) {
   ui_shape9_draw(UI_SHAPE9_LG_BORDER, panel, UI_HM_CARD_BORDER);
   const int page = qm_page_of(selected);
   ui_text_draw_face_centered_v(UI_FACE_T20, QM_IN_X, QM_Y + 12, 28, UI_TEXT,
-                               page ? "Tests" : qm_head.name);
+                               page == 1 ? "Tests" : (page == 2 ? "Bitrate" : qm_head.name));
   draw_menu_right(UI_FACE_T20, QM_Y + 12, 28, UI_TEXT, qm_head.clock);
   ui_text_draw_face_centered_v(UI_FACE_T14, QM_IN_X, QM_Y + 42, 24, UI_TEXT_3,
-                               page ? tests_head(selected) : qm_head.played);
+                               page == 1   ? tests_head(selected)
+                               : page == 2 ? bitrate_head()
+                                           : qm_head.played);
   if (qm_head.battery[0] && !page)
     draw_menu_right(UI_FACE_T14, QM_Y + 42, 24, UI_TEXT_3, qm_head.battery);
 
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  const int rates = latency_policy_steps(context.config.bitrate_25, steps);
   for (int item = 0; item < QM_COUNT; item++) {
-    if (qm_page_of(item) != page)
+    if (qm_page_of(item) != page || !qm_item_shown(item, rates))
       continue;
     UiRect r;
     qm_item_rect(item, &r.x, &r.y, &r.w, &r.h);
@@ -550,7 +594,8 @@ static void draw_quick_menu(void) {
     if (!value)
       continue;
     const int right = r.x + r.w - 16;
-    const int chevron_w = ui_kit_chevron(right, r.y, r.h, UI_TEXT_3);
+    const int chevron_w =
+        qm_page_of(item) == 2 ? -8 : ui_kit_chevron(right, r.y, r.h, UI_TEXT_3); /* "Now" alone */
     if (value[0])
       ui_text_draw_face_centered_v(UI_FACE_T16,
                                    right - chevron_w - 8 - ui_text_face_width(UI_FACE_T16, value),
@@ -658,6 +703,7 @@ void vitavideo_overlay_render(void) {
       played_since_us = sceKernelGetProcessTimeWide();
       stream_alerts_reset(&alerts);
     }
+    alerts.last_ms[STREAM_ALERT_LOWERED] = 0; /* each time the bitrate is lowered is said */
   }
   draw_stream_hints();
   draw_stream_stats_panel();

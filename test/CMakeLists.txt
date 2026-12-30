@@ -831,14 +831,11 @@ add_executable(auto_test_tests auto_test_tests.c ../vita/src/auto_test.c)
 target_include_directories(auto_test_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 add_test(NAME vitarps5_auto_test_tests COMMAND auto_test_tests)
 
-# VitaPlay 0.1.33: the timing of Smooth late draw (late_draw_tests.c), the grain of Dark scenes
-# (fine_grain_tests.c), and the losses of the exact count (late_units_tests.c).
+# VitaPlay 0.1.33: the timing of Smooth late draw (late_draw_tests.c) and the losses of the exact
+# count (late_units_tests.c).
 add_executable(late_draw_tests late_draw_tests.c ../vita/src/late_draw.c)
 target_include_directories(late_draw_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 add_test(NAME vitaplay_late_draw_tests COMMAND late_draw_tests)
-add_executable(fine_grain_tests fine_grain_tests.c ../vita/src/fine_grain.c)
-target_include_directories(fine_grain_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
-add_test(NAME vitaplay_fine_grain_tests COMMAND fine_grain_tests)
 add_executable(late_units_tests late_units_tests.c ../lib/src/lateunits.c)
 target_include_directories(late_units_tests PRIVATE ${VITARPS5_ROOT}/lib/include)
 add_test(NAME vitaplay_late_units_tests COMMAND late_units_tests)
@@ -863,3 +860,22 @@ target_include_directories(video_receiver_tests PRIVATE
 )
 target_link_libraries(video_receiver_tests PRIVATE Threads::Threads)
 add_test(NAME vitaplay_video_receiver_tests COMMAND video_receiver_tests)
+
+# VitaPlay 0.1.34 (docs/design/streaming.md 20): how late the stream arrives (late_link.h), what is
+# kept of the network test (known_network.h) and the sound's reserve (sound_reserve.h).
+add_executable(late_link_tests late_link_tests.c ../vita/src/late_link.c)
+target_include_directories(late_link_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_late_link_tests COMMAND late_link_tests)
+
+add_executable(known_network_tests
+    known_network_tests.c
+    ../vita/src/known_network.c
+    ../vita/src/session_history.c
+)
+target_include_directories(known_network_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_known_network_tests COMMAND known_network_tests)
+
+add_executable(sound_reserve_tests sound_reserve_tests.c ../vita/src/sound_reserve.c)
+target_include_directories(sound_reserve_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+target_link_libraries(sound_reserve_tests PRIVATE m)
+add_test(NAME vitaplay_sound_reserve_tests COMMAND sound_reserve_tests)

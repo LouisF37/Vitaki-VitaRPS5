@@ -5,6 +5,7 @@
 #include "host_input.h"
 #include "quick_menu.h"
 #include "input_combos.h"
+#include "latency_policy.h"
 #include "mic.h"
 #include "mic_touch.h"
 #include "motion_frame.h"
@@ -488,9 +489,46 @@ static void quick_menu_note_setting(const char *name, int value) {
   context.config_persist_pending = true;
 }
 
+/* The bitrates of the menu's page, and where this stream stands among them. Input thread. */
+static void quick_menu_rates(QuickMenu *m) {
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  const uint32_t kbps = context.stream.session.connect_info.video_profile.bitrate;
+  m->rates = latency_policy_steps(context.config.bitrate_25, steps);
+  m->rate_now = -1;
+  for (int i = 0; i < m->rates; i++)
+    if (latency_policy_kbps(steps[i]) <= kbps)
+      m->rate_now = i;
+}
+
+/* The player chose bitrate @i: it becomes the setting of the way this stream came, home or away,
+ * and the stream comes back with it. */
+static void quick_menu_bitrate(int i) {
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  const int count = latency_policy_steps(context.config.bitrate_25, steps);
+  if (i < 0 || i >= count)
+    return;
+  if (context.stream.internet)
+    context.config.away_bitrate = (int)steps[i];
+  else
+    context.config.latency_mode = steps[i];
+  const StreamProfileValues now = config_profile_values(&context.config);
+  if (stream_profile_of(&now) == STREAM_PROFILE_CUSTOM) {
+    context.config.custom_profile = now;
+    context.config.custom_profile_set = true;
+  }
+  context.stream.held_kbps = 0;
+  quick_menu_note_setting(context.stream.internet ? "away_kbps" : "home_kbps",
+                          (int)latency_policy_kbps(steps[i]));
+  if (!host_request_stream_resync_for(HOST_START_BITRATE))
+    LOGW("MENU/BITRATE refused (no session, or a stop is already under way)");
+}
+
 /* Carry out a stream menu action. Input thread. */
-static void quick_menu_apply(QmAction act) {
+static void quick_menu_apply(QmAction act, const QuickMenu *menu) {
   switch (act) {
+    case QM_ACT_BITRATE:
+      quick_menu_bitrate(menu->rate);
+      break;
     case QM_ACT_OPEN:
       LOGD("MENU/OPEN");
       break;
@@ -535,10 +573,6 @@ static void quick_menu_apply(QmAction act) {
       context.config.skip_repeats = !context.config.skip_repeats;
       quick_menu_note_setting("skip_repeats", context.config.skip_repeats ? 1 : 0);
       break;
-    case QM_ACT_CYCLE_DARK_SCENES:
-      context.config.dark_scenes = (context.config.dark_scenes + 1) % VITA_DARK_SCENES_COUNT;
-      quick_menu_note_setting("dark_scenes", context.config.dark_scenes);
-      break;
     case QM_ACT_PS_BUTTON:
       LOGD("MENU/PRESS ps");
       menu_press(CHIAKI_CONTROLLER_BUTTON_PS);
@@ -548,7 +582,9 @@ static void quick_menu_apply(QmAction act) {
       menu_press(CHIAKI_CONTROLLER_BUTTON_TOUCHPAD);
       break;
     case QM_ACT_RESTORE:
-      LOGD("MENU/RESTORE target_kbps=%u", context.stream.console_target_kbps);
+      LOGD("MENU/RESTORE target_kbps=%u held_kbps=%u", context.stream.console_target_kbps,
+           (unsigned)context.stream.held_kbps);
+      context.stream.held_kbps = 0;
       if (!host_request_stream_resync_for(HOST_START_RELAUNCH_NOW))
         LOGW("MENU/RESTORE refused (no session, or a stop is already under way)");
       break;
@@ -727,11 +763,13 @@ void *host_input_thread_func(void *user) {
         /* The Vita's keyboard is over the game: what is typed there is not for the menu. */
         const bool keyboard = stream->keyboard_open;
         const bool menu_on = stream->session_init && !keyboard;
+        if (menu_on)
+          quick_menu_rates(&qm);
         QmAction act = menu_on ? qm_buttons(&qm, buttons, &qm_buttons_map) : QM_ACT_NONE;
         QmAction touch_act = menu_on ? qm_touch(&qm, fingers, fx, fy) : QM_ACT_NONE;
         if (act == QM_ACT_NONE)
           act = touch_act;
-        quick_menu_apply(act);
+        quick_menu_apply(act, &qm);
         quick_menu_publish(&qm);
         if (keyboard)
           qm.wait_release = true; /* nor is the key that closes it for the game */

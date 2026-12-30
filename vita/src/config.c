@@ -108,7 +108,13 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->early_damage_report = false;
   cfg->damage_report_only = false;
   cfg->fast_message_resend = false;
-  cfg->dark_scenes = VITA_DARK_SCENES_OFF;
+  /* VitaPlay 0.1.34 (streaming.md 20). */
+  cfg->late_guard = false;
+  cfg->keep_pieces = false;
+  cfg->sound_reserve = false;
+  cfg->known_network = false;
+  cfg->bitrate_25 = false;
+  cfg->log_game[0] = '\0';
   cfg->connect_at_launch = false;
   memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
   cfg->update_checked_day = 0;
@@ -593,9 +599,11 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
   datum = toml_int_in(settings, "auto_test");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < AUTO_TEST_OPTION_COUNT)
     cfg->auto_test = (int)datum.u.i;
-  datum = toml_int_in(settings, "dark_scenes");
-  if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DARK_SCENES_COUNT)
-    cfg->dark_scenes = (int)datum.u.i;
+  datum = toml_string_in(settings, "log_game");
+  if (datum.ok) {
+    config_set_log_game(cfg, datum.u.s);
+    free(datum.u.s);
+  }
   datum = toml_int_in(settings, "update_checked_day");
   if (datum.ok)
     cfg->update_checked_day = (int)datum.u.i;
@@ -606,6 +614,45 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
       snprintf(cfg->update_seen, sizeof(cfg->update_seen), "%s", datum.u.s);
     free(datum.u.s);
   }
+}
+
+/* Letters, digits, spaces and a few signs only: the name is a field of a log record (no '|') and a
+ * string of the settings file. Bytes of a longer character are kept as they are. */
+void config_set_log_game(VitaChiakiConfig *cfg, const char *name) {
+  size_t n = 0;
+  for (const char *p = name; p && *p && n + 1 < sizeof(cfg->log_game); p++) {
+    const unsigned char c = (unsigned char)*p;
+    if (c < 0x20 || c == 0x7F || c == '|' || c == '=' || c == '"' || c == '\\')
+      continue;
+    if (c == ' ' && n == 0)
+      continue;
+    cfg->log_game[n++] = (char)c;
+  }
+  while (n > 0 && (cfg->log_game[n - 1] == ' ' || (cfg->log_game[n - 1] & 0xC0) == 0xC0))
+    n--;
+  cfg->log_game[n] = '\0';
+}
+
+/* VitaPlay 0.1.34: the bitrates are 3, 5, 8, 10, 15 and 20. A value of the older list becomes the
+ * nearest one, except the 6 Mbit/s of the profile Lowest latency, which asks for 8 now: whoever had
+ * chosen the profile keeps it. */
+static void offered_bitrates(StreamProfileValues *v, bool with_25) {
+  const StreamProfileValues lowest = stream_profile_values(STREAM_PROFILE_LOWEST);
+  if (v->home_bitrate == VITA_LATENCY_MODE_MAX && v->away_bitrate == lowest.away_bitrate &&
+      v->resolution == lowest.resolution && v->fps == lowest.fps &&
+      v->display_mode == lowest.display_mode)
+    v->home_bitrate = lowest.home_bitrate;
+  v->home_bitrate = (int)latency_policy_offered((VitaChiakiLatencyMode)v->home_bitrate, with_25);
+  if (v->away_bitrate != VITA_AWAY_BITRATE_AUTO)
+    v->away_bitrate = (int)latency_policy_offered((VitaChiakiLatencyMode)v->away_bitrate, with_25);
+}
+
+void config_offered_bitrates(VitaChiakiConfig *cfg) {
+  StreamProfileValues now = config_profile_values(cfg);
+  offered_bitrates(&now, cfg->bitrate_25);
+  config_apply_profile_values(cfg, &now);
+  if (cfg->custom_profile_set)
+    offered_bitrates(&cfg->custom_profile, cfg->bitrate_25);
 }
 
 StreamProfileValues config_profile_values(const VitaChiakiConfig *cfg) {
@@ -678,6 +725,11 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"early_damage_report", false, &cfg->early_damage_report},
       {"damage_report_only", false, &cfg->damage_report_only},
       {"fast_message_resend", false, &cfg->fast_message_resend},
+      {"late_guard", false, &cfg->late_guard},
+      {"keep_pieces", false, &cfg->keep_pieces},
+      {"sound_reserve", false, &cfg->sound_reserve},
+      {"known_network", false, &cfg->known_network},
+      {"bitrate_25", false, &cfg->bitrate_25},
       {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
@@ -739,14 +791,15 @@ static void migrate_auth_provenance(VitaChiakiConfig *cfg, bool *migrated) {
  * migrate_latency_mode — One-time migration for GH #420.
  *
  * Latency Mode never changed the start bitrate before #420 (every session asked for 6 Mbps), so
- * the value a user saved carries no intent. Move every existing config to Max once, so current
- * users keep the picture they have today; the marker then stops it from overriding a later
- * choice. Must run after parse_latency_mode_with_migration() so it overrides the loaded value.
+ * the value a user saved carries no intent. Move every such config to the default once (Max, 6
+ * Mbps, until VitaPlay 0.1.34 stopped offering it); the marker then stops it from overriding a
+ * later choice. Must run after parse_latency_mode_with_migration() so it overrides the loaded
+ * value.
  */
 static void migrate_latency_mode(VitaChiakiConfig *cfg, bool *migrated) {
   if (!latency_policy_migrate(&cfg->latency_mode, &cfg->latency_mode_migration))
     return;
-  LOGD("Latency mode migration: set to max, start bitrate now follows the setting (GH #420)");
+  LOGD("Latency mode migration: set to the default, start bitrate follows the setting (GH #420)");
   *migrated = true;
 }
 
@@ -887,6 +940,7 @@ void config_parse(VitaChiakiConfig *cfg) {
   parse_away_bitrate(cfg, settings);
   parse_background(cfg, settings);
   parse_custom_profile(cfg, settings);
+  config_offered_bitrates(cfg);
   parse_theme(cfg, settings);
 
   // Security: runtime logging overrides are compile-time gated.
@@ -1093,6 +1147,11 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"early_damage_report", cfg->early_damage_report},
       {"damage_report_only", cfg->damage_report_only},
       {"fast_message_resend", cfg->fast_message_resend},
+      {"late_guard", cfg->late_guard},
+      {"keep_pieces", cfg->keep_pieces},
+      {"sound_reserve", cfg->sound_reserve},
+      {"known_network", cfg->known_network},
+      {"bitrate_25", cfg->bitrate_25},
       {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
@@ -1116,8 +1175,8 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       fprintf(fp, "speed = %d\n", cfg->speed);
     if (cfg->auto_test)
       fprintf(fp, "auto_test = %d\n", cfg->auto_test);
-    if (cfg->dark_scenes)
-      fprintf(fp, "dark_scenes = %d\n", cfg->dark_scenes);
+    if (cfg->log_game[0])
+      toml_write_string(fp, "log_game", cfg->log_game);
     if (cfg->update_checked_day > 0)
       fprintf(fp, "update_checked_day = %d\n", cfg->update_checked_day);
     if (cfg->update_seen[0])

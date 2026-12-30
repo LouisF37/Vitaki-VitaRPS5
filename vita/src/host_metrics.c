@@ -11,6 +11,8 @@
 #include "vita_clocks.h"
 #include "host_input.h"
 #include "app_paths.h"
+#include "late_link.h"
+#include "latency_policy.h"
 #include "net_rtt.h"
 #include "session_history.h"
 
@@ -231,7 +233,36 @@ static void auto_relaunch_stream_reset(void) {
   s_ar_cooldown_logged = false;
 }
 
+/* VitaPlay 0.1.34 (streaming.md 20.1): how far behind the console this stream arrives, and what the
+ * console says it did not receive from the Vita. UI thread only, except where a quit reads them. */
+/* After a pause of the app the console counts what the Vita did not send: not the link. */
+#define UPSTREAM_AFTER_PAUSE_US (5ull * 1000000ull)
+#define UPSTREAM_LOSS_TROUBLE 0.2f
+static LateLink s_late_link;
+static uint64_t s_upstream_bad_us = 0;
+static uint64_t s_upstream_from_us = 0;
+
+bool host_metrics_link_in_trouble(uint64_t within_us) {
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  return late_link_in_trouble(&s_late_link, now_us, within_us) ||
+         (s_upstream_bad_us != 0 && now_us - s_upstream_bad_us <= within_us);
+}
+
+/* The next bitrate down for a link that cannot carry this one, held for the rest of this game. */
+bool host_metrics_hold_lower(void) {
+  const uint32_t now_kbps = context.stream.session.connect_info.video_profile.bitrate;
+  const uint32_t lower = latency_policy_lower_kbps(now_kbps);
+  if (lower == 0)
+    return false;
+  context.stream.held_kbps = lower;
+  LOGW("LATE_LINK/HOLD from %u to %u kbps", now_kbps, lower);
+  return true;
+}
+
 void host_metrics_reset_stream(bool preserve_recovery_state) {
+  late_link_reset(&s_late_link);
+  s_upstream_bad_us = 0;
+  context.stream.late_ms = 0;
   context.stream.measured_bitrate_mbps = 0.0f;
   net_rtt_reset(&s_net_rtt);
   context.stream.net_rtt_us = 0;
@@ -745,7 +776,7 @@ static void host_metrics_session_record(uint64_t now_us) {
   vita_log_take_stats(&ls);
   int cpu[4];
   cpu_load(now_us, cpu);
-  char rec[900];
+  char rec[1000];
   const VitaClocks clocks = vita_clocks_read();
   LateDrawWindow late;
   vita_video_late_draw_take(&late);
@@ -757,7 +788,8 @@ static void host_metrics_session_record(uint64_t now_us) {
       "log_bytes=%ju|log_dropped=%u|log_ring_max=%u|log_write_max_us=%u|log_part=%u|free_mb=%d|"
       "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u|gpu_mhz=%d|bus_mhz=%d|"
       "xbar_mhz=%d|late_missed=%u|late_unwaited=%u|late_drawn=%u|late_direct=%u|late_margin_us=%u|"
-      "late_cost_us=%u|damaged=%u|late_units=%u|resent=%u|repeats_acked=%u\n",
+      "late_cost_us=%u|damaged=%u|late_units=%u|resent=%u|repeats_acked=%u|late_ms=%u|"
+      "picture_late_ms=%u|sound_late_ms=%u|pieces=%u\n",
       (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
       (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
       clocks.arm, (uintmax_t)ls.bytes_written, ls.lines_dropped, ls.ring_used_max, ls.write_max_us,
@@ -765,7 +797,8 @@ static void host_metrics_session_record(uint64_t now_us) {
       cpu[3], duplicate_units(), clocks.gpu, clocks.bus, clocks.xbar, late.missed, late.unwaited,
       late.drawn, late.direct, late.margin_us, late.cost_us, receiver ? receiver->damage_total : 0u,
       receiver ? receiver->late_units_total : 0u, link->takion.send_buffer.resends,
-      link->takion.repeats_acked);
+      link->takion.repeats_acked, s_late_link.late_ms, s_late_link.picture.late_ms,
+      s_late_link.sound.late_ms, receiver ? receiver->pieces_total : 0u);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -883,6 +916,52 @@ static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connecti
     return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? target / 1000u : 0;
   }
   return context.stream.console_target_kbps; /* no consistent copy: the last one */
+}
+
+/* VitaPlay 0.1.34, streaming.md 20.1. Once a second (UI thread): how late the stream arrives and,
+ * with Reconnect when late on, a reconnection at a lower bitrate once it stays a second behind. Not
+ * through PlayStation, where connecting again takes half a minute: the alert says it, the player
+ * decides. */
+static void late_link_tick(ChiakiStreamConnection *link, uint64_t now_us) {
+  const ChiakiVideoReceiver *video = link->video_receiver;
+  const ChiakiAudioReceiver *sound = link->audio_receiver;
+  const uint32_t rate = context.stream.session.connect_info.video_profile.max_fps;
+  const ChiakiAudioHeader *header = &context.stream.opus_decoder.audio_header;
+  LateLinkSample sample = {
+      .now_us = now_us,
+      .has_picture = video && video->frame_index_cur >= 0,
+      .fps = rate,
+      .has_sound = sound && sound->have_prev && header->rate > 0,
+      .sound_us =
+          header->rate > 0 ? (uint32_t)((uint64_t)header->frame_size * 1000000u / header->rate) : 0,
+  };
+  if (sample.has_picture)
+    sample.picture = (uint16_t)video->frame_index_cur;
+  if (sample.has_sound)
+    sample.sound = sound->frame_index_prev;
+  context.stream.late_ms = late_link_second(&s_late_link, &sample);
+  /* One aligned word, written by the receive thread: at worst the value of a moment ago. */
+  if (link->console_info.upstream_loss >= UPSTREAM_LOSS_TROUBLE && now_us >= s_upstream_from_us)
+    s_upstream_bad_us = now_us;
+
+  if (!context.config.late_guard || context.stream.stop_requested ||
+      context.stream.fast_restart_active || context.stream.last_route == HOST_ROUTE_PSN ||
+      !late_link_should_act(&s_late_link))
+    return;
+  const uint32_t was_kbps = context.stream.session.connect_info.video_profile.bitrate;
+  if (!host_metrics_hold_lower())
+    return; /* nothing lower to ask for: a reconnection would change nothing */
+  char rec[200];
+  const int n = sceClibSnprintf(
+      rec, sizeof(rec),
+      "H|%ju|kind=late_link|late_ms=%u|picture_ms=%u|sound_ms=%u|from_kbps=%u|to_kbps=%u|rssi=%d\n",
+      (uintmax_t)now_us, s_late_link.late_ms, s_late_link.picture.late_ms,
+      s_late_link.sound.late_ms, was_kbps, (unsigned)context.stream.held_kbps,
+      (int)context.stream.wifi_rssi);
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+  if (!host_request_stream_resync_for(HOST_START_LATE_LINK))
+    LOGW("LATE_LINK reconnect refused (a stop is already under way)");
 }
 
 /* Once a second while a stream runs (UI thread). Keeps console_target_kbps current whatever the
@@ -1066,6 +1145,14 @@ void host_metrics_update_latency(void) {
     if (suspend_gap_us > SUSPEND_GAP_THRESHOLD_US) {
       LOGD("Suspend/resume detected — UI loop gap %llu ms",
            (unsigned long long)(suspend_gap_us / 1000ULL));
+      /* VitaPlay 0.1.34: the pause in the session log, and nothing measured across it. */
+      char rec[96];
+      const int n = sceClibSnprintf(rec, sizeof(rec), "H|%ju|kind=pause|ms=%u\n", (uintmax_t)now_us,
+                                    (unsigned)(suspend_gap_us / 1000ULL));
+      if (n > 0)
+        vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+      late_link_reset(&s_late_link);
+      s_upstream_from_us = now_us + UPSTREAM_AFTER_PAUSE_US;
       context.stream.suspend_resync_next_us = now_us + SUSPEND_RESYNC_FIRST_DELAY_US;
       context.stream.suspend_resync_shots_left = SUSPEND_RESYNC_SHOTS;
       context.stream.suspend_fps_guard = true;
@@ -1228,6 +1315,8 @@ void host_metrics_update_latency(void) {
       sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
       sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
     }
+    host_known_network_tick();
+    late_link_tick(stream_connection, now_us);
     auto_relaunch_tick(stream_connection, now_us);
     host_metrics_net_rtt_tick(stream_connection);
     if (metrics_log_on())
@@ -1620,6 +1709,19 @@ void host_metrics_update_latency(void) {
       if (ao_ok)
         audioout_last = ao;
       recv_probe_report(r, &audioout_last);
+    }
+    // PIPE/SOUND (VitaPlay 0.1.34, streaming.md 20.3): the time between two packets of sound.
+    {
+      VitaSoundWindow sw;
+      vita_audio_sound_window(&sw);
+      LOGD(
+          "PIPE/SOUND wait_max_ms=%u waits=%u/%u/%u/%u/%u/%u/%u reserve=%d kept_ms=%u ahead_ms=%u "
+          "gaps=%u skipped_ms=%u repeated_ms=%u",
+          (unsigned)(sw.longest_wait_us / 1000u), (unsigned)sw.arrivals[0],
+          (unsigned)sw.arrivals[1], (unsigned)sw.arrivals[2], (unsigned)sw.arrivals[3],
+          (unsigned)sw.arrivals[4], (unsigned)sw.arrivals[5], (unsigned)sw.arrivals[6],
+          sw.reserve_on ? 1 : 0, (unsigned)sw.kept_ms, (unsigned)sw.ahead_ms, (unsigned)sw.gaps,
+          (unsigned)sw.skipped_ms, (unsigned)sw.repeated_ms);
     }
     host_metrics_report_console(stream_connection);
     LOGD(

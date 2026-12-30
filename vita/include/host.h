@@ -108,6 +108,12 @@ void host_apply_live_tests(void);
 /** host_note_early_start_refused() - The console did not take a connection that Faster connect had
  * started without waiting for the session id: wait for it until the app is started again. */
 void host_note_early_start_refused(void);
+
+/** VitaPlay 0.1.34, Skip the network test (streaming.md 20.4). host_known_network_tick(): once a
+ * second while a stream runs, keeps what the test gave. host_known_network_refused(): this stream
+ * skipped the test and showed no picture: forgets its values; true if it did skip it. */
+void host_known_network_tick(void);
+bool host_known_network_refused(void);
 void host_finalize_deferred_session(void);
 bool mac_addrs_match(MacAddr *a, MacAddr *b);
 /* Saves @new_hostname as a manual host of @rhost's console. Returns true when the address is saved

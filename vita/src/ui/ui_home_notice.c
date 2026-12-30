@@ -7,8 +7,11 @@
 
 #include <stdio.h>
 
+#include <psp2/net/netctl.h>
+
 #include "auto_test_run.h"
 #include "context.h"
+#include "latency_policy.h"
 #include "stream_marker.h"
 #include "test_options.h"
 #include "ui/ui_internal.h"
@@ -18,7 +21,7 @@
 #include "ui/ui_theme.h"
 #include "ui/ui_toast.h"
 
-typedef enum { NOTICE_NONE = 0, NOTICE_STOPPED, NOTICE_TEST } Notice;
+typedef enum { NOTICE_NONE = 0, NOTICE_STOPPED, NOTICE_TEST, NOTICE_WEAK_WIFI } Notice;
 
 static UiPopup s_popup;
 static Notice s_which = NOTICE_NONE;
@@ -27,6 +30,18 @@ static int s_option = AUTO_TEST_NONE;
 
 /* The rows' texts, borrowed by the popup. */
 static char s_values[4][40];
+
+/* VitaPlay 0.1.34: the question before a connection the Wi-Fi may not carry. Far from the box, the
+ * stream stopped about once in ten minutes under 4 Mbit/s received and thirteen times above 6
+ * (30/12/2026, signal under 45 %). */
+#define WEAK_WIFI_PERCENT 45
+#define WEAK_WIFI_KBPS 5000
+#define VERY_WEAK_WIFI_PERCENT 20
+#define VERY_WEAK_WIFI_KBPS 3000
+static char s_keep_label[24], s_lower_label[24];
+static uint32_t s_lower_kbps = 0;
+static bool s_weak_kept = false; /* the player kept his bitrate once: not asked again */
+static bool s_weak_answered = false;
 
 static void open_stopped(void) {
   char names[140], body[320];
@@ -121,8 +136,61 @@ void ui_home_notice_tick(bool idle) {
   }
   int option;
   AutoTestResult result;
+  const bool was_held = auto_test_run_held();
   if (auto_test_run_take_result(&option, &result))
     open_result(option, &result);
+  else if (auto_test_run_held() && !was_held)
+    ui_toast_show("Automatic test: it goes on when you connect again", UI_TOAST_PLAIN);
+}
+
+static void rate_text(char *out, size_t size, const char *verb, uint32_t kbps) {
+  if (kbps % 1000u == 0)
+    snprintf(out, size, "%s %u Mbit/s", verb, (unsigned)(kbps / 1000u));
+  else
+    snprintf(out, size, "%s %u.%u Mbit/s", verb, (unsigned)(kbps / 1000u),
+             (unsigned)(kbps % 1000u / 100u));
+}
+
+bool ui_home_notice_weak_wifi(uint32_t kbps) {
+  if (s_weak_kept)
+    return false;
+  SceNetCtlInfo info;
+  if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE, &info) < 0)
+    return false;
+  const int percent = (int)info.rssi_percentage;
+  if (percent <= 0 || percent >= WEAK_WIFI_PERCENT)
+    return false;
+  s_lower_kbps = percent < VERY_WEAK_WIFI_PERCENT ? VERY_WEAK_WIFI_KBPS : WEAK_WIFI_KBPS;
+  if (kbps * 2u < s_lower_kbps * 3u) /* too near to it for the question to be worth asking */
+    return false;
+  rate_text(s_keep_label, sizeof(s_keep_label), "Keep", kbps);
+  rate_text(s_lower_label, sizeof(s_lower_label), "Use", s_lower_kbps);
+  char body[200];
+  snprintf(body, sizeof(body),
+           "Signal %d %%. At %s the picture and the sound may stop now and then. Come closer "
+           "to the box, or play at a lower bitrate this time.",
+           percent, s_keep_label + sizeof("Keep"));
+  ui_popup_open(&s_popup, &(UiPopupSpec){
+                              .size = UI_POPUP_SIZE_FIT,
+                              .title = "Weak Wi-Fi",
+                              .body = body,
+                              .long_body = true,
+                              .buttons = {s_keep_label, s_lower_label},
+                              .button_count = 2,
+                              .default_focus = 1,
+                              .cancel_button = -1,
+                          });
+  s_which = NOTICE_WEAK_WIFI;
+  s_weak_answered = false;
+  LOGD("HOME/WEAK_WIFI signal=%d kbps=%u offered=%u", percent, (unsigned)kbps,
+       (unsigned)s_lower_kbps);
+  return true;
+}
+
+bool ui_home_notice_take_connect(void) {
+  const bool answered = s_weak_answered;
+  s_weak_answered = false;
+  return answered;
 }
 
 bool ui_home_notice_open(void) {
@@ -140,6 +208,11 @@ void ui_home_notice_input(const UiInput *in) {
   if (s_which == NOTICE_STOPPED && !cancel && s_popup.activated == 1) {
     test_options_reset();
     ui_toast_show("The options on trial are back to their usual values", UI_TOAST_OK);
+  } else if (s_which == NOTICE_WEAK_WIFI && !cancel) {
+    s_weak_kept = s_popup.activated == 0;
+    if (!s_weak_kept)
+      context.stream.held_kbps = s_lower_kbps;
+    s_weak_answered = true;
   } else if (s_which == NOTICE_TEST && !cancel) {
     const bool on = s_popup.activated == 1;
     auto_test_option_set(s_option, on);

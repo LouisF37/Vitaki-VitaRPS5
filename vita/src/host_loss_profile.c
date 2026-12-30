@@ -90,6 +90,7 @@ LossDetectionProfile host_loss_profile_for_mode(VitaChiakiLatencyMode mode) {
     case VITA_LATENCY_MODE_EXTREME:  /* same loss tolerance as Max */
     case VITA_LATENCY_MODE_EXTREME_15:
     case VITA_LATENCY_MODE_EXTREME_20:
+    case VITA_LATENCY_MODE_EXTREME_25:
       profile.window_us = LOSS_PROFILE_WINDOW_MAX_US;
       profile.min_frames = 6;
       profile.event_threshold = 4;

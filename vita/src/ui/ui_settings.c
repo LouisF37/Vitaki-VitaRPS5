@@ -40,6 +40,7 @@
 #include "ui/ui_hint_row.h"
 #include "ui/ui_home.h"
 #include "ui/ui_input.h"
+#include "ui/ui_keyboard.h"
 #include "ui/ui_internal.h"
 #include "ui/ui_graphics.h"
 #include "ui/ui_shapes.h"
@@ -86,6 +87,7 @@ typedef struct setting_picker_t {
   const char *const *details; /* count entries or NULL */
   const PickerTag *tags;      /* count entries or NULL */
   const char *note;           /* when it applies, under the picker's title */
+  int (*count_now)(void);     /* when the number of values changes, instead of count */
 } SettingPicker;
 
 /** What the row's card shows besides its title and description (beta 3). */
@@ -124,6 +126,10 @@ typedef struct setting_group_t {
   const SettingDef *rows;
   int count;
 } SettingGroup;
+
+static int picker_count(const SettingPicker *picker) {
+  return picker->count_now ? picker->count_now() : picker->count;
+}
 
 /** Index @current moved by @step inside 0..@count-1, wrapping both ways. */
 static int wrap_index(int current, int step, int count) {
@@ -173,6 +179,14 @@ static void profile_change(int step) {
 static const char FPS_LOCK_TAG[] = "1080p limit";
 static const char TOAST_FPS_LIMITED[] = "Frame rate set to 30 fps (1080p limit)";
 
+/* VitaPlay 0.1.34: at 333 MHz with graphics at 111 the decoder takes 16 to 17.5 ms for a 720p
+ * picture, more than a refresh: each one comes a refresh late (29/12/2026). */
+static void warn_720p_speed(void) {
+  if (context.config.speed == VITA_SPEED_LOW &&
+      context.config.resolution == CHIAKI_VIDEO_RESOLUTION_PRESET_720p)
+    ui_toast_show("720p is too slow at 333 MHz: raise Speed in Test options", UI_TOAST_PLAIN);
+}
+
 static const char *quality_text(void) {
   return ui_label_resolution(context.config.resolution);
 }
@@ -186,15 +200,31 @@ static void quality_change(int step) {
       context.config.fps == CHIAKI_VIDEO_FPS_PRESET_60) {
     ui_toast_show(TOAST_FPS_LIMITED, UI_TOAST_LOCK);
   }
+  warn_720p_speed();
 }
 
 static const char *latency_text(void) {
   return ui_label_latency_mode(context.config.latency_mode);
 }
 
+/* The bitrates offered, lowest first: 25 Mbit/s has its switch in Test options. */
+static VitaChiakiLatencyMode rate_step(int i) {
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  const int count = latency_policy_steps(context.config.bitrate_25, steps);
+  return steps[i >= 0 && i < count ? i : 0];
+}
+
+static int rate_count(void) {
+  VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
+  return latency_policy_steps(context.config.bitrate_25, steps);
+}
+
+static int latency_current(void) {
+  return latency_policy_index(context.config.latency_mode, context.config.bitrate_25);
+}
+
 static void latency_change(int step) {
-  context.config.latency_mode = (VitaChiakiLatencyMode)wrap_index((int)context.config.latency_mode,
-                                                                  step, VITA_LATENCY_MODE_COUNT);
+  context.config.latency_mode = rate_step(wrap_index(latency_current(), step, rate_count()));
   keep_custom_profile();
 }
 
@@ -203,9 +233,23 @@ static const char *away_text(void) {
 }
 
 /* Auto, then every step from the lowest: index 0 is Auto (VITA_AWAY_BITRATE_AUTO). */
+static int away_count(void) {
+  return rate_count() + 1;
+}
+
+static int away_step(int i) {
+  return i <= 0 ? VITA_AWAY_BITRATE_AUTO : (int)rate_step(i - 1);
+}
+
+static int away_current(void) {
+  if (context.config.away_bitrate == VITA_AWAY_BITRATE_AUTO)
+    return 0;
+  return 1 + latency_policy_index((VitaChiakiLatencyMode)context.config.away_bitrate,
+                                  context.config.bitrate_25);
+}
+
 static void away_change(int step) {
-  const int index = wrap_index(context.config.away_bitrate + 1, step, VITA_AWAY_BITRATE_COUNT + 1);
-  context.config.away_bitrate = index - 1;
+  context.config.away_bitrate = away_step(wrap_index(away_current(), step, away_count()));
   keep_custom_profile();
 }
 
@@ -267,39 +311,38 @@ static const PickerTag QUALITY_TAGS[] = {TAG_NONE, TAG_RECOMMENDED, TAG_NOT_RECO
 static const SettingPicker QUALITY_PICKER = {
     4, quality_current, quality_label, QUALITY_DETAILS, QUALITY_TAGS, NOTE_NEXT_STREAM};
 
-static int latency_current(void) {
-  return (int)context.config.latency_mode;
-}
 static const char *latency_label(int i) {
-  return ui_label_latency_mode((VitaChiakiLatencyMode)i);
+  return ui_label_latency_mode(rate_step(i));
 }
-static const char *const LATENCY_DETAILS[VITA_LATENCY_MODE_COUNT] = {
-    [VITA_LATENCY_MODE_ULTRA_LOW] = "For a weak or busy Wi-Fi",
-    [VITA_LATENCY_MODE_BALANCED] = "The profile Weak Wi-Fi",
-    [VITA_LATENCY_MODE_MAX] = "The profile Lowest latency",
-    [VITA_LATENCY_MODE_MAX_PLUS] = "The profile Smooth",
-    [VITA_LATENCY_MODE_EXTREME] = "Strong Wi-Fi close to the box",
-    [VITA_LATENCY_MODE_EXTREME_15] = "To test: beside the box only",
-    [VITA_LATENCY_MODE_EXTREME_20] = "To test: beside the box only",
-};
+/* In the order of latency_policy_steps(). */
+static const char *const LATENCY_DETAILS[LATENCY_POLICY_STEPS_MAX] = {
+    "Very weak Wi-Fi, far from the box",
+    "A phone's connection, a weak Wi-Fi",
+    "The usual choice",
+    "Good Wi-Fi",
+    "Very good Wi-Fi",
+    "Fast 60 fps games, beside the box",
+    "On trial: the PS5 may not accept it"};
 static const SettingPicker LATENCY_PICKER = {
-    VITA_LATENCY_MODE_COUNT, latency_current, latency_label, LATENCY_DETAILS, NULL,
-    NOTE_NEXT_STREAM};
+    LATENCY_POLICY_STEPS_MAX, latency_current,        latency_label, LATENCY_DETAILS, NULL,
+    NOTE_NEXT_STREAM,         .count_now = rate_count};
 
-static int away_current(void) {
-  return context.config.away_bitrate + 1;
-}
 static const char *away_label(int i) {
-  return ui_label_away_bitrate(i - 1, context.config.latency_mode);
+  return ui_label_away_bitrate(away_step(i), context.config.latency_mode);
 }
-static const char *const AWAY_DETAILS[VITA_AWAY_BITRATE_COUNT + 1] = {
-    [0] = "Three quarters of Bitrate at home",
-    [VITA_LATENCY_MODE_EXTREME_15 + 1] = "To test, with Light reception on",
-    [VITA_LATENCY_MODE_EXTREME_20 + 1] = "To test, with Light reception on"};
-static const PickerTag AWAY_TAGS[VITA_AWAY_BITRATE_COUNT + 1] = {TAG_RECOMMENDED};
+static const char *const AWAY_DETAILS[LATENCY_POLICY_STEPS_MAX + 1] = {
+    "Three quarters of Bitrate at home",
+    "Very weak connection",
+    "A phone's connection, a weak Wi-Fi",
+    "The usual choice",
+    "Good connection",
+    "Very good connection",
+    "Fast 60 fps games",
+    "On trial: the PS5 may not accept it"};
+static const PickerTag AWAY_TAGS[LATENCY_POLICY_STEPS_MAX + 1] = {TAG_RECOMMENDED};
 static const SettingPicker AWAY_PICKER = {
-    VITA_AWAY_BITRATE_COUNT + 1,     away_current, away_label, AWAY_DETAILS, AWAY_TAGS,
-    "When playing over the Internet"};
+    LATENCY_POLICY_STEPS_MAX + 1,     away_current,           away_label, AWAY_DETAILS, AWAY_TAGS,
+    "When playing over the Internet", .count_now = away_count};
 
 static int fps_current(void) {
   return context.config.fps == CHIAKI_VIDEO_FPS_PRESET_30 ? 0 : 1;
@@ -784,6 +827,7 @@ static void speed_change(int step) {
   context.config.speed = wrap_index(context.config.speed, step, VITA_SPEED_COUNT);
   vita_clocks_apply(context.config.speed);
   ui_settings_persist_config();
+  warn_720p_speed();
 }
 static const SettingPicker SPEED_PICKER = {VITA_SPEED_COUNT, speed_current, speed_option_label,
                                            SPEED_DETAILS,    NULL,          NOTE_AT_ONCE};
@@ -852,24 +896,45 @@ TEST_SWITCH(exact_loss_count)
 TEST_SWITCH(quiet_heartbeat)
 TEST_SWITCH(fast_message_resend)
 
-static const char *const DARK_SCENES_DETAILS[VITA_DARK_SCENES_COUNT] = {
-    "The picture as it comes", "A light grain on dark parts"};
-static int dark_scenes_current(void) {
-  return context.config.dark_scenes;
+/* VitaPlay 0.1.34 (streaming.md 20). */
+TEST_SWITCH(late_guard)
+TEST_SWITCH(keep_pieces)
+TEST_SWITCH(sound_reserve)
+TEST_SWITCH(known_network)
+
+static bool bitrate_25_is_on(void) {
+  return context.config.bitrate_25;
 }
-static const char *dark_scenes_text(void) {
-  return ui_label_dark_scenes(context.config.dark_scenes);
-}
-static void dark_scenes_change(int step) {
-  context.config.dark_scenes = wrap_index(context.config.dark_scenes, step, VITA_DARK_SCENES_COUNT);
+static void bitrate_25_change(int step) {
+  (void)step;
+  context.config.bitrate_25 = !context.config.bitrate_25;
+  config_offered_bitrates(&context.config);
   ui_settings_persist_config();
 }
-static const SettingPicker DARK_SCENES_PICKER = {VITA_DARK_SCENES_COUNT,
-                                                 dark_scenes_current,
-                                                 ui_label_dark_scenes,
-                                                 DARK_SCENES_DETAILS,
-                                                 NULL,
-                                                 NOTE_AT_ONCE};
+
+/* The game played, for the session log: the console never says which one runs. */
+static bool s_typing_game = false;
+static const char *log_game_text(void) {
+  return context.config.log_game[0] ? context.config.log_game : "None";
+}
+static void log_game_edit(void) {
+  s_typing_game = ui_keyboard_open(UI_KEYBOARD_TEXT, "Game you play", context.config.log_game,
+                                   LOG_GAME_LEN - 1);
+}
+static bool log_game_poll(void) {
+  if (!s_typing_game)
+    return false;
+  static char text[UI_KEYBOARD_MAX_BYTES];
+  const UiKeyboardResult result = ui_keyboard_poll(text, sizeof(text));
+  if (result == UI_KEYBOARD_OPEN)
+    return true;
+  s_typing_game = false;
+  if (result == UI_KEYBOARD_DONE) {
+    config_set_log_game(&context.config, text);
+    ui_settings_persist_config();
+  }
+  return true;
+}
 
 static int auto_test_current(void) {
   return context.config.auto_test;
@@ -1193,8 +1258,8 @@ static const char TIP_AWAY[] = "If the picture often freezes far from home, choo
 
 static const SettingDef STREAM_ROWS[] = {
     {"Profile", UI_SETTING_CHOICE,
-     "One choice sets the five rows below. Smooth: 8 Mbit/s, every picture. Lowest latency: 6 "
-     "Mbit/s, the newest picture at once. Weak Wi-Fi: 3.5 Mbit/s. Change a row, and the profile "
+     "One choice sets the five rows below. Smooth: 8 Mbit/s, every picture. Lowest latency: 8 "
+     "Mbit/s, the newest picture at once. Weak Wi-Fi: 3 Mbit/s. Change a row, and the profile "
      "becomes Custom.",
      NULL, profile_text, profile_change, .picker = &PROFILE_PICKER},
     {"Quality", UI_SETTING_CHOICE,
@@ -1208,11 +1273,13 @@ static const SettingDef STREAM_ROWS[] = {
      .picker = &FPS_PICKER},
     {"Bitrate at home", UI_SETTING_CHOICE,
      "Bitrate on your home network. Higher looks better, with fewer blocks in dark or smoky "
-     "scenes, but needs a stronger Wi-Fi.",
+     "scenes, but needs a stronger Wi-Fi. With 15 or more, turn Light reception on in Test "
+     "options. Also in the stream menu.",
      NULL, latency_text, latency_change, .picker = &LATENCY_PICKER, .side = SIDE_BITRATE},
     {"Bitrate away", UI_SETTING_CHOICE,
      "Bitrate asked of the console when you play over the Internet. Auto uses three quarters of "
-     "Bitrate at home, 10 Mbit/s at most. With 15 or 20, turn Light reception on in Test options.",
+     "Bitrate at home, 10 Mbit/s at most. With 15 or more, turn Light reception on in Test "
+     "options. Also in the stream menu.",
      NULL, away_text, away_change, .picker = &AWAY_PICKER, .side = SIDE_BITRATE, .tip = TIP_AWAY},
     {"Display", UI_SETTING_CHOICE,
      "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest latency: the "
@@ -1343,6 +1410,10 @@ static const SettingDef ADVANCED_ROWS[] = {
      "Write what happens during a session on the memory card, to find out why something went "
      "wrong. It holds no address of yours.",
      logging_is_on, NULL, logging_change},
+    {"Game in the log", UI_SETTING_ACTION,
+     "The console does not say which game runs. Type its name to find it again in the session "
+     "logs. It stays until you change it.",
+     NULL, log_game_text, .visible = logging_is_on, .run = log_game_edit, .hint = "Type"},
     {"Send logs to a phone", UI_SETTING_ACTION,
      "Show a code to scan with a phone on the same Wi-Fi: its browser lists the logs, and a touch "
      "saves one. Nothing to install.",
@@ -1363,6 +1434,26 @@ static const SettingDef TEST_ROWS[] = {
      "two minutes. Home then shows the delay, the pictures and the freezes, and asks which to "
      "keep.",
      NULL, auto_test_text, auto_test_change, .picker = &AUTO_TEST_PICKER},
+    {"Reconnect when late", UI_SETTING_TOGGLE,
+     "When a weak Wi-Fi keeps the picture and the sound more than a second behind, reconnect at a "
+     "lower bitrate. Restore full quality, in the stream menu, goes back up.",
+     late_guard_is_on, NULL, late_guard_change},
+    {"Keep damaged pictures", UI_SETTING_TOGGLE,
+     "When a picture lost packets that cannot be repaired, decode the parts that came instead of "
+     "dropping it whole.",
+     keep_pieces_is_on, NULL, keep_pieces_change},
+    {"Sound reserve", UI_SETTING_TOGGLE,
+     "VitaMoon's sound output: it keeps as much sound ahead as the network asks for, and hides "
+     "short cuts. From the next stream.",
+     sound_reserve_is_on, NULL, sound_reserve_change},
+    {"Skip the network test", UI_SETTING_TOGGLE,
+     "Away from home, do not measure again a connection already measured: about a second and a "
+     "half "
+     "less to connect.",
+     known_network_is_on, NULL, known_network_change},
+    {"25 Mbit/s", UI_SETTING_TOGGLE,
+     "Add 25 Mbit/s to the bitrates, to see whether the PS5 accepts it. Turn Light reception on.",
+     bitrate_25_is_on, NULL, bitrate_25_change},
     {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",
@@ -1389,11 +1480,6 @@ static const SettingDef TEST_ROWS[] = {
      "fresher one, with Picture without smoothing on. Automatic measures the drawings: about 9 ms "
      "with graphics at 111 MHz.",
      NULL, draw_margin_text, draw_margin_change, .picker = &DRAW_MARGIN_PICKER},
-    {"Dark scenes", UI_SETTING_CHOICE,
-     "The PS5 compresses the night and the smoke into small squares. Fine grain lays a light "
-     "noise over them, on dark parts only. Not with Smooth late draw on Direct. Also in the stream "
-     "menu.",
-     NULL, dark_scenes_text, dark_scenes_change, .picker = &DARK_SCENES_PICKER},
     {"Picture thread", UI_SETTING_TOGGLE,
      "Take the pictures out of the decoder on a thread that waits for each one, as Sony's app "
      "does. "
@@ -1485,7 +1571,19 @@ typedef struct setting_tab_t {
   int count;
 } SettingTab;
 
+/* The most rows a tab can hold. A tab with more does not build: until 0.1.33 the rows past the
+ * twenty-first of Test options were there and never shown. */
+#define ROWS_MAX 48
 #define ROWS_OF(t) (t), (int)(sizeof(t) / sizeof((t)[0]))
+#define ROWS_FIT(t) \
+  _Static_assert(sizeof(t) / sizeof((t)[0]) <= ROWS_MAX, #t " has more rows than a page shows")
+ROWS_FIT(STREAM_ROWS);
+ROWS_FIT(ON_SCREEN_ROWS);
+ROWS_FIT(ACCOUNT_ROWS);
+ROWS_FIT(APPEARANCE_ROWS);
+ROWS_FIT(ADVANCED_ROWS);
+ROWS_FIT(CONTROLLER_ROWS);
+ROWS_FIT(TEST_ROWS);
 static const SettingTab TABS[UI_SETTINGS_TAB_COUNT] = {
     [UI_SETTINGS_TAB_STREAM] = {"Stream", ROWS_OF(STREAM_ROWS)},
     [UI_SETTINGS_TAB_ON_SCREEN] = {"On screen", ROWS_OF(ON_SCREEN_ROWS)},
@@ -1543,7 +1641,7 @@ static int s_focus[UI_SETTINGS_TAB_COUNT]; /* each tab remembers its row (among 
 static int s_first[UI_SETTINGS_TAB_COUNT]; /* first visible row in view */
 /* The rows of the tab shown, without the hidden ones. Rebuilt every frame (a sign-in shows rows).
  */
-static const SettingDef *s_rows[UI_HM_LIST_VISIBLE * 3];
+static const SettingDef *s_rows[ROWS_MAX];
 static int s_row_count = 0;
 /* The value picker, for the focused row of the page or of the quick sheet */
 static bool s_picker_open = false;
@@ -1594,7 +1692,7 @@ static void open_tests(void) {
 static void build_rows(void) {
   const SettingTab *t = &TABS[s_tab];
   s_row_count = 0;
-  for (int i = 0; i < t->count && s_row_count < (int)(sizeof(s_rows) / sizeof(s_rows[0])); i++) {
+  for (int i = 0; i < t->count && s_row_count < ROWS_MAX; i++) {
     if (t->rows[i].visible && !t->rows[i].visible())
       continue;
     s_rows[s_row_count++] = &t->rows[i];
@@ -1724,7 +1822,7 @@ void ui_settings_open(int tab) {
 }
 
 bool ui_settings_poll(void) {
-  const bool busy = ui_profile_login_busy() || ui_profile_account_busy();
+  const bool busy = ui_profile_login_busy() || ui_profile_account_busy() || log_game_poll();
   ui_profile_login_poll();
   ui_profile_account_poll();
   ui_profile_login_update();
@@ -1996,7 +2094,7 @@ static void draw_picker(void) {
   for (int v = 0; v < UI_SHEET_ROWS_VISIBLE; v++) {
     const int i = s_picker_first + v;
     s_option_hit[v] = (UiRect){0, 0, 0, 0};
-    if (v >= f.visible || i >= pk->count)
+    if (v >= f.visible || i >= picker_count(pk))
       continue;
     UiRect r = {x, f.r.y + f.row_dy + v * UI_HM_LIST_PITCH, w, UI_HM_LIST_ROW_H};
     s_option_hit[v] = r;
@@ -2027,9 +2125,9 @@ static void draw_picker(void) {
       ui_kit_tag(r.x + r.w - 12 - tw, detail && detail[0] ? r.y + 15 : r.y + r.h / 2, rec, t);
     }
   }
-  if (pk->count > f.visible)
+  if (picker_count(pk) > f.visible)
     ui_scroll_indicator_draw(f.r.x + f.r.w - 8, f.r.y + f.row_dy, f.visible * UI_HM_LIST_PITCH - 8,
-                             pk->count, f.visible, s_picker_first);
+                             picker_count(pk), f.visible, s_picker_first);
 }
 
 static void draw_quick(void) {
@@ -2076,7 +2174,7 @@ static void picker_input(const UiInput *in) {
   }
   if (ui_touch_tap(in)) {
     for (int v = 0; v < UI_SHEET_ROWS_VISIBLE; v++) {
-      if (s_picker_first + v < pk->count &&
+      if (s_picker_first + v < picker_count(pk) &&
           ui_rect_contains(s_option_hit[v], in->touch.x, in->touch.y)) {
         choose_option(s_picker_first + v);
         return;
@@ -2091,7 +2189,7 @@ static void picker_input(const UiInput *in) {
     s_picker_focus--;
     ui_sound_play(UI_SOUND_MOVE);
   }
-  if ((in->repeat & UI_BTN_DOWN) && s_picker_focus + 1 < pk->count) {
+  if ((in->repeat & UI_BTN_DOWN) && s_picker_focus + 1 < picker_count(pk)) {
     s_picker_focus++;
     ui_sound_play(UI_SOUND_MOVE);
   }

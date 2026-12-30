@@ -5,7 +5,6 @@
 
 #include "app_paths.h"
 #include "console_book.h"
-#include "dark_scenes.h"
 #include "display_mode.h"
 #include "host.h"
 #include "legacy_import.h"
@@ -32,6 +31,9 @@
 #define PSN_AUTH_PROVENANCE_CURRENT 1
 /* VitaPlay beta 3: raise it to move existing configs to new defaults once (config.c). */
 #define VITAPLAY_DEFAULTS_REV_CURRENT 1
+
+/* VitaPlay 0.1.34: the longest name of a game in the session log, with its final zero. */
+#define LOG_GAME_LEN 40
 
 /// Colour theme of the XMB UI (issue #348). The integer is what is saved under settings.theme, so
 /// presets may only be appended before THEME_COUNT; reordering or inserting would recolour every
@@ -157,8 +159,14 @@ typedef struct vita_chiaki_config_t {
   bool early_damage_report;  // 19.8: Extend damage reports after 0.2 s instead of 0.5
   bool damage_report_only;   // 19.9: report the damage, do not ask for a full picture
   bool fast_message_resend;  // 19.10: each lost message on its own timer, repeats confirmed
-  int dark_scenes;           // 19.11: VitaDarkScenes, what is drawn against the small squares
-  bool connect_at_launch;    // go straight to the console played last when VitaPlay opens (off)
+  /* VitaPlay 0.1.34 (streaming.md 20), all off until the A-B-A tests. */
+  bool late_guard;     // 20.1: reconnect at a lower bitrate when the picture is a second late
+  bool keep_pieces;    // 20.2: decode the parts of a damaged picture that arrived
+  bool sound_reserve;  // 20.3: VitaMoon's sound output, a reserve that follows the network
+  bool known_network;  // 20.4: no network test for a console and a route already measured
+  bool bitrate_25;     // 20.5: 25 Mbit/s is offered with the other bitrates
+  char log_game[LOG_GAME_LEN];  // 20.6: the game played, written in the session log ("" for none)
+  bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
   uint8_t last_console_mac[6];  // the console of the last stream, zero before the first one
   int update_checked_day;       // days since 1970 of the last look for a newer VitaPlay
   char update_seen[16];         // the newer version Home already announced, "" for none
@@ -201,6 +209,14 @@ static inline void vita_stats_view_set(VitaChiakiConfig *cfg, int view) {
  * (stream_profile.h), read from and written to the config. */
 StreamProfileValues config_profile_values(const VitaChiakiConfig *cfg);
 void config_apply_profile_values(VitaChiakiConfig *cfg, const StreamProfileValues *values);
+
+/** config_offered_bitrates() - Turn each saved bitrate that is no longer offered into the nearest
+ * one (latency_policy_offered()): after loading, and when 25 Mbit/s is switched off. */
+void config_offered_bitrates(VitaChiakiConfig *cfg);
+
+/** config_set_log_game() - Keep @name as the game of the session log, without what a record or the
+ * settings file cannot hold; "" for none. */
+void config_set_log_game(VitaChiakiConfig *cfg, const char *name);
 
 void config_parse(VitaChiakiConfig *cfg);
 /* What the first-launch import of the VitaRPS5 settings file did during config_parse()

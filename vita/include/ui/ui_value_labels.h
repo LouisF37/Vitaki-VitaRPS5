@@ -46,9 +46,6 @@ const char *ui_label_loss_reports(int loss_reports);
 int ui_late_draw_choice(const VitaChiakiConfig *cfg);
 const char *ui_label_late_draw(int choice);
 
-/** ui_label_dark_scenes() - A VitaDarkScenes: "Off" or "Fine grain". */
-const char *ui_label_dark_scenes(int dark_scenes);
-
 /** ui_label_theme() - "Ocean", "Ember", "Orchid", "Moss" or "Graphite" (Ocean when out of range).
  */
 const char *ui_label_theme(VitaChiakiTheme theme);

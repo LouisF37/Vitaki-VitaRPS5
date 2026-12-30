@@ -20,6 +20,7 @@
 #include "ui/ui_background.h"
 #include "ui/ui_component.h"
 #include "ui/ui_freeze.h"
+#include "ui/ui_home_notice.h"
 #include "ui/ui_home.h"
 #include "ui/ui_input.h"
 #include "ui/ui_internal.h"
@@ -33,6 +34,7 @@
 #include "ui/ui_controller_page.h"
 
 extern uint64_t shim_now_us;
+extern int shim_wifi_percent;
 extern uint64_t shim_tick_us;
 extern uint32_t shim_buttons;
 extern int shim_touch_n, shim_touch_x, shim_touch_y;
@@ -612,13 +614,12 @@ static void run_scenario(const char *name) {
   } else if (strcmp(name, "streammenu") == 0) {
     context.active_host = context.hosts[0];
     g_menu_open = true;
+    context.stream.session.connect_info.video_profile.bitrate = 8000;
     stats_shot("m0-stream-menu", true);
     g_menu_item = QM_LOSS_REPORTS;
     stats_shot("m1-stream-tests", true);
-    context.config.smooth_late_draw = context.config.direct_display = true;
-    context.config.dark_scenes = VITA_DARK_SCENES_FINE_GRAIN;
-    g_menu_item = QM_DARK_SCENES;
-    stats_shot("m1b-stream-tests-dark", true);
+    g_menu_item = QM_RATE + 2;
+    stats_shot("m1b-stream-bitrate", true);
     g_menu_open = false;
     context.config.show_network_indicator = true;
     context.stream.loss_alert_until_us = shim_now_us + 5000000;
@@ -663,24 +664,23 @@ static void run_scenario(const char *name) {
     press(SCE_CTRL_CROSS);
     shot("n4-pick-test");
     press(SCE_CTRL_CIRCLE);
-    for (int i = 0; i < 6; i++)
-      press(SCE_CTRL_DOWN);
-    press(SCE_CTRL_CROSS);
-    shot("n5-draw-margin");
-    press(SCE_CTRL_CIRCLE);
-    press(SCE_CTRL_DOWN);
-    press(SCE_CTRL_CROSS);
-    shot("n6-dark-scenes");
-    press(SCE_CTRL_CIRCLE);
-    static const char *const ROWS[] = {"thread",  "low-delay", "faster-display", "light", "speed",
-                                       "extend",  "report",    "patient",        "exact", "quiet",
-                                       "resend"};
-    for (int i = 0; i < 11; i++) {
+    /* Every row down to the last, one picture each: a row that is not reached is missed here. */
+    for (int i = 0; i < 33; i++) {
       char shot_name[32];
-      snprintf(shot_name, sizeof(shot_name), "n7-%02d-%s", i, ROWS[i]);
+      snprintf(shot_name, sizeof(shot_name), "n7-%02d", i + 1);
       press(SCE_CTRL_DOWN);
       shot(shot_name);
     }
+  } else if (strcmp(name, "weakwifi") == 0) {
+    shim_wifi_percent = 32;
+    press(SCE_CTRL_CROSS);
+    context.config.latency_mode = VITA_LATENCY_MODE_EXTREME_15;
+    if (!ui_home_notice_weak_wifi(15000))
+      fprintf(stderr, "no question asked\n");
+    frames(20);
+    shot("n9-weak-wifi");
+    press(SCE_CTRL_CROSS);
+    shot("n9b-weak-wifi-after");
   } else if (strcmp(name, "latedraw") == 0) {
     context.config.smooth_late_draw = context.config.direct_display = true;
     goto_settings();

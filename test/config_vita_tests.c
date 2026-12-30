@@ -9,6 +9,7 @@
 #include "chiaki/base64.h"
 #include "config.h"
 #include "context.h"
+#include "latency_policy.h"
 #include "token_crypto.h"
 
 VitaChiakiContext context = {0};
@@ -244,8 +245,9 @@ static void init_cfg(VitaChiakiConfig *cfg) {
 }
 
 /* catches: a Latency Mode step whose saved name the loader does not know (it would fall back to
- * Max after a restart), and the one-time Max migration (#420) dragging a saved choice, the new
- * Extreme step included, to another value on the next load. */
+ * the default after a restart), and the one-time migration (#420) dragging a saved choice to
+ * another value on the next load. VitaPlay 0.1.34: a step that is no longer offered comes back as
+ * the one that replaced it, and 25 Mbit/s only with its switch on. */
 static void test_latency_mode_roundtrip_every_step(void) {
   for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
     reset_config_file();
@@ -257,13 +259,43 @@ static void test_latency_mode_roundtrip_every_step(void) {
 
     VitaChiakiConfig loaded;
     init_cfg(&loaded);
-    assert(loaded.latency_mode == (VitaChiakiLatencyMode)mode);
+    assert(loaded.latency_mode == latency_policy_offered((VitaChiakiLatencyMode)mode, false));
+
+    cfg.bitrate_25 = true;
+    assert(config_serialize(&cfg));
+    init_cfg(&loaded);
+    assert(loaded.bitrate_25);
+    assert(loaded.latency_mode == latency_policy_offered((VitaChiakiLatencyMode)mode, true));
   }
+}
+
+/* catches: the profile Lowest latency of 0.1.33, 540p at 6 Mbit/s, called Custom and brought down to
+ * 5: it is 8 since 0.1.34. A choice of the player's at 6 goes to the nearest offered. */
+static void test_retired_bitrates(void) {
+  reset_config_file();
+  VitaChiakiConfig cfg;
+  init_cfg(&cfg);
+  const StreamProfileValues lowest = stream_profile_values(STREAM_PROFILE_LOWEST);
+  config_apply_profile_values(&cfg, &lowest);
+  cfg.latency_mode = VITA_LATENCY_MODE_MAX;
+  assert(config_serialize(&cfg));
+  VitaChiakiConfig loaded;
+  init_cfg(&loaded);
+  assert(loaded.latency_mode == VITA_LATENCY_MODE_MAX_PLUS);
+  const StreamProfileValues now = config_profile_values(&loaded);
+  assert(stream_profile_of(&now) == STREAM_PROFILE_LOWEST);
+
+  cfg.resolution = CHIAKI_VIDEO_RESOLUTION_PRESET_720p;
+  cfg.away_bitrate = VITA_LATENCY_MODE_LOW;
+  assert(config_serialize(&cfg));
+  init_cfg(&loaded);
+  assert(loaded.latency_mode == VITA_LATENCY_MODE_HIGH);
+  assert(loaded.away_bitrate == VITA_LATENCY_MODE_BALANCED);
 }
 
 /* catches: an Away Bitrate value (Auto or any step, Max+ included) the loader does not read back,
  * an absent key not defaulting to Auto, and an unknown value not falling back to Auto (the latency
- * parser alone would turn unknown text into Max). */
+ * parser alone would turn unknown text into the default). */
 static void test_away_bitrate_roundtrip_and_default(void) {
   for (int away = VITA_AWAY_BITRATE_AUTO; away < VITA_AWAY_BITRATE_COUNT; away++) {
     reset_config_file();
@@ -274,7 +306,10 @@ static void test_away_bitrate_roundtrip_and_default(void) {
 
     VitaChiakiConfig loaded;
     init_cfg(&loaded);
-    assert(loaded.away_bitrate == away);
+    assert(loaded.away_bitrate ==
+           (away == VITA_AWAY_BITRATE_AUTO
+                ? away
+                : (int)latency_policy_offered((VitaChiakiLatencyMode)away, false)));
   }
 
   reset_config_file();
@@ -378,14 +413,14 @@ static void test_legacy_bool_and_latency_migration(void) {
   assert(cfg.show_network_indicator == false);
   assert(cfg.show_stream_exit_hint == false);
   assert(cfg.send_actual_start_bitrate == false);
-  assert(cfg.latency_mode == VITA_LATENCY_MODE_MAX);
+  assert(cfg.latency_mode == VITA_LATENCY_MODE_MAX_PLUS); /* saved before #420: the default */
 
   char *rewritten = read_config_text();
   assert(strstr(rewritten, "[settings]") != NULL);
   assert(strstr(rewritten, "show_network_indicator = false") != NULL);
   assert(strstr(rewritten, "show_stream_exit_hint = false") != NULL);
   assert(strstr(rewritten, "send_actual_start_bitrate = false") != NULL);
-  assert(strstr(rewritten, "latency_mode = \"max\"") != NULL);
+  assert(strstr(rewritten, "latency_mode = \"max_plus\"") != NULL);
   free(rewritten);
 }
 
@@ -684,11 +719,15 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(!cfg.auto_draw_margin && !cfg.direct_display && !cfg.picture_thread);
   assert(!cfg.low_delay_decoder && !cfg.exact_loss_count && !cfg.quiet_heartbeat);
   assert(!cfg.patient_key_request && !cfg.early_damage_report && !cfg.damage_report_only);
-  assert(!cfg.fast_message_resend && cfg.dark_scenes == VITA_DARK_SCENES_OFF);
+  assert(!cfg.fast_message_resend);
+  /* VitaPlay 0.1.34: the same. */
+  assert(!cfg.late_guard && !cfg.keep_pieces && !cfg.sound_reserve && !cfg.known_network);
+  assert(!cfg.bitrate_25 && cfg.log_game[0] == '\0');
+  cfg.late_guard = cfg.keep_pieces = cfg.sound_reserve = cfg.known_network = true;
+  config_set_log_game(&cfg, "A \"made-up\" game|2");
   cfg.auto_draw_margin = cfg.direct_display = cfg.picture_thread = cfg.low_delay_decoder = true;
   cfg.exact_loss_count = cfg.quiet_heartbeat = cfg.patient_key_request = true;
   cfg.early_damage_report = cfg.damage_report_only = cfg.fast_message_resend = true;
-  cfg.dark_scenes = VITA_DARK_SCENES_FINE_GRAIN;
   cfg.light_receive = cfg.fast_display = cfg.short_draw_margin = true;
   cfg.plain_picture = true;
   cfg.speed = 2;
@@ -717,7 +756,9 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(again.auto_draw_margin && again.direct_display && again.picture_thread);
   assert(again.low_delay_decoder && again.exact_loss_count && again.quiet_heartbeat);
   assert(again.patient_key_request && again.early_damage_report && again.damage_report_only);
-  assert(again.fast_message_resend && again.dark_scenes == VITA_DARK_SCENES_FINE_GRAIN);
+  assert(again.fast_message_resend);
+  assert(again.late_guard && again.keep_pieces && again.sound_reserve && again.known_network);
+  assert(strstr(again.log_game, "made-up") && !strpbrk(again.log_game, "\"|\\"));
 }
 
 /* catches: the removed Force 30 FPS key breaking load of other settings or being written back. */
@@ -1168,6 +1209,7 @@ int main(void) {
   token_crypto_set_test_device_id(DEVICE_ID_A);
   test_any_console_name_survives_and_an_unreadable_file_is_kept();
   test_latency_mode_roundtrip_every_step();
+  test_retired_bitrates();
   test_away_bitrate_roundtrip_and_default();
   test_legacy_section_migration();
   test_root_level_fallback_migration();

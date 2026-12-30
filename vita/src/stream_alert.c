@@ -38,17 +38,24 @@ static void write_text(StreamAlerts *a, StreamAlert alert, const StreamAlertFact
       break;
     case STREAM_ALERT_INTERNET:
       title = "Slow Internet";
-      snprintf(a->text, sizeof(a->text), "Packets are lost on the way: lower Bitrate away");
+      snprintf(a->text, sizeof(a->text), "%s: Stream menu, Bitrate",
+               f->losing ? "Packets are lost on the way" : "The picture comes late");
       break;
     case STREAM_ALERT_BUSY_WIFI:
       title = "Busy Wi-Fi";
-      snprintf(a->text, sizeof(a->text), "Packets are lost: other devices share this channel");
+      snprintf(a->text, sizeof(a->text), "%s: other devices share this channel",
+               f->losing ? "Packets are lost" : "The picture comes late");
       break;
     case STREAM_ALERT_CONSOLE:
       title = "Your console is late";
       snprintf(a->text, sizeof(a->text), "It sends %d pictures a second, nothing to do here",
                f->incoming_fps);
       break;
+    case STREAM_ALERT_LOWERED:
+      snprintf(a->title, sizeof(a->title), "Now at %d Mbit/s", (f->lowered_kbps + 500) / 1000);
+      snprintf(a->text, sizeof(a->text),
+               "The Wi-Fi was too slow. Stream menu: Restore full quality");
+      return;
     case STREAM_ALERT_QUALITY:
       title = "Picture quality dropped";
       snprintf(a->text, sizeof(a->text), "Stream menu: Restore full quality");
@@ -69,7 +76,9 @@ static StreamAlert wanted(const StreamAlerts *a, const StreamAlertFacts *f) {
     if (f->battery_percent <= BATTERY_LOW && a->last_ms[STREAM_ALERT_BATTERY_LOW] == 0)
       return STREAM_ALERT_BATTERY_LOW;
   }
-  if (f->losing) {
+  if (f->lowered_kbps > 0 && a->last_ms[STREAM_ALERT_LOWERED] == 0)
+    return STREAM_ALERT_LOWERED;
+  if (f->losing || f->behind) {
     if (f->wifi_percent >= 0 && f->wifi_percent < WEAK_WIFI_PERCENT)
       return STREAM_ALERT_WEAK_WIFI;
     return f->internet ? STREAM_ALERT_INTERNET : STREAM_ALERT_BUSY_WIFI;
@@ -82,7 +91,8 @@ static StreamAlert wanted(const StreamAlerts *a, const StreamAlertFacts *f) {
 }
 
 StreamAlert stream_alerts_tick(StreamAlerts *a, const StreamAlertFacts *f, uint64_t now_ms) {
-  if (!f->losing && f->incoming_fps > 0 && f->incoming_fps + LATE_FPS <= f->target_fps)
+  if (!f->losing && !f->behind && f->incoming_fps > 0 &&
+      f->incoming_fps + LATE_FPS <= f->target_fps)
     a->late_seconds++;
   else
     a->late_seconds = 0;

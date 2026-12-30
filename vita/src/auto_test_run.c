@@ -13,6 +13,9 @@
 #include "video.h"
 
 #define NOTICE_US 8000000ULL
+/* VitaPlay 0.1.34: a game the player did not end himself is waited for this long before the test is
+ * called over (on 30/12/2026 the console cut one after five minutes, and the test with it). */
+#define HOLD_US (10ULL * 60ULL * 1000000ULL)
 
 static AutoTest s_test;
 static int s_option = AUTO_TEST_NONE;
@@ -21,6 +24,7 @@ static bool s_set = false;                       /* as the test last left it */
 static bool s_needs_before[AUTO_TEST_NEEDS_MAX]; /* the options it needs, as the player had them */
 static uint32_t s_generation = 0;                /* the connection the last second came from */
 static uint64_t s_notice_until_us = 0;
+static uint64_t s_held_since_us = 0; /* the game was cut: the option is as the player had it */
 
 /* One line of the session log's records, so a test can be read again from the log alone. */
 static void record(const char *what) {
@@ -75,7 +79,24 @@ static uint32_t option_acts(void) {
   }
 }
 
+/* The option and those it needs as the player had them, unless he changed one meanwhile. */
+static void give_back(void) {
+  if (auto_test_option_get(s_option) == s_set && auto_test_needs_met(s_option)) {
+    auto_test_option_set(s_option, s_before);
+    auto_test_needs_give_back(s_option, s_needs_before);
+  }
+}
+
 void auto_test_run_second(uint32_t delay_ms, uint32_t shown, uint32_t target, uint32_t freezes) {
+  if (s_test.running && s_held_since_us != 0) {
+    /* The game is back: the test goes on where it was. Its first minute does not count, as after
+     * any connection. */
+    s_held_since_us = 0;
+    s_before = auto_test_option_get(s_option);
+    auto_test_needs_take(s_option, s_needs_before);
+    set_option(auto_test_wants_on(&s_test));
+    record("resumed");
+  }
   if (!s_test.running) {
     if (context.config.auto_test <= AUTO_TEST_NONE ||
         context.config.auto_test >= AUTO_TEST_OPTION_COUNT)
@@ -124,6 +145,8 @@ const char *auto_test_run_text(void) {
   static char text[64];
   if (!s_test.running)
     return NULL;
+  if (s_held_since_us != 0)
+    return NULL;
   if (auto_test_over(&s_test))
     return "Automatic test done";
   snprintf(text, sizeof(text), "Automatic test: now %s \xC2\xB7 %d min left", s_set ? "on" : "off",
@@ -137,16 +160,28 @@ const char *auto_test_run_notice(void) {
              : NULL;
 }
 
+bool auto_test_run_held(void) {
+  return s_test.running && s_held_since_us != 0;
+}
+
 bool auto_test_run_take_result(int *option, AutoTestResult *result) {
   if (!s_test.running)
     return false;
   if (!auto_test_over(&s_test)) {
-    record("end");
-    if (auto_test_option_get(s_option) == s_set && auto_test_needs_met(s_option)) {
-      auto_test_option_set(s_option, s_before);
-      auto_test_needs_give_back(s_option, s_needs_before);
+    const uint64_t now_us = sceKernelGetProcessTimeWide();
+    if (s_held_since_us == 0 && !context.stream.ended_by_player) {
+      s_held_since_us = now_us;
+      record("held");
+      give_back();
+      return false;
     }
+    if (s_held_since_us != 0 && now_us - s_held_since_us < HOLD_US)
+      return false;
+    record("end");
+    if (s_held_since_us == 0)
+      give_back();
   }
+  s_held_since_us = 0;
   s_test.running = false;
   context.config.auto_test = AUTO_TEST_NONE;
   context.config_persist_pending = true;

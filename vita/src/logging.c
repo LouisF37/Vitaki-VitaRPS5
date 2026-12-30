@@ -8,6 +8,7 @@
 #include <psp2/kernel/clib.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/rtc.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -311,11 +312,36 @@ static void log_drain(void) {
   }
 }
 
+/* VitaPlay 0.1.34: the times this thread did not run. The app was paused (PS button) or the Vita
+ * slept, and the session log says how long: by the calendar clock, and by the clock every other
+ * record uses, which may have stopped meanwhile. */
+#define STOPPED_MIN_US 3000000ULL
+static void log_note_stopped(void) {
+  static uint64_t last_us = 0, last_tick = 0;
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  SceRtcTick tick;
+  const uint64_t now_tick = sceRtcGetCurrentTick(&tick) >= 0 ? tick.tick : 0;
+  const uint64_t counted_us = now_us - last_us;
+  const uint64_t real_us = now_tick > last_tick && last_tick != 0 ? now_tick - last_tick : 0;
+  const bool stopped = last_us != 0 && (counted_us >= STOPPED_MIN_US || real_us >= STOPPED_MIN_US);
+  last_us = now_us;
+  last_tick = now_tick;
+  if (!stopped || !vita_log_full_active())
+    return;
+  char rec[96];
+  const int n = sceClibSnprintf(rec, sizeof(rec), "H|%ju|kind=sleep|real_ms=%u|counted_ms=%u\n",
+                                (uintmax_t)now_us, (unsigned)(real_us / 1000u),
+                                (unsigned)(counted_us / 1000u));
+  if (n > 0)
+    vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
+}
+
 static int log_writer_func(SceSize args, void *argp) {
   (void)args;
   (void)argp;
   while (!writer_exit) {
     sceKernelDelayThread(LOG_WRITER_PERIOD_US);
+    log_note_stopped();
     vita_radio_watch(vita_log_full_active() && context.stream.is_streaming);
     log_drain();
   }

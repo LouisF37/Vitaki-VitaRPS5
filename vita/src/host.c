@@ -11,6 +11,8 @@
 #include "host_quit.h"
 #include "host_route.h"
 #include "ip_address.h"
+#include "known_network.h"
+#include "app_paths.h"
 #include "host_constants.h"
 #include "latency_policy.h"
 #include "config_internal.h"
@@ -26,6 +28,7 @@
 #include "string.h"
 #include <stdio.h>
 #include <psp2/kernel/processmgr.h>
+#include <psp2/rtc.h>
 #include <chiaki/base64.h>
 #include <chiaki/session.h>
 #include <time.h>
@@ -37,6 +40,48 @@ static volatile bool s_early_start_refused = false;
 
 void host_note_early_start_refused(void) {
   s_early_start_refused = true;
+}
+
+/* VitaPlay 0.1.34, Skip the network test (streaming.md 20.4). Only for the console's own Internet
+ * address: at home the test takes 0.1 s, and through PlayStation it also opens the way. */
+static uint32_t s_network_key = 0; /* the network of this stream, 0: nothing to keep */
+
+static int today_number(void) {
+  SceDateTime now;
+  return sceRtcGetCurrentClockLocalTime(&now) >= 0 ? now.year * 10000 + now.month * 100 + now.day
+                                                   : 0;
+}
+
+/* Before the session starts: the values of the last test, if the option is on. */
+static void known_network_apply(HostRoute route, const char *address) {
+  s_network_key = route == HOST_ROUTE_DIRECT ? known_network_key(host_route_network(), address) : 0;
+  KnownNetwork known;
+  if (!context.config.known_network ||
+      !known_network_find(VITAPLAY_NETWORK_FILE, s_network_key, today_number(), &known))
+    return;
+  context.stream.session.known_mtu_in = known.mtu_in;
+  context.stream.session.known_mtu_out = known.mtu_out;
+  context.stream.session.known_rtt_us = known.rtt_us;
+}
+
+void host_known_network_tick(void) {
+  const ChiakiSession *session = &context.stream.session;
+  if (s_network_key == 0 || !session->network_measured)
+    return;
+  const KnownNetwork measured = {s_network_key, session->mtu_in, session->mtu_out,
+                                 (uint32_t)session->rtt_us, today_number()};
+  s_network_key = 0; /* once per stream */
+  const bool kept = known_network_store(VITAPLAY_NETWORK_FILE, &measured);
+  LOGD("NETWORK/KNOWN kept=%d mtu_in=%u mtu_out=%u rtt_us=%u", kept ? 1 : 0,
+       (unsigned)measured.mtu_in, (unsigned)measured.mtu_out, (unsigned)measured.rtt_us);
+}
+
+bool host_known_network_refused(void) {
+  if (!context.stream.session.network_test_skipped)
+    return false;
+  known_network_forget(VITAPLAY_NETWORK_FILE, s_network_key);
+  s_network_key = 0;
+  return true;
 }
 
 /* VitaPlay beta 2: copy the live test switches into the session (docs/design/streaming.md 12).
@@ -60,6 +105,8 @@ void host_apply_live_tests(void) {
   session->patient_key_request = context.config.patient_key_request;
   session->early_damage_report = context.config.early_damage_report;
   session->damage_report_only = context.config.damage_report_only;
+  /* VitaPlay 0.1.34 (streaming.md 20.2). */
+  session->keep_pieces = context.config.keep_pieces;
   session->fast_message_resend = context.config.fast_message_resend;
   session->fast_connect = context.config.fast_connect &&
                           (context.stream.last_route == HOST_ROUTE_PSN || !s_early_start_refused);
@@ -217,6 +264,10 @@ const char *host_start_cause_name(uint8_t cause) {
       return "relaunch_now";
     case HOST_START_RECONNECT:
       return "reconnect";
+    case HOST_START_LATE_LINK:
+      return "late_link";
+    case HOST_START_BITRATE:
+      return "bitrate";
     case HOST_START_CONNECT:
     default:
       return "connect";
@@ -261,6 +312,9 @@ uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn
   uint32_t home = 0;
   profile->bitrate = latency_policy_start_kbps(context.config.latency_mode, psn_remote,
                                                context.config.away_bitrate, &home);
+  /* VitaPlay 0.1.34: this game is held at a lower bitrate than the settings', for a weak Wi-Fi. */
+  if (context.stream.held_kbps && context.stream.held_kbps < profile->bitrate)
+    profile->bitrate = context.stream.held_kbps;
   return home;
 }
 
@@ -365,6 +419,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
 
   ChiakiConnectVideoProfile profile = {};
   uint32_t home_kbps = host_default_video_profile(&profile, internet);
+  context.stream.internet = internet;
+  if (context.stream.held_kbps)
+    LOGD("Bitrate held at %u kbps for this game (weak Wi-Fi)", (unsigned)context.stream.held_kbps);
   LOGD("Bitrate policy: latency_mode=%s (%u kbps @ %ux%u)",
        serialize_latency_mode(context.config.latency_mode), home_kbps ? home_kbps : profile.bitrate,
        profile.width, profile.height);
@@ -490,6 +547,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     goto cleanup;
   }
   host_apply_live_tests();
+  known_network_apply(route, connect_addr);
   if (resume_inputs && err == CHIAKI_ERR_SUCCESS) {
     context.stream.inputs_ready = true;
     context.stream.inputs_resume_pending = false;
@@ -578,7 +636,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "resend_inputs=%d|skip_repeats=%d|profile=%s|keyboard=%d|plain_picture=%d|speed=%d|"
         "auto_test=%d|light_receive=%d|fast_display=%d|draw_margin_us=%u|auto_margin=%d|direct=%d|"
         "picture_thread=%d|low_delay=%d|exact_loss=%d|quiet_heartbeat=%d|patient_request=%d|"
-        "early_damage=%d|report_only=%d|fast_resend=%d|dark_scenes=%d\n",
+        "early_damage=%d|report_only=%d|fast_resend=%d|late_guard=%d|keep_pieces=%d|"
+        "sound_reserve=%d|known_network=%d|held_kbps=%u|game=%s\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
         profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
@@ -605,7 +664,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.exact_loss_count ? 1 : 0, context.config.quiet_heartbeat ? 1 : 0,
         context.config.patient_key_request ? 1 : 0, context.config.early_damage_report ? 1 : 0,
         context.config.damage_report_only ? 1 : 0, context.config.fast_message_resend ? 1 : 0,
-        context.config.dark_scenes);
+        context.config.late_guard ? 1 : 0, context.config.keep_pieces ? 1 : 0,
+        context.config.sound_reserve ? 1 : 0, context.config.known_network ? 1 : 0,
+        (unsigned)context.stream.held_kbps, context.config.log_game);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }
