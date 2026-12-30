@@ -108,7 +108,7 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->early_damage_report = false;
   cfg->damage_report_only = false;
   cfg->fast_message_resend = false;
-  /* VitaPlay 0.1.34 (streaming.md 20). */
+  /* VitaPlay 0.1.35 (streaming.md 20). */
   cfg->late_guard = false;
   cfg->keep_pieces = false;
   cfg->sound_reserve = false;
@@ -633,7 +633,7 @@ void config_set_log_game(VitaChiakiConfig *cfg, const char *name) {
   cfg->log_game[n] = '\0';
 }
 
-/* VitaPlay 0.1.34: the bitrates are 3, 5, 8, 10, 15 and 20. A value of the older list becomes the
+/* VitaPlay 0.1.35: the bitrates are 3, 5, 8, 10, 15 and 20. A value of the older list becomes the
  * nearest one, except the 6 Mbit/s of the profile Lowest latency, which asks for 8 now: whoever had
  * chosen the profile keeps it. */
 static void offered_bitrates(StreamProfileValues *v, bool with_25) {
@@ -792,7 +792,7 @@ static void migrate_auth_provenance(VitaChiakiConfig *cfg, bool *migrated) {
  *
  * Latency Mode never changed the start bitrate before #420 (every session asked for 6 Mbps), so
  * the value a user saved carries no intent. Move every such config to the default once (Max, 6
- * Mbps, until VitaPlay 0.1.34 stopped offering it); the marker then stops it from overriding a
+ * Mbps, until VitaPlay 0.1.35 stopped offering it); the marker then stops it from overriding a
  * later choice. Must run after parse_latency_mode_with_migration() so it overrides the loaded
  * value.
  */

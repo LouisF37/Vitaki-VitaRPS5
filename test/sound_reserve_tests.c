@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native tests of the sound's reserve and of the output that spends it (vita/include/sound_reserve.h,
-// VitaPlay 0.1.34). A made-up console sends 10 ms of sound every 10 ms of its own clock; the Vita
+// VitaPlay 0.1.35). A made-up console sends 10 ms of sound every 10 ms of its own clock; the Vita
 // takes 5.33 ms blocks with its own.
 
 #undef NDEBUG

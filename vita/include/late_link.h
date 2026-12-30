@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 /**
  * @file late_link.h
- * @brief How far behind the console the picture and the sound arrive (VitaPlay 0.1.34,
+ * @brief How far behind the console the picture and the sound arrive (VitaPlay 0.1.35,
  *        docs/design/streaming.md 20.1)
  *
  * On a weak Wi-Fi the packets are not lost: they wait in the box, up to seven seconds in the log of

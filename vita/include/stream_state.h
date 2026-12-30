@@ -273,7 +273,7 @@ typedef struct vita_chiaki_stream_t {
                             // a recovery and a retry take it again
   char route_address[256];  // Its address (local and direct routes)
   bool route_noted;         // This stream's route is already in the route memory (UI thread)
-  /* VitaPlay 0.1.34 (streaming.md 20.1). held_kbps: the most this game asks for, whatever the
+  /* VitaPlay 0.1.35 (streaming.md 20.1). held_kbps: the most this game asks for, whatever the
    * settings say (0: nothing holds it). Set for a weak Wi-Fi, before Connect or by Reconnect when
    * late; cleared by Connect, Restore full quality and a choice in the stream menu. */
   volatile uint32_t held_kbps;

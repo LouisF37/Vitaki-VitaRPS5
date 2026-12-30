@@ -17,7 +17,7 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.34**](#0134-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | the one to try |
+| [**0.1.35**](#0135-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | the one to try |
 | [**0.1.33**](#0133-no-refresh-missed-and-a-finer-talk-with-the-ps5) | 29 December 2026 | No refresh missed, and a finer talk with the PS5 | beta |
 | [**0.1.32**](#0132-less-work-for-each-packet-each-picture-a-little-sooner) | 26 December 2026 | Less work for each packet, each picture a little sooner | beta |
 | [**0.1.31**](#0131-sturdier-inside-and-tests-that-run-themselves) | 25 December 2026 | Sturdier inside, and tests that run themselves | beta |
@@ -90,7 +90,7 @@ the figures of the table.
 | The backgrounds Halo, Swell and Crest | 0.1.16 | *Light* was enough |
 | A fine grain over dark scenes | 0.1.33 | the squares were as visible, and the picture looked veiled |
 | 720p at the Vita's own speed | 0.1.33 | the same squares, and a decoder too slow for 60 pictures a second |
-| Asking the PS5 for a lower bitrate when the link is late | 0.1.34 | 743 losses reported in fifty minutes did not move its target: VitaPlay reconnects instead |
+| Asking the PS5 for a lower bitrate when the link is late | 0.1.35 | 743 losses reported in fifty minutes did not move its target: VitaPlay reconnects instead |
 
 ## Still open
 
@@ -98,7 +98,7 @@ the figures of the table.
   pictures. On a quieter network it held for hours, even with a very weak signal. *Late packet wait* has to prove itself
   at home.
 - **Damaged pictures**, 3 to 9 a minute at home: *Late packet wait* saved 1,974 pictures of 1,977 elsewhere.
-- **Far from the box**, packets are not lost but late, up to seven seconds: the subject of 0.1.34.
+- **Far from the box**, packets are not lost but late, up to seven seconds: the subject of 0.1.35.
 - **Small squares in dark scenes and smoke**: the PS5 caps each picture. 15 Mbit/s helps busy scenes; in calm dark ones it
   stops at a fixed quality, whatever the bitrate.
 
@@ -107,9 +107,9 @@ the figures of the table.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
-#### 0.1.34: Far from the box: a link that is late, not lost
+#### 0.1.35: Far from the box: a link that is late, not lost
 
-30 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.34) · [full notes](../CHANGELOG.md#0134-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.34)
+30 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [full notes](../CHANGELOG.md#0135-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
 
 **Why:** Fifty minutes far from the box, with a signal of 8 to 46 %, showed that a weak Wi-Fi does not lose the packets: they wait their turn in the box, up to seven seconds. Three pictures only could not be repaired, and yet the sound stopped and the buttons no longer answered. The PS5 does not lower its bitrate for that: 743 losses reported did not move it. So VitaPlay measures the lateness from the numbers the console gives its pictures and its sound, says what it is, and can start again lower. The nine steps of bitrate became six that have a use each, since the right one depends on the place.
 

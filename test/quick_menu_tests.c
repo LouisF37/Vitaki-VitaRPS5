@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
 // Native tests for the stream menu's state machine, vita/include/quick_menu.h (two pages since
-// VitaPlay 0.1.30, three since 0.1.34). Run with ./tools/native_tests.sh.
+// VitaPlay 0.1.30, three since 0.1.35). Run with ./tools/native_tests.sh.
 
 #undef NDEBUG
 #include <assert.h>

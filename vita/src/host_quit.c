@@ -84,7 +84,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
   // whether streaming genuinely started this session.
   bool had_streamed = context.stream.is_streaming;
   context.stream.ended_by_player = user_stop_requested && !resync_quit;
-  // VitaPlay 0.1.34 (streaming.md 20.1): after a link so bad that it stopped hearing the Vita, the
+  // VitaPlay 0.1.35 (streaming.md 20.1): after a link so bad that it stopped hearing the Vita, the
   // console ends the session with the reason it gives for a rest mode. That one is brought back.
   const bool cut_by_link =
       !user_stop_requested && had_streamed &&
@@ -180,7 +180,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
                               !restart_context && !remote_in_use && !remote_crash &&
                               context.active_host;
   if (never_streamed && host_known_network_refused() && !host_route_cancelled()) {
-    // VitaPlay 0.1.34: the same route once more, with the network test this time
+    // VitaPlay 0.1.35: the same route once more, with the network test this time
     LOGW("ROUTE/KNOWN the start without the network test failed (%s); same route, with it",
          reason_label);
     host_route_again();

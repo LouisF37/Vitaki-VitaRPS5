@@ -42,7 +42,7 @@ void host_note_early_start_refused(void) {
   s_early_start_refused = true;
 }
 
-/* VitaPlay 0.1.34, Skip the network test (streaming.md 20.4). Only for the console's own Internet
+/* VitaPlay 0.1.35, Skip the network test (streaming.md 20.4). Only for the console's own Internet
  * address: at home the test takes 0.1 s, and through PlayStation it also opens the way. */
 static uint32_t s_network_key = 0; /* the network of this stream, 0: nothing to keep */
 
@@ -105,7 +105,7 @@ void host_apply_live_tests(void) {
   session->patient_key_request = context.config.patient_key_request;
   session->early_damage_report = context.config.early_damage_report;
   session->damage_report_only = context.config.damage_report_only;
-  /* VitaPlay 0.1.34 (streaming.md 20.2). */
+  /* VitaPlay 0.1.35 (streaming.md 20.2). */
   session->keep_pieces = context.config.keep_pieces;
   session->fast_message_resend = context.config.fast_message_resend;
   session->fast_connect = context.config.fast_connect &&
@@ -312,7 +312,7 @@ uint32_t host_default_video_profile(ChiakiConnectVideoProfile *profile, bool psn
   uint32_t home = 0;
   profile->bitrate = latency_policy_start_kbps(context.config.latency_mode, psn_remote,
                                                context.config.away_bitrate, &home);
-  /* VitaPlay 0.1.34: this game is held at a lower bitrate than the settings', for a weak Wi-Fi. */
+  /* VitaPlay 0.1.35: this game is held at a lower bitrate than the settings', for a weak Wi-Fi. */
   if (context.stream.held_kbps && context.stream.held_kbps < profile->bitrate)
     profile->bitrate = context.stream.held_kbps;
   return home;

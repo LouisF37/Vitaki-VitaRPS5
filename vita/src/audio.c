@@ -18,7 +18,7 @@
  * With "Light reception" (audio_light.h) the queue holds the console's packets instead of decoded
  * frames, and the audio thread decodes them before it outputs them; the rest is the same.
  *
- * With "Sound reserve" (sound_reserve.h, VitaPlay 0.1.34) the audio thread takes blocks of 5.33 ms
+ * With "Sound reserve" (sound_reserve.h, VitaPlay 0.1.35) the audio thread takes blocks of 5.33 ms
  * from a ring that keeps ahead what the network needs. The receive thread fills the ring; with
  * Light reception too, a third thread ("VitaAudioDec", same core, below the audio thread) takes the
  * packets from the queue, decodes them and fills it.

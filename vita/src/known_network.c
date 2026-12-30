@@ -1,6 +1,6 @@
 /**
  * @file known_network.c
- * @brief VitaPlay 0.1.34: what the network test gave (see known_network.h)
+ * @brief VitaPlay 0.1.35: what the network test gave (see known_network.h)
  */
 
 #include "known_network.h"

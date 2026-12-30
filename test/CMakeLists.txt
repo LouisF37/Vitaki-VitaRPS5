@@ -861,7 +861,7 @@ target_include_directories(video_receiver_tests PRIVATE
 target_link_libraries(video_receiver_tests PRIVATE Threads::Threads)
 add_test(NAME vitaplay_video_receiver_tests COMMAND video_receiver_tests)
 
-# VitaPlay 0.1.34 (docs/design/streaming.md 20): how late the stream arrives (late_link.h), what is
+# VitaPlay 0.1.35 (docs/design/streaming.md 20): how late the stream arrives (late_link.h), what is
 # kept of the network test (known_network.h) and the sound's reserve (sound_reserve.h).
 add_executable(late_link_tests late_link_tests.c ../vita/src/late_link.c)
 target_include_directories(late_link_tests PRIVATE ${VITARPS5_ROOT}/vita/include)

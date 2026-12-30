@@ -13,7 +13,7 @@
 #include "video.h"
 
 #define NOTICE_US 8000000ULL
-/* VitaPlay 0.1.34: a game the player did not end himself is waited for this long before the test is
+/* VitaPlay 0.1.35: a game the player did not end himself is waited for this long before the test is
  * called over (on 30/12/2026 the console cut one after five minutes, and the test with it). */
 #define HOLD_US (10ULL * 60ULL * 1000000ULL)
 

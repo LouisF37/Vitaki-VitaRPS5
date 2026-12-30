@@ -31,7 +31,7 @@ static int s_option = AUTO_TEST_NONE;
 /* The rows' texts, borrowed by the popup. */
 static char s_values[4][40];
 
-/* VitaPlay 0.1.34: the question before a connection the Wi-Fi may not carry. Far from the box, the
+/* VitaPlay 0.1.35: the question before a connection the Wi-Fi may not carry. Far from the box, the
  * stream stopped about once in ten minutes under 4 Mbit/s received and thirteen times above 6
  * (30/12/2026, signal under 45 %). */
 #define WEAK_WIFI_PERCENT 45

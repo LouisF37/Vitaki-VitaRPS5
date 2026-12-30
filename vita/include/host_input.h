@@ -33,8 +33,8 @@ enum {
   HOST_START_AUTO_RELAUNCH, /* Auto relaunch reconnected (streaming.md 11.6) */
   HOST_START_RELAUNCH_NOW,  /* the player chose Relaunch now in the stream menu */
   HOST_START_RECONNECT,     /* recovery or another resync */
-  HOST_START_LATE_LINK,     /* 0.1.34: the picture was too late, at a lower bitrate */
-  HOST_START_BITRATE,       /* 0.1.34: the player chose a bitrate in the stream menu */
+  HOST_START_LATE_LINK,     /* 0.1.35: the picture was too late, at a lower bitrate */
+  HOST_START_BITRATE,       /* 0.1.35: the player chose a bitrate in the stream menu */
 };
 
 /* host_request_stream_resync() with the cause the next stream records (HOST_START_*). */

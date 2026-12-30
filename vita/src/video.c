@@ -400,7 +400,7 @@ static uint32_t lowest_draws = 0;
 static LateDraw late;
 static uint64_t late_t0_us = 0;
 static bool late_pass = false; /* the drawing under way belongs to a late draw pass */
-/* VitaPlay 0.1.34 (streaming.md 15.4): a drawing that misses its refresh, as when the stream menu
+/* VitaPlay 0.1.35 (streaming.md 15.4): a drawing that misses its refresh, as when the stream menu
  * opens, is shown one refresh later, and so is every picture after it: each finds the one before
  * still waiting for the screen (a minute of it in the log of 29/12/2026). Once LATE_BEHIND_PASSES
  * in a row were counted so, the pass lets the screen empty its queue and one picture is left out.
@@ -432,7 +432,7 @@ static bool direct_panels_due = false;
 static bool scan_is_texture = false;
 static vita2d_texture *scan_release = NULL; /* under `mtx` */
 /* The refresh from which another picture is on screen (vblank_unwrap()), 0 until that one was
- * handed over. 0.1.34: it was the refresh of the claim, so a refresh between the claim and the
+ * handed over. 0.1.35: it was the refresh of the claim, so a refresh between the claim and the
  * hand-over gave the picture back to the decoder while it was still shown. UI thread only. */
 static uint64_t scan_release_due = 0;
 static uint32_t direct_shown_total = 0;
@@ -1865,7 +1865,7 @@ static int t12_read_again(uint32_t frame_seq) {
  * wait in microseconds: with 0 the call returns at once; with a real one it sleeps until the
  * decoder says that a picture is ready. Only the lock-free decodes of Faster display wait (nobody
  * may be kept out of `mtx` for 10 ms), and never while other frames wait: the decoder then takes
- * the next one while it works. @waited: this call did. VitaPlay 0.1.34; 0.1.32 gave the time to the
+ * the next one while it works. @waited: this call did. VitaPlay 0.1.35; 0.1.32 gave the time to the
  * call that takes the picture out, which ignores it. */
 static int internal_feed(SceAvcdecAu *a, uint32_t frame_seq, bool *waited) {
   *waited = decode_unlocked && t12_active && !fast_wait_off && decode_q_depth_pub <= 1;
@@ -3414,7 +3414,7 @@ bool vita_video_render_latest_frame(void) {
     vblank_phase_sample(now_us, n);
     uint64_t flip = n + 1;
     /* A direct picture waits for nobody: it takes the next refresh, and replaces one handed over in
-     * the same refresh. Counted behind it until 0.1.34: one refresh too many from then on. */
+     * the same refresh. Counted behind it until 0.1.35: one refresh too many from then on. */
     if (!direct && ui_vblank_wait_is_on() && vb_last_flip >= flip)
       flip = vb_last_flip + 1;
     vb_last_flip = flip;

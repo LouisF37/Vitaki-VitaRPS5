@@ -1,6 +1,6 @@
 /**
  * @file known_network.h
- * @brief VitaPlay 0.1.34: what the network test gave for a console by its Internet address (plain C
+ * @brief VitaPlay 0.1.35: what the network test gave for a console by its Internet address (plain C
  *        file I/O, host-tested; streaming.md 20.4)
  *
  * The test (Senkusha) runs before every stream. From another home it takes 1.0 to 1.9 s of the 2.3

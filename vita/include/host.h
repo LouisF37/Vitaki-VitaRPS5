@@ -109,7 +109,7 @@ void host_apply_live_tests(void);
  * started without waiting for the session id: wait for it until the app is started again. */
 void host_note_early_start_refused(void);
 
-/** VitaPlay 0.1.34, Skip the network test (streaming.md 20.4). host_known_network_tick(): once a
+/** VitaPlay 0.1.35, Skip the network test (streaming.md 20.4). host_known_network_tick(): once a
  * second while a stream runs, keeps what the test gave. host_known_network_refused(): this stream
  * skipped the test and showed no picture: forgets its values; true if it did skip it. */
 void host_known_network_tick(void);

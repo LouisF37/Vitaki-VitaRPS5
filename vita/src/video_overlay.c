@@ -367,7 +367,7 @@ static void draw_stream_stats_panel(void) {
  * publishes
  * ============================================================================ */
 
-/* The bitrates of the page (VitaPlay 0.1.34), as the settings offer them. */
+/* The bitrates of the page (VitaPlay 0.1.35), as the settings offer them. */
 static const char *rate_label(int i) {
   VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];
   const int count = latency_policy_steps(context.config.bitrate_25, steps);

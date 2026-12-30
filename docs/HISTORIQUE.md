@@ -18,7 +18,7 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.34**](#0134--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | celle à essayer |
+| [**0.1.35**](#0135--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | celle à essayer |
 | [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | bêta |
 | [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | bêta |
 | [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | bêta |
@@ -93,7 +93,7 @@ du tableau.
 | Les fonds Halo, Swell et Crest | 0.1.16 | *Light* suffisait |
 | Un grain fin sur les scènes sombres | 0.1.33 | les carrés se voyaient autant, et l'image semblait voilée |
 | Le 720p à la vitesse d'origine de la Vita | 0.1.33 | les mêmes carrés, et un décodeur trop lent pour 60 images par seconde |
-| Demander à la PS5 un débit plus bas quand le lien est en retard | 0.1.34 | 743 pertes déclarées en cinquante minutes n'ont pas bougé sa cible : VitaPlay se reconnecte à la place |
+| Demander à la PS5 un débit plus bas quand le lien est en retard | 0.1.35 | 743 pertes déclarées en cinquante minutes n'ont pas bougé sa cible : VitaPlay se reconnecte à la place |
 
 ## Ce qui reste ouvert
 
@@ -101,7 +101,7 @@ du tableau.
   les images abîmées. Sur un réseau plus calme il a tenu des heures, même avec un signal très faible. *Late packet wait*
   doit faire ses preuves à la maison.
 - **Les images abîmées**, 3 à 9 par minute à la maison : *Late packet wait* a sauvé ailleurs 1 974 images sur 1 977.
-- **Loin de la box**, les paquets ne sont pas perdus mais en retard, jusqu'à sept secondes : le sujet de la 0.1.34.
+- **Loin de la box**, les paquets ne sont pas perdus mais en retard, jusqu'à sept secondes : le sujet de la 0.1.35.
 - **Les petits carrés dans les scènes sombres et la fumée** : la PS5 plafonne chaque image. 15 Mbit/s aide les scènes
   chargées ; dans les scènes sombres et calmes elle s'arrête à une qualité fixe, quel que soit le débit.
 
@@ -110,9 +110,9 @@ du tableau.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
-#### 0.1.34 : Loin de la box : un lien en retard, pas perdu
+#### 0.1.35 : Loin de la box : un lien en retard, pas perdu
 
-30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.34) · [notes complètes](../CHANGELOG.md#0134-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.34)
+30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [notes complètes](../CHANGELOG.md#0135-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
 
 **La réflexion :** Cinquante minutes loin de la box, avec un signal de 8 à 46 %, ont montré qu'un Wi-Fi faible ne perd pas les paquets : ils attendent leur tour dans la box, jusqu'à sept secondes. Trois images seulement étaient irréparables, et pourtant le son s'arrêtait et les boutons ne répondaient plus. La PS5 ne baisse pas son débit pour autant : 743 pertes déclarées ne l'ont pas bougé. VitaPlay mesure donc le retard d'après les numéros que la console donne à ses images et à son son, dit ce que c'est, et peut repartir plus bas. Les neuf crans de débit sont devenus six qui servent chacun à quelque chose, puisque le bon dépend de l'endroit.
 

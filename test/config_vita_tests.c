@@ -246,7 +246,7 @@ static void init_cfg(VitaChiakiConfig *cfg) {
 
 /* catches: a Latency Mode step whose saved name the loader does not know (it would fall back to
  * the default after a restart), and the one-time migration (#420) dragging a saved choice to
- * another value on the next load. VitaPlay 0.1.34: a step that is no longer offered comes back as
+ * another value on the next load. VitaPlay 0.1.35: a step that is no longer offered comes back as
  * the one that replaced it, and 25 Mbit/s only with its switch on. */
 static void test_latency_mode_roundtrip_every_step(void) {
   for (int mode = 0; mode < VITA_LATENCY_MODE_COUNT; mode++) {
@@ -270,7 +270,7 @@ static void test_latency_mode_roundtrip_every_step(void) {
 }
 
 /* catches: the profile Lowest latency of 0.1.33, 540p at 6 Mbit/s, called Custom and brought down to
- * 5: it is 8 since 0.1.34. A choice of the player's at 6 goes to the nearest offered. */
+ * 5: it is 8 since 0.1.35. A choice of the player's at 6 goes to the nearest offered. */
 static void test_retired_bitrates(void) {
   reset_config_file();
   VitaChiakiConfig cfg;
@@ -720,7 +720,7 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(!cfg.low_delay_decoder && !cfg.exact_loss_count && !cfg.quiet_heartbeat);
   assert(!cfg.patient_key_request && !cfg.early_damage_report && !cfg.damage_report_only);
   assert(!cfg.fast_message_resend);
-  /* VitaPlay 0.1.34: the same. */
+  /* VitaPlay 0.1.35: the same. */
   assert(!cfg.late_guard && !cfg.keep_pieces && !cfg.sound_reserve && !cfg.known_network);
   assert(!cfg.bitrate_25 && cfg.log_game[0] == '\0');
   cfg.late_guard = cfg.keep_pieces = cfg.sound_reserve = cfg.known_network = true;

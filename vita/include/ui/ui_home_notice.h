@@ -2,7 +2,7 @@
  * @file ui_home_notice.h
  * @brief What Home has to say after a game (VitaPlay 0.1.31): the last one stopped suddenly
  *        (stream_marker.h), or the automatic test of an option has an answer (auto_test_run.h);
- *        and what it asks before one (0.1.34): the Wi-Fi is weak for the bitrate chosen
+ *        and what it asks before one (0.1.35): the Wi-Fi is weak for the bitrate chosen
  *
  * One popup at a time, driven by ui_home.c as ui_update.h's: tick, input, draw, hints.
  */

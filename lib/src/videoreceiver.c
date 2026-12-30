@@ -1029,7 +1029,7 @@ static void unit_blocks_log(ChiakiVideoReceiver *video_receiver, uint64_t now_ms
 		(int)video_receiver->frame_index_cur, units, processor->units_fec_expected, list, (unsigned int)total);
 }
 
-/* VitaPlay 0.1.34, Keep damaged pictures (streaming.md 20.2). The console cuts a picture in slices,
+/* VitaPlay 0.1.35, Keep damaged pictures (streaming.md 20.2). The console cuts a picture in slices,
  * one per packet, and each decodes alone (PIPE/BLOCKS: the blocks of the packets add up to the whole
  * picture). When the repair cannot give the missing ones, the others are still good: they go to the
  * decoder in their order, and only the blocks of the missing slices keep what was there before.

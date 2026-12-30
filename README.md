@@ -43,7 +43,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
   <img src="docs/screenshots/connecting.png" alt="Connecting: three steps, and the way being tried" width="48%"/>
 </div>
 
-<sub>Versions 0.1.30 to 0.1.34, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+<sub>Versions 0.1.30 to 0.1.35, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
 made up, and the landscape stands for a game.</sub>
 
 ## What it changes

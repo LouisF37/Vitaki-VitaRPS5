@@ -233,7 +233,7 @@ static void auto_relaunch_stream_reset(void) {
   s_ar_cooldown_logged = false;
 }
 
-/* VitaPlay 0.1.34 (streaming.md 20.1): how far behind the console this stream arrives, and what the
+/* VitaPlay 0.1.35 (streaming.md 20.1): how far behind the console this stream arrives, and what the
  * console says it did not receive from the Vita. UI thread only, except where a quit reads them. */
 /* After a pause of the app the console counts what the Vita did not send: not the link. */
 #define UPSTREAM_AFTER_PAUSE_US (5ull * 1000000ull)
@@ -918,7 +918,7 @@ static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connecti
   return context.stream.console_target_kbps; /* no consistent copy: the last one */
 }
 
-/* VitaPlay 0.1.34, streaming.md 20.1. Once a second (UI thread): how late the stream arrives and,
+/* VitaPlay 0.1.35, streaming.md 20.1. Once a second (UI thread): how late the stream arrives and,
  * with Reconnect when late on, a reconnection at a lower bitrate once it stays a second behind. Not
  * through PlayStation, where connecting again takes half a minute: the alert says it, the player
  * decides. */
@@ -1145,7 +1145,7 @@ void host_metrics_update_latency(void) {
     if (suspend_gap_us > SUSPEND_GAP_THRESHOLD_US) {
       LOGD("Suspend/resume detected — UI loop gap %llu ms",
            (unsigned long long)(suspend_gap_us / 1000ULL));
-      /* VitaPlay 0.1.34: the pause in the session log, and nothing measured across it. */
+      /* VitaPlay 0.1.35: the pause in the session log, and nothing measured across it. */
       char rec[96];
       const int n = sceClibSnprintf(rec, sizeof(rec), "H|%ju|kind=pause|ms=%u\n", (uintmax_t)now_us,
                                     (unsigned)(suspend_gap_us / 1000ULL));
@@ -1710,7 +1710,7 @@ void host_metrics_update_latency(void) {
         audioout_last = ao;
       recv_probe_report(r, &audioout_last);
     }
-    // PIPE/SOUND (VitaPlay 0.1.34, streaming.md 20.3): the time between two packets of sound.
+    // PIPE/SOUND (VitaPlay 0.1.35, streaming.md 20.3): the time between two packets of sound.
     {
       VitaSoundWindow sw;
       vita_audio_sound_window(&sw);

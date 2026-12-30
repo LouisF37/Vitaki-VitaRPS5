@@ -10,6 +10,19 @@ void late_link_reset(LateLink *l) {
   memset(l, 0, sizeof(*l));
 }
 
+/* A step of more numbers than this in one second, either way, is not the network: the console began
+ * to count again (a soft restart keeps the session and starts its streams from zero). One picture
+ * that came again is a few numbers back at most. */
+#define NEW_COUNT_STEP 6000u
+#define BACK_MAX 600u
+
+static bool counts_again(const LateLinkTrack *t, bool has, uint16_t number) {
+  if (!has || !t->started)
+    return false;
+  const uint16_t step = (uint16_t)(number - t->last);
+  return step > NEW_COUNT_STEP && step < 0x10000u - BACK_MAX;
+}
+
 /* One second of one track; @block_ns is how long a picture or a block of sound lasts. */
 static bool track_second(LateLinkTrack *t, bool has, uint16_t number, uint64_t block_ns,
                          uint64_t now_us) {
@@ -43,6 +56,12 @@ static bool track_second(LateLinkTrack *t, bool has, uint16_t number, uint64_t b
 }
 
 uint32_t late_link_second(LateLink *l, const LateLinkSample *s) {
+  if (counts_again(&l->picture, s->has_picture, s->picture) ||
+      counts_again(&l->sound, s->has_sound, s->sound)) {
+    const uint64_t trouble_us = l->trouble_us;
+    late_link_reset(l);
+    l->trouble_us = trouble_us;
+  }
   /* 59.94 pictures a second, or 29.97: 1001 / 60000 s each. */
   const uint64_t picture_ns = s->fps ? 1001000000ull / s->fps : 0;
   bool moved = track_second(&l->picture, s->has_picture, s->picture, picture_ns, s->now_us);

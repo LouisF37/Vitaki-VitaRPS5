@@ -59,7 +59,7 @@ void vita_audio_cleanup();
  * config in place). Safe to call from any thread. */
 bool vita_audio_started(void);
 
-/* VitaPlay 0.1.34 (streaming.md 20.3): how the sound came since the last call, by the time between
+/* VitaPlay 0.1.35 (streaming.md 20.3): how the sound came since the last call, by the time between
  * two packets: under 15 ms, 30, 50, 80, 100, 200, and more. With Sound reserve on, what it keeps
  * ahead, what was ahead at the last block, and its totals for this stream. */
 #define SOUND_ARRIVAL_BUCKETS 7

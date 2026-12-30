@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 
-// Native tests of what is kept of the network test (vita/include/known_network.h, VitaPlay 0.1.34).
+// Native tests of what is kept of the network test (vita/include/known_network.h, VitaPlay 0.1.35).
 
 #undef NDEBUG
 #include <assert.h>

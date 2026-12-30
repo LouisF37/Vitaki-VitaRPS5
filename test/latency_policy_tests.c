@@ -34,7 +34,7 @@ static void test_home_network_uses_the_ladder(void) {
   }
 }
 
-/* The list of the settings and of the stream menu (0.1.34): 3, 5, 8, 10, 15, 20, and 25 on demand;
+/* The list of the settings and of the stream menu (0.1.35): 3, 5, 8, 10, 15, 20, and 25 on demand;
  * each value saved by an older VitaPlay has its place in it. */
 static void test_steps(void) {
   VitaChiakiLatencyMode steps[LATENCY_POLICY_STEPS_MAX];

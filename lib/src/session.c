@@ -737,7 +737,7 @@ ctrl_failed:
 		}
 
 #ifdef ENABLE_SENKUSHA
-		/* VitaPlay 0.1.34 (streaming.md 20.4): away from home the test takes 1.0 to 1.9 s of the 2.3 it
+		/* VitaPlay 0.1.35 (streaming.md 20.4): away from home the test takes 1.0 to 1.9 s of the 2.3 it
 		 * takes to see a picture, for values that do not change. Not through PlayStation, whose test
 		 * also opens the way. */
 		session->network_test_skipped = session->known_mtu_in != 0 && !session->rudp && !session->holepunch_session;

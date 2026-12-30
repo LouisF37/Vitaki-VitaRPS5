@@ -8,7 +8,7 @@
 
 /**
  * @file sound_reserve.h
- * @brief The sound kept ahead, and how it is spent (VitaPlay 0.1.34, "Sound reserve"; streaming.md
+ * @brief The sound kept ahead, and how it is spent (VitaPlay 0.1.35, "Sound reserve"; streaming.md
  *        20.3). No Vita call: test/sound_reserve_tests.c
  *
  * The usual output starts with 50 ms ahead and never looks at it again: it melts by about 0.5 ms a

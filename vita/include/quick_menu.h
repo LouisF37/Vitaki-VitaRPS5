@@ -23,7 +23,7 @@
 #define QM_RATES_MAX 7
 
 /** The items (VitaPlay 0.1.30, mock-up 05). The menu holds what serves during a game; what serves
- * to measure VitaPlay is on its own page, Tests. VitaPlay 0.1.34: the bitrates have a page too, one
+ * to measure VitaPlay is on its own page, Tests. VitaPlay 0.1.35: the bitrates have a page too, one
  * row each, since a choice reconnects. */
 enum {
   /* The menu, top to bottom; the PS button and the touchpad click share a row. */

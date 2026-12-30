@@ -66,7 +66,7 @@ static void test_late_console(void) {
   assert(run(&a, f, 1, 20) == STREAM_ALERT_NONE);
 }
 
-/* VitaPlay 0.1.34: packets that wait in the box are not lost, and the console was blamed for them. */
+/* VitaPlay 0.1.35: packets that wait in the box are not lost, and the console was blamed for them. */
 static void test_behind(void) {
   StreamAlerts a;
   StreamAlertFacts f = GOOD;

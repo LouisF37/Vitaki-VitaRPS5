@@ -32,7 +32,7 @@
 /* VitaPlay beta 3: raise it to move existing configs to new defaults once (config.c). */
 #define VITAPLAY_DEFAULTS_REV_CURRENT 1
 
-/* VitaPlay 0.1.34: the longest name of a game in the session log, with its final zero. */
+/* VitaPlay 0.1.35: the longest name of a game in the session log, with its final zero. */
 #define LOG_GAME_LEN 40
 
 /// Colour theme of the XMB UI (issue #348). The integer is what is saved under settings.theme, so
@@ -159,7 +159,7 @@ typedef struct vita_chiaki_config_t {
   bool early_damage_report;  // 19.8: Extend damage reports after 0.2 s instead of 0.5
   bool damage_report_only;   // 19.9: report the damage, do not ask for a full picture
   bool fast_message_resend;  // 19.10: each lost message on its own timer, repeats confirmed
-  /* VitaPlay 0.1.34 (streaming.md 20), all off until the A-B-A tests. */
+  /* VitaPlay 0.1.35 (streaming.md 20), all off until the A-B-A tests. */
   bool late_guard;     // 20.1: reconnect at a lower bitrate when the picture is a second late
   bool keep_pieces;    // 20.2: decode the parts of a damaged picture that arrived
   bool sound_reserve;  // 20.3: VitaMoon's sound output, a reserve that follows the network

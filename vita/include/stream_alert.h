@@ -23,7 +23,7 @@ typedef enum stream_alert_t {
   STREAM_ALERT_BUSY_WIFI,      ///< pictures lost at home with a good signal
   STREAM_ALERT_CONSOLE,        ///< nothing lost, but the console sends too few pictures
   STREAM_ALERT_QUALITY,        ///< the console keeps a low bitrate
-  STREAM_ALERT_LOWERED,        ///< 0.1.34: the stream came back at a lower bitrate
+  STREAM_ALERT_LOWERED,        ///< 0.1.35: the stream came back at a lower bitrate
   STREAM_ALERT_COUNT
 } StreamAlert;
 
@@ -32,8 +32,8 @@ typedef struct stream_alert_facts_t {
   bool losing;        ///< pictures were lost in the last seconds
   bool internet;      ///< the stream comes over the Internet
   bool quality_drop;  ///< the console's bitrate stayed low
-  bool behind;        ///< 0.1.34: nothing is lost, but the stream comes late (late_link.h)
-  int lowered_kbps;   ///< 0.1.34: this stream came back at that bitrate, 0 no
+  bool behind;        ///< 0.1.35: nothing is lost, but the stream comes late (late_link.h)
+  int lowered_kbps;   ///< 0.1.35: this stream came back at that bitrate, 0 no
   int wifi_percent;   ///< -1 not known
   int incoming_fps;   ///< pictures received in the last second, 0 not known
   int target_fps;

@@ -17,7 +17,7 @@
 #define CONGESTION_FEC_RECOVERED_LOSS_DIVISOR 4
 #define CONGESTION_LOG_INTERVAL_TICKS 5 /* 5 x 200ms = 1s */
 
-/* VitaPlay 0.1.34 (streaming.md 20.7): this thread runs every 200 ms; so long without running, and
+/* VitaPlay 0.1.35 (streaming.md 20.7): this thread runs every 200 ms; so long without running, and
  * the whole app was stopped (the PS button opens the Vita's own screen). What the console sent
  * meanwhile was thrown away here, not lost on the way, and it arrives as one gap in the numbers
  * within the next second and a half: the console is not told, or it lowers its bitrate for good. */

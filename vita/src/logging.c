@@ -312,7 +312,7 @@ static void log_drain(void) {
   }
 }
 
-/* VitaPlay 0.1.34: the times this thread did not run. The app was paused (PS button) or the Vita
+/* VitaPlay 0.1.35: the times this thread did not run. The app was paused (PS button) or the Vita
  * slept, and the session log says how long: by the calendar clock, and by the clock every other
  * record uses, which may have stopped meanwhile. */
 #define STOPPED_MIN_US 3000000ULL

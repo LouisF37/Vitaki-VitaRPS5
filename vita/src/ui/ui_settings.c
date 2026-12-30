@@ -179,7 +179,7 @@ static void profile_change(int step) {
 static const char FPS_LOCK_TAG[] = "1080p limit";
 static const char TOAST_FPS_LIMITED[] = "Frame rate set to 30 fps (1080p limit)";
 
-/* VitaPlay 0.1.34: at 333 MHz with graphics at 111 the decoder takes 16 to 17.5 ms for a 720p
+/* VitaPlay 0.1.35: at 333 MHz with graphics at 111 the decoder takes 16 to 17.5 ms for a 720p
  * picture, more than a refresh: each one comes a refresh late (29/12/2026). */
 static void warn_720p_speed(void) {
   if (context.config.speed == VITA_SPEED_LOW &&
@@ -896,7 +896,7 @@ TEST_SWITCH(exact_loss_count)
 TEST_SWITCH(quiet_heartbeat)
 TEST_SWITCH(fast_message_resend)
 
-/* VitaPlay 0.1.34 (streaming.md 20). */
+/* VitaPlay 0.1.35 (streaming.md 20). */
 TEST_SWITCH(late_guard)
 TEST_SWITCH(keep_pieces)
 TEST_SWITCH(sound_reserve)
