@@ -99,9 +99,11 @@ void chiaki_stream_connection_report_missing_ref(ChiakiStreamConnection *c) {
 }
 
 static int shown;
+static size_t shown_size;
 static bool on_picture(uint8_t *buf, size_t size, int32_t lost, bool recovered, void *user) {
-  (void)buf, (void)size, (void)lost, (void)recovered, (void)user;
+  (void)buf, (void)lost, (void)recovered, (void)user;
   shown++;
+  shown_size = size;
   return true;
 }
 
@@ -316,6 +318,51 @@ static void test_early_damage_report(void) {
   end();
 }
 
+/* Keep damaged pictures (20.2). catches: a damaged picture thrown away with the option on; one handed
+ * over without its first slice, with less than half of them, or drawn from a picture that is not
+ * there; the console not told; the pictures after it refused; anything changed with the option off. */
+static void test_keep_pieces(void) {
+  const unsigned two_lost = 1u << 1 | 1u << 2 | 1u << 6; /* two holes, one repair unit left */
+  for (int on = 0; on < 2; on++) {
+    begin(true);
+    session.keep_pieces = on;
+    picture(1, 'I', 0, 0);
+    picture(2, 'P', 0, 0);
+    assert(shown == 1 + 2); /* the stream's header comes this way too */
+    picture(3, 'P', 0, two_lost);
+    next_type = 'P', next_ref = 0;
+    unit(4, 0); /* 3 is given up */
+    assert(shown == 1 + 2 + on && reports == 1 && receiver.pieces_total == (uint32_t)on);
+    if (on)
+      assert(shown_size == 4 * 30); /* the four slices that came, without their padding fields */
+    counted(6 + 6 + 4, 2, 0);       /* the loss is still counted */
+    end();
+  }
+
+  begin(false); /* with Motion during loss off: the next picture is drawn from the one kept */
+  session.keep_pieces = true;
+  picture(1, 'I', 0, 0);
+  picture(2, 'P', 0, two_lost);
+  picture(3, 'P', 0, 0);
+  picture(4, 'P', 0, 0);
+  assert(receiver.pieces_total == 1 && shown == 1 + 4);
+  end();
+
+  begin(false);
+  session.keep_pieces = true;
+  picture(1, 'I', 0, 0);
+  picture(2, 'P', 0, 1u << 0 | 1u << 1 | 1u << 6); /* no first slice */
+  picture(3, 'P', 1, 0);
+  assert(receiver.pieces_total == 0);
+  picture(4, 'P', 0, 1u << 1 | 1u << 2 | 1u << 3 | 1u << 4 | 1u << 6); /* two of six */
+  picture(5, 'P', 1, 0);
+  assert(receiver.pieces_total == 0);
+  picture(6, 'P', 3, two_lost); /* drawn from 2, which was never shown */
+  picture(7, 'P', 1, 0);
+  assert(receiver.pieces_total == 0);
+  end();
+}
+
 /* Quiet heartbeat (19.6). catches: ours sent beside the console's, never sent to a silent console,
  * sent more than once a second, or lost when the clock's low 32 bits wrap. */
 static void test_quiet_heartbeat(void) {
@@ -334,6 +381,7 @@ int main(void) {
   test_damage_report_only();
   test_patient_request();
   test_early_damage_report();
+  test_keep_pieces();
   test_quiet_heartbeat();
   printf("video receiver: OK\n");
   return 0;

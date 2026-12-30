@@ -302,6 +302,13 @@ typedef struct chiaki_session_t
 	volatile bool patient_key_request;   // 19.7: 1.3 s, not 1, before a full picture is asked for again
 	volatile bool early_damage_report;   // 19.8: the first repeat of the damage report after 0.2 s, not 0.5
 	volatile bool damage_report_only;    // 19.9: no full picture asked for in the first second of a damage
+	volatile bool keep_pieces;           // VitaPlay 0.1.34 (streaming.md 20.2): decode the slices of a damaged picture that came
+	// 20.4: what the network test (Senkusha) gave for this console by this route before; mtu_in 0:
+	// nothing known, the test runs. Set between chiaki_session_init() and chiaki_session_start().
+	uint32_t known_mtu_in, known_mtu_out;
+	uint64_t known_rtt_us;
+	bool network_test_skipped;           // the values above were used
+	bool network_measured;               // the test ran and succeeded: mtu_in, mtu_out and rtt_us are its own
 	volatile bool fast_message_resend;   // 19.10: read when the stream connects, see ChiakiTakion.fast_resend
 	bool started_early;                  // VitaPlay 0.1.31: this session went on without waiting for the id
 } ChiakiSession;

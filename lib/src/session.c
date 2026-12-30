@@ -737,15 +737,32 @@ ctrl_failed:
 		}
 
 #ifdef ENABLE_SENKUSHA
-		CHIAKI_LOGI(session->log, "Starting Senkusha");
+		/* VitaPlay 0.1.34 (streaming.md 20.4): away from home the test takes 1.0 to 1.9 s of the 2.3 it
+		 * takes to see a picture, for values that do not change. Not through PlayStation, whose test
+		 * also opens the way. */
+		session->network_test_skipped = session->known_mtu_in != 0 && !session->rudp && !session->holepunch_session;
+		if(session->network_test_skipped)
+		{
+			session->mtu_in = session->known_mtu_in;
+			session->mtu_out = session->known_mtu_out;
+			session->rtt_us = session->known_rtt_us;
+			CHIAKI_LOGI(session->log, "Network test skipped: MTU in %u, out %u, RTT %u us known",
+				(unsigned int)session->mtu_in, (unsigned int)session->mtu_out, (unsigned int)session->rtt_us);
+			err = CHIAKI_ERR_SUCCESS;
+		}
+		else
+		{
+			CHIAKI_LOGI(session->log, "Starting Senkusha");
 
-		ChiakiSenkusha senkusha;
-		err = chiaki_senkusha_init(&senkusha, session);
-		if(err != CHIAKI_ERR_SUCCESS)
-			QUIT(quit_ctrl);
+			ChiakiSenkusha senkusha;
+			err = chiaki_senkusha_init(&senkusha, session);
+			if(err != CHIAKI_ERR_SUCCESS)
+				QUIT(quit_ctrl);
 
-		err = chiaki_senkusha_run(&senkusha, &session->mtu_in, &session->mtu_out, &session->rtt_us, data_sock);
-		chiaki_senkusha_fini(&senkusha);
+			err = chiaki_senkusha_run(&senkusha, &session->mtu_in, &session->mtu_out, &session->rtt_us, data_sock);
+			chiaki_senkusha_fini(&senkusha);
+			session->network_measured = err == CHIAKI_ERR_SUCCESS;
+		}
 
 		if(err == CHIAKI_ERR_SUCCESS)
 			CHIAKI_LOGI(session->log, "Senkusha completed successfully");

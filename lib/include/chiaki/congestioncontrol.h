@@ -49,6 +49,7 @@ typedef struct chiaki_congestion_control_t
 	// longest gap between two sends (the PS5 reads the report rate too).
 	uint64_t log_accum_hidden;
 	uint64_t last_send_ms;
+	uint64_t forgive_until_ms; // VitaPlay 0.1.34: after a pause of the app, no loss is reported until then
 	uint64_t log_max_gap_ms;
 	// Losses left out since start, for the session log (same 32-bit rules as total_lost).
 	volatile uint32_t total_hidden;

@@ -438,6 +438,7 @@ CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receive
 	video_receiver->damage_start = 0;
 	memset(video_receiver->unit_blocks, 0, sizeof(video_receiver->unit_blocks));
 	video_receiver->unit_blocks_log_ms = 0;
+	video_receiver->pieces_total = 0;
 	video_receiver->late_total_saved = 0;
 	video_receiver->late_total_gave_up = 0;
 	video_receiver->cur_frame_qp = -1;
@@ -1028,6 +1029,47 @@ static void unit_blocks_log(ChiakiVideoReceiver *video_receiver, uint64_t now_ms
 		(int)video_receiver->frame_index_cur, units, processor->units_fec_expected, list, (unsigned int)total);
 }
 
+/* VitaPlay 0.1.34, Keep damaged pictures (streaming.md 20.2). The console cuts a picture in slices,
+ * one per packet, and each decodes alone (PIPE/BLOCKS: the blocks of the packets add up to the whole
+ * picture). When the repair cannot give the missing ones, the others are still good: they go to the
+ * decoder in their order, and only the blocks of the missing slices keep what was there before.
+ * Needs the first slice, half of them, and the picture they were drawn from. The console was told of
+ * the damage as usual. True when the picture was handed over. */
+static bool submit_pieces(ChiakiVideoReceiver *video_receiver, uint8_t *frame, size_t frame_size)
+{
+	const ChiakiFrameProcessor *processor = &video_receiver->frame_processor;
+	const unsigned int expected = processor->units_source_expected, came = processor->units_source_received;
+	if(!video_receiver->session->keep_pieces || !video_receiver->session->video_sample_cb
+		|| video_receiver->session->connect_info.video_profile.codec != CHIAKI_CODEC_H264
+		|| came * 2 < expected || frame_size == 0 || !chiaki_frame_processor_has_unit(processor, 0))
+		return false;
+	ChiakiBitstreamSlice slice;
+	if(!chiaki_bitstream_slice(&video_receiver->bitstream, frame, frame_size, &slice))
+		return false;
+	if(slice.slice_type == CHIAKI_BITSTREAM_SLICE_P && slice.reference_frame != 0xff
+		&& !have_ref_frame(video_receiver, (ChiakiSeqNum16)(video_receiver->frame_index_cur - slice.reference_frame - 1)))
+		return false;
+	uint32_t blocks = 0, blocks_all = 0;
+	for(unsigned int i = 0; i < expected && i < CHIAKI_VIDEO_UNIT_BLOCKS; i++)
+		if(chiaki_frame_processor_has_unit(processor, i))
+			blocks += video_receiver->unit_blocks[i];
+	blocks_all = (video_receiver->session->connect_info.video_profile.width / 16)
+		* ((video_receiver->session->connect_info.video_profile.height + 15) / 16);
+	video_receiver->cur_frame_qp = -1;
+	video_receiver->cur_frame_deblock = -1;
+	if(!video_receiver->session->video_sample_cb(frame, frame_size, video_receiver->frames_lost, false,
+		video_receiver->session->video_sample_cb_user))
+		return false;
+	video_receiver->frames_lost = 0;
+	add_ref_frame(video_receiver, video_receiver->frame_index_cur);
+	video_receiver->consecutive_missing_ref = 0;
+	video_receiver->pieces_total++;
+	CHIAKI_LOGW(video_receiver->log, "PIPE/PIECES frame=%d units=%u/%u blocks=%u/%u bytes=%u",
+		(int)video_receiver->frame_index_cur, came, expected, (unsigned int)blocks, (unsigned int)blocks_all,
+		(unsigned int)frame_size);
+	return true;
+}
+
 static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *video_receiver)
 {
 	uint8_t *frame;
@@ -1141,6 +1183,13 @@ static ChiakiErrorCode chiaki_video_receiver_flush_frame(ChiakiVideoReceiver *vi
 			// reported once the stall ends and this start value is retired.
 			report_corrupt_frame_range(video_receiver, next_frame_expected, (ChiakiSeqNum16)video_receiver->frame_index_cur, "fec_failed", flush_start_ms, false /* bypass_cooldown */);
 			extend_begin(video_receiver, next_frame_expected, flush_start_ms);
+			if(submit_pieces(video_receiver, frame, frame_size))
+			{
+				video_receiver->frame_index_prev = video_receiver->frame_index_cur;
+				video_receiver->cur_frame_first_packet_ms = 0;
+				video_receiver->cur_frame_seen_last_unit = false;
+				return CHIAKI_ERR_SUCCESS;
+			}
 			count_lost_through_cur(video_receiver);
 		}
 		video_receiver->frame_index_prev = video_receiver->frame_index_cur;

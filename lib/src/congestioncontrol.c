@@ -17,6 +17,13 @@
 #define CONGESTION_FEC_RECOVERED_LOSS_DIVISOR 4
 #define CONGESTION_LOG_INTERVAL_TICKS 5 /* 5 x 200ms = 1s */
 
+/* VitaPlay 0.1.34 (streaming.md 20.7): this thread runs every 200 ms; so long without running, and
+ * the whole app was stopped (the PS button opens the Vita's own screen). What the console sent
+ * meanwhile was thrown away here, not lost on the way, and it arrives as one gap in the numbers
+ * within the next second and a half: the console is not told, or it lowers its bitrate for good. */
+#define CONGESTION_PAUSE_GAP_MS 700
+#define CONGESTION_PAUSE_FORGIVE_MS 1500
+
 static void *congestion_control_thread_func(void *user)
 {
 	ChiakiCongestionControl *control = user;
@@ -64,7 +71,6 @@ static void *congestion_control_thread_func(void *user)
 		uint64_t capped_lost = reported_lost;
 		reported_lost = chiaki_loss_filter_tick(&control->loss_filter, (ChiakiLossReports)mode,
 			received, lost, recovered, capped_lost);
-		uint64_t hidden = capped_lost - reported_lost;
 
 		uint64_t now_ms = chiaki_time_now_monotonic_ms();
 		if(control->last_send_ms != 0 && now_ms > control->last_send_ms)
@@ -72,8 +78,17 @@ static void *congestion_control_thread_func(void *user)
 			uint64_t gap_ms = now_ms - control->last_send_ms;
 			if(gap_ms > control->log_max_gap_ms)
 				control->log_max_gap_ms = gap_ms;
+			if(gap_ms >= CONGESTION_PAUSE_GAP_MS)
+			{
+				control->forgive_until_ms = now_ms + CONGESTION_PAUSE_FORGIVE_MS;
+				CHIAKI_LOGI(control->log, "CONGESTION/PAUSE the app was stopped for %llu ms: its losses are not reported",
+					(unsigned long long)gap_ms);
+			}
 		}
 		control->last_send_ms = now_ms;
+		if(now_ms < control->forgive_until_ms)
+			reported_lost = 0;
+		uint64_t hidden = capped_lost - reported_lost;
 
 		ChiakiTakionCongestionPacket packet = { 0 };
 		packet.received = (uint16_t)received;
@@ -155,6 +170,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_congestion_control_start(ChiakiCongestionCo
 	control->total_hidden = 0;
 	control->log_accum_hidden = 0;
 	control->last_send_ms = 0;
+	control->forgive_until_ms = 0;
 	control->log_max_gap_ms = 0;
 	chiaki_loss_filter_init(&control->loss_filter);
 

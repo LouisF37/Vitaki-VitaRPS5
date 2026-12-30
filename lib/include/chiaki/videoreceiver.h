@@ -188,6 +188,7 @@ typedef struct chiaki_video_receiver_t
 	uint32_t damage_total;               // damaged pictures since the start (read in the app's video callback)
 	uint16_t unit_blocks[CHIAKI_VIDEO_UNIT_BLOCKS]; // the 16x16 blocks each unit of the current picture says it holds
 	uint64_t unit_blocks_log_ms;
+	uint32_t pieces_total;               // VitaPlay 0.1.34 (streaming.md 20.2): damaged pictures decoded from the parts that came
 } ChiakiVideoReceiver;
 
 CHIAKI_EXPORT void chiaki_video_receiver_init(ChiakiVideoReceiver *video_receiver, struct chiaki_session_t *session, ChiakiPacketStats *packet_stats);
