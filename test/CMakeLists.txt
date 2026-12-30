@@ -867,6 +867,12 @@ add_executable(late_link_tests late_link_tests.c ../vita/src/late_link.c)
 target_include_directories(late_link_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 add_test(NAME vitaplay_late_link_tests COMMAND late_link_tests)
 
+# VitaPlay 0.1.36 (docs/design/streaming.md 21): how long each thread ran, by what it does.
+add_executable(thread_times_tests thread_times_tests.c ../vita/src/thread_times.c)
+target_include_directories(thread_times_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+target_link_libraries(thread_times_tests PRIVATE Threads::Threads)
+add_test(NAME vitaplay_thread_times_tests COMMAND thread_times_tests)
+
 add_executable(known_network_tests
     known_network_tests.c
     ../vita/src/known_network.c

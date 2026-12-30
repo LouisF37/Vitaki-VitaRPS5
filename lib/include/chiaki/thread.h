@@ -42,6 +42,15 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_create(ChiakiThread *thread, ChiakiT
 CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_join(ChiakiThread *thread, void **retval);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_timedjoin(ChiakiThread *thread, void **retval, uint64_t timeout_ms);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_set_name(ChiakiThread *thread, const char *name);
+#ifdef __PSVITA__
+/**
+ * VitaPlay 0.1.36: the Vita has no call to rename a thread, so chiaki_thread_set_name() did nothing there.
+ * It now tells @p cb the thread's id and name, for the application to log how long each one ran. Set it
+ * before the first thread is created; NULL for none.
+ */
+typedef void (*ChiakiThreadNamedCb)(SceUID thread_id, const char *name);
+CHIAKI_EXPORT void chiaki_thread_set_named_cb(ChiakiThreadNamedCb cb);
+#endif
 
 
 typedef struct chiaki_mutex_t

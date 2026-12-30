@@ -1,6 +1,7 @@
 #include "logging.h"
 #include "context.h"
 #include "version.h"
+#include "thread_watch.h"
 #include "vita_radio.h"
 
 #include <psp2/io/fcntl.h>
@@ -230,6 +231,7 @@ static bool log_open_next_part(void) {
       "address in this launch.\n"
       "# H|<us>|key=value|...  facts (launch, stream start, stream end, menu changes)\n"
       "# S|<us>|key=value|...  once per second\n"
+      "# T|<us>|key=value|...  time each thread ran, in us, once per second (since 0.1.36)\n"
       "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>|<qp>|"
       "<deblock>  frame handed to the decode queue (receive thread; qp = the first slice's "
       "quantiser 0-51, deblock = disable_deblocking_filter_idc, -1 = not read, since format 3)\n"
@@ -339,10 +341,13 @@ static void log_note_stopped(void) {
 static int log_writer_func(SceSize args, void *argp) {
   (void)args;
   (void)argp;
+  thread_watch_add(sceKernelGetThreadId(), "VitaLogWriter");
   while (!writer_exit) {
     sceKernelDelayThread(LOG_WRITER_PERIOD_US);
     log_note_stopped();
     vita_radio_watch(vita_log_full_active() && context.stream.is_streaming);
+    if (vita_log_full_active())
+      thread_watch_tick(context.stream.is_streaming);
     log_drain();
   }
   log_drain();

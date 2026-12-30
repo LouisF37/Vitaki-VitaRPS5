@@ -547,7 +547,7 @@ Example (made-up numbers, not from hardware; field order is the format string in
 
 **Self-check, once per receive-thread run, before the loop.** It calls `sceNetGetSockInfo(id, &info, 1, flags)` with room for exactly one entry (the SDK headers do not say what `n` means; one entry is an assumption) and compares: the returned `s` field with the id, and the returned `local_port` with the port `getsockname` reports for the descriptor (accepted if equal to it either as stored or after `ntohs`, because the byte order of `local_port` is not documented). The last argument is undocumented too. `SCE_NET_SOCKINFO_F_SELF` comes from the header's enum "flags for ::SceNetSockInfo structure" (which also holds wait-state bits), so it may describe the struct's own `flags` field and the argument may be a reserved 0. The check therefore tries `flags = 0` (`TAKION_SOCKQ_INFO_FLAGS_NONE`) first and, only if that does not pass, `SCE_NET_SOCKINFO_F_SELF` (`TAKION_SOCKQ_INFO_FLAGS_SELF`). The value that passed is used for every sample and printed as `sockq_flags`. If neither passes, `ok=0` and no sample is taken for the session. Both return codes and the raw values of the last attempt are kept for `PIPE/RECVTHREAD` (9.8). No queue length is ever printed unless it was measured.
 
-**When it samples.** Once per wake-up, right after the blocking receive returns and before that packet is handled; and after every 64th drained packet inside a drain loop (`TAKION_SOCKQ_DRAIN_SAMPLE_EVERY`), so a thread that wakes only 1 to 3 times a second still gives samples. Each query is timed from the clock read the loop already made when the receive returned to one read after the call: 1 added clock read per sample. The query time is not inside any packet class (the packet's handling is timed from the end of the query) and so lands in `unacct_us`.
+**When it samples.** At one wake-up in sixteen (`TAKION_SOCKQ_WAKE_SAMPLE_EVERY`, the first of each window included; at every one until 0.1.35, see 21.2), right after the blocking receive returns and before that packet is handled; and after every 64th drained packet inside a drain loop (`TAKION_SOCKQ_DRAIN_SAMPLE_EVERY`), so a thread that wakes only 1 to 3 times a second still gives samples. Each query is timed from the clock read the loop already made when the receive returned to one read after the call: 1 added clock read per sample. The query time is not inside any packet class (the packet's handling is timed from the end of the query) and so lands in `unacct_us`.
 
 **Fields of the line.** `PIPE/SOCKQ ok= n= min= avg= max= wake_avg= wake_max= query_us= query_max_us= err=`
 
@@ -1252,3 +1252,65 @@ The console never says which game runs. *Game in the log* (Settings > Advanced) 
 - **Direct** (19.2): the picture on screen was released at the refresh counted when the next one was claimed. When a refresh passed before the screen received that one, the decoder could write in a picture still shown. It is now the refresh of the swap that counts. And the delay shown was up to a refresh too long: a direct picture was counted behind the one before, which it replaces.
 - **Smooth late draw, On**: after the stream menu, whose drawing misses its refresh, every picture stayed one refresh late, a minute in one log. After 30 passes counted so, the screen's queue is left to empty and one picture is skipped (`late_draw_catch_up()`, `late_caught_up=` in `DISPLAY/MODE totals`).
 - **Nine rows of Test options were never shown**: the page stopped at the twenty-first. A page with more rows than it can show does not build any more.
+
+## 21. VitaPlay 0.1.36: where the processor's time goes
+
+Nothing here changes the stream: no new option, and the same packets, pictures and sound. What the receive thread did for nothing at each wake-up is gone, and the log says at last how long each thread ran.
+
+### 21.1 How long each thread ran (`thread_times.c`, `thread_watch.c`)
+
+`cpu=` of `S|` says that a core is busy, not with what. A line once a second during a stream says it, while the full log is on:
+
+`T|<us>|span_us=|cores=0,1,2,3|receive=|keys=|decode=|picture=|sound=|sound_decode=|controls=|wake=|send=|screen=|log=|core=|refused=`
+
+- Every value is a time in microseconds over `span_us`: 10 000 is 1 % of one core. `cores=` is the time each core was busy over the same second (-1: not known), so that what no thread of ours explains is `cores` 0 to 2 minus the sum of the threads. None of our threads asks for core 3, which is the system's.
+- `receive` the network's packets; `keys` the key streams, computed ahead (two threads); `decode`, `picture` the decoder's two threads; `sound`, `sound_decode` the sound's; `controls` the reading of the buttons, the panels and the sensors; `wake` the small thread of *Faster display*; `send` the sending of the controls; `screen` the drawing and the work done once a second; `log` the log itself; `core` the other threads of the core.
+- `refused` counts the threads there was no room for: 0 unless something is wrong.
+
+**How.** `chiaki_thread_set_name()` did nothing on the Vita, which cannot rename a thread. It now tells the application the thread's id and name (`chiaki_thread_set_named_cb()`): the only change of `lib/` for this, a place that every thread of the core already goes through. The time is `runClocks` of `sceKernelGetThreadInfo()`, as VitaMoon reads it. The reading is done by the log's writer thread, the last one served of all: it cannot hold a packet, a picture or the sound. A thread that has ended is forgotten at the next reading.
+
+### 21.2 What the receive thread did for nothing
+
+- **`PIPE/SOCKQ` (9.7) asked the system at every wake-up** how much waited in the socket: 28 us each time at 333 MHz, 2.2 % of core 0 at 13 Mbit/s, only for a line of the log. One wake-up in sixteen now, about 45 samples a second at that bitrate.
+- **A lock was taken and given back at every wake-up** to look for a request (`takion_take_drop_data_queue_request()`) that nothing in the app makes. It is only taken when there is one; `test/takion_link_tests.c` checks that one is still served.
+- The count of skipped sound of *Sound reserve* was added to by two threads without care: the figure in the log could be a little low.
+
+### 21.3 What the logs say of the processor
+
+From every log of December 2026: 47 sessions, 11.3 hours, of which 6.2 with the load of the cores (0.1.30 and after). Costs measured in one session hold in the others, and grow by 1.3 to 1.5 when the processor goes from 444 to 333 MHz, as they should.
+
+**Core 0 at 13 Mbit/s, 333 MHz, *Light reception*: 49 to 50 %.**
+
+| | % of the core | |
+|---|---|---|
+| Pictures, sound, control messages | 17.6 | timed by the thread |
+| Packets read from the socket | 5.8 | timed; 69 us each |
+| The wait, built again at each wake-up (`select()`: an epoll created, filled, destroyed) | 8 to 10 | 119 us with nothing to wait for (113 to 142 in eight sessions of nine); 136 us a wake-up from the load of the core |
+| The read that finds nothing, at the end of each wake-up | 2 to 3 | timed; 34 us (21 to 51) |
+| `PIPE/SOCKQ` | 2.2 | timed; gone (21.2) |
+| Clock, counters, the unused lock | 2 | timed |
+| Not explained | about 10 | what 21.1 is for |
+
+**By bitrate**, 333 MHz, *Light reception*. The line for core 0, fitted under 10 Mbit/s, is 1.2 points under what was seen above 12. Nothing above 17.7 was ever received: the last three are extended.
+
+| Mbit/s | Core 0 | Core 3 (the system's) |
+|---|---|---|
+| 13 | 50 % | 56 % |
+| 20 | 63 % | 73 % |
+| 25 | 73 % | 87 % |
+| 30 | 83 % | about 100 % |
+
+- **The first limit at 333 MHz is not ours.** The core the system keeps for itself follows the bitrate (2.5 points a Mbit/s), with or without *Light reception*: very likely the Wi-Fi. Lightening core 0 gives room, not bitrate. At 444 MHz, the same line gives 60 % at 25 Mbit/s, from sessions under 9.
+- **A busy core did not cost pictures.** With core 0 above 80 % (55 s, without *Light reception*), 60 pictures a second still came and were decoded. Seconds busier than others of the same session at the same bitrate have their slowest pictures 1.7 ms later; which causes the other is not known.
+- **Battery**: 15.4 to 16.8 % an hour at 333 MHz, 18.2 to 20.3 at 444. *Light reception* changes nothing that can be seen.
+- **720p at 333 / 111 MHz** is held by the decoder, not by the cores: 16.0 ms a picture, 17 % of them over a refresh.
+- **The controls** leave 128 times a second, the most allowed, in nine seconds out of ten: the motion sensors never rest. 2 to 7 % of one core for 100 packets, from sessions where they sent less, which were also calmer: `send` will say.
+- **The decoder asked every 0.5 ms** (11.5) costs 3 to 13 % of core 1: too wide to judge. *Faster display* of 0.1.33, which did not replace these questions, cost 1.1 % more (0.5 to 1.6, twelve alternations). `decode` with it On and Off will settle it.
+- ***Lowest latency***, and *Smooth* without *Smooth late draw*, look for a picture every millisecond: about 5 % of one core more, from three sessions.
+
+### 21.4 Left as it is, and why
+
+- **Reading the socket without `select()`**, with a time limit on the socket as VitaMoon does: 9 to 13 % of core 0. It also changes how the thread is stopped (leaving, reconnecting, coming back from sleep): an option, off, for a next version.
+- **Fewer packets of the controls** when only the sensors move: after `send` has been read.
+- **The seal and the decryption** of the packets: they are what the stream needs to be ours and readable.
+- **Clock reads, the sound decoder with NEON**: about half a percent each.

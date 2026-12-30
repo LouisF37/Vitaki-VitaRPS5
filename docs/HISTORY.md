@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.35**](#0135-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | the one to try |
+| [**0.1.36**](#0136-what-the-processor-is-busy-with) | 30 December 2026 | What the processor is busy with | the one to try |
+| [**0.1.35**](#0135-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | beta |
 | [**0.1.33**](#0133-no-refresh-missed-and-a-finer-talk-with-the-ps5) | 29 December 2026 | No refresh missed, and a finer talk with the PS5 | beta |
 | [**0.1.32**](#0132-less-work-for-each-packet-each-picture-a-little-sooner) | 26 December 2026 | Less work for each packet, each picture a little sooner | beta |
 | [**0.1.31**](#0131-sturdier-inside-and-tests-that-run-themselves) | 25 December 2026 | Sturdier inside, and tests that run themselves | beta |
@@ -107,13 +108,23 @@ the figures of the table.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.36: What the processor is busy with
+
+30 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [full notes](../CHANGELOG.md#0136-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
+
+**Why:** Every log of the month was read again, 47 sessions, to find what uses the processor for nothing. At 13 Mbit/s and 333 MHz the busiest core is at 50 %: 13 points of it could be saved, 10 have no known owner. The study also corrected an idea: the first limit to the bitrate is the core that the Vita keeps for itself, near 90 % at 25 Mbit/s, and nothing in the app changes that. So this version only does what carries no risk, and measures the rest before anything else is touched.
+
+**What it brought:** Everything of 0.1.35, and nothing else to see. The thread that receives the stream no longer asks for a statistic each time it wakes up, nor takes a lock for nothing: 2 to 3 % of the busiest core. The log says once a second how long each task ran.
+
 #### 0.1.35: Far from the box: a link that is late, not lost
 
-30 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [full notes](../CHANGELOG.md#0135-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
+30 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [full notes](../CHANGELOG.md#0135-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
 
 **Why:** Fifty minutes far from the box, with a signal of 8 to 46 %, showed that a weak Wi-Fi does not lose the packets: they wait their turn in the box, up to seven seconds. Three pictures only could not be repaired, and yet the sound stopped and the buttons no longer answered. The PS5 does not lower its bitrate for that: 743 losses reported did not move it. So VitaPlay measures the lateness from the numbers the console gives its pictures and its sound, says what it is, and can start again lower. The nine steps of bitrate became six that have a use each, since the right one depends on the place.
 
 **What it brought:** Bitrates of 3, 5, 8, 10, 15 and 20 Mbit/s, each with what it is for, changed from the stream menu; a warning before connecting when the signal is weak for the one chosen. The alert says Weak Wi-Fi instead of accusing the console, and a session the PS5 ends because of the link comes back by itself. To test, off: Reconnect when late, at a lower bitrate; Keep damaged pictures; VitaMoon's sound reserve; Skip the network test, 1.5 s less to connect from outside; 25 Mbit/s. Corrected: nine hidden rows of Test options; two faults of Direct; a refresh lost after the stream menu; Faster display; losses of a pause told to the PS5; the automatic test goes on after a cut. Removed: Dark scenes.
+
+**What it showed:** Not tried alone: the build waited for a machine, and 0.1.36, which has all of it, came the same evening. Run again on the sessions already recorded, Reconnect when late acts 59 seconds before the PS5 cut the one that was lost, and never in the five others.
 
 #### 0.1.33: No refresh missed, and a finer talk with the PS5
 

@@ -6,6 +6,7 @@
 
 #include "context.h"
 #include "host_input.h"
+#include "thread_watch.h"
 
 #define CTRL_WAKE_STACK 0x2000
 #define CTRL_WAKE_RETRY_US 5000
@@ -54,8 +55,10 @@ static bool ctrl_wake_start(void) {
                                       CTRL_WAKE_STACK, 0, 0, NULL);
   if (thread_id >= 0) {
     const int r = sceKernelStartThread(thread_id, 0, NULL);
-    if (r >= 0)
+    if (r >= 0) {
+      thread_watch_add(thread_id, "VitaPlayCtrl");
       return true;
+    }
     sceKernelDeleteThread(thread_id);
     thread_id = r;
   }

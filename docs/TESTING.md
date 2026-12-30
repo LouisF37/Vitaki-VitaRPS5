@@ -40,7 +40,7 @@ in full. Read a log through before you share it; never share `chiaki.toml`.
 ### Reading a log
 
 One line for each event, and typed lines for the figures: `H|` for what happened (launch, start and end of a stream),
-`S|` once a second, `R|`, `D|` and `V|` for each picture received, decoded and shown. The header of each file names
+`S|` and `T|` once a second, `R|`, `D|` and `V|` for each picture received, decoded and shown. The header of each file names
 every field; [design/architecture.md](design/architecture.md#session-log-vitaplay) explains them.
 
 What to look at first:

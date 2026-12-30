@@ -713,6 +713,8 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     host_set_hint(host, "The controls did not start. Close VitaPlay and open it again.", true,
                   HINT_DURATION_CREDENTIAL_US);
     request_stream_stop("no input thread");
+  } else {
+    chiaki_thread_set_name(&context.stream.input_thread, "VitaInput");
   }
 
   result = STREAM_START_OK;

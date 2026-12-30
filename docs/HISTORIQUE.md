@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.35**](#0135--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | celle à essayer |
+| [**0.1.36**](#0136--ce-qui-occupe-le-processeur) | 30 décembre 2026 | Ce qui occupe le processeur | celle à essayer |
+| [**0.1.35**](#0135--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | bêta |
 | [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | bêta |
 | [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | bêta |
 | [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | bêta |
@@ -110,13 +111,23 @@ du tableau.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.36 : Ce qui occupe le processeur
+
+30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [notes complètes](../CHANGELOG.md#0136-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
+
+**La réflexion :** Tous les logs du mois ont été relus, 47 sessions, pour trouver ce qui occupe le processeur pour rien. À 13 Mbit/s et 333 MHz, le cœur le plus chargé est à 50 % : 13 points pourraient être gagnés, 10 n'ont pas de responsable connu. L'étude a aussi corrigé une idée : la première limite au débit est le cœur que la Vita garde pour elle, vers 90 % à 25 Mbit/s, et rien dans l'appli n'y change quelque chose. Cette version ne fait donc que ce qui est sans risque, et mesure le reste avant d'y toucher.
+
+**Ce qu'elle apporte :** Tout ce que contient la 0.1.35, et rien d'autre de visible. La tâche qui reçoit le flux ne demande plus une statistique à chaque réveil et ne prend plus un verrou pour rien : 2 à 3 % du cœur le plus chargé. Le log dit une fois par seconde combien de temps chaque tâche a tourné.
+
 #### 0.1.35 : Loin de la box : un lien en retard, pas perdu
 
-30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [notes complètes](../CHANGELOG.md#0135-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
+30 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.35) · [notes complètes](../CHANGELOG.md#0135-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.35)
 
 **La réflexion :** Cinquante minutes loin de la box, avec un signal de 8 à 46 %, ont montré qu'un Wi-Fi faible ne perd pas les paquets : ils attendent leur tour dans la box, jusqu'à sept secondes. Trois images seulement étaient irréparables, et pourtant le son s'arrêtait et les boutons ne répondaient plus. La PS5 ne baisse pas son débit pour autant : 743 pertes déclarées ne l'ont pas bougé. VitaPlay mesure donc le retard d'après les numéros que la console donne à ses images et à son son, dit ce que c'est, et peut repartir plus bas. Les neuf crans de débit sont devenus six qui servent chacun à quelque chose, puisque le bon dépend de l'endroit.
 
 **Ce qu'elle apporte :** Des débits de 3, 5, 8, 10, 15 et 20 Mbit/s, chacun avec son usage, modifiables depuis le menu en jeu ; un avertissement avant de se connecter quand le signal est faible pour celui choisi. L'alerte dit Weak Wi-Fi au lieu d'accuser la console, et une partie que la PS5 coupe à cause du lien revient toute seule. À tester, désactivés : Reconnect when late, à un débit plus bas ; Keep damaged pictures ; la réserve de son de VitaMoon ; Skip the network test, 1,5 s de moins pour se connecter de l'extérieur ; 25 Mbit/s. Corrigés : neuf lignes cachées de Test options ; deux défauts de Direct ; un rafraîchissement perdu après le menu en jeu ; Faster display ; les pertes d'une pause déclarées à la PS5 ; le test automatique reprend après une coupure. Retiré : Dark scenes.
+
+**Ce qu'elle a montré :** Pas essayée seule : la compilation attendait une machine, et la 0.1.36, qui contient tout, est arrivée le même soir. Rejouée sur les sessions déjà enregistrées, Reconnect when late agit 59 secondes avant que la PS5 coupe celle qui a été perdue, et jamais dans les cinq autres.
 
 #### 0.1.33 : Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5
 

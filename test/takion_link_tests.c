@@ -220,6 +220,15 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
     console_say(&c, CONSOLE_TAG + 27, 'U');
     usleep(50000);
     assert(h.said_n == 27 && c.acked == CONSOLE_TAG + 27);
+    /* VitaPlay 0.1.36: the request to empty the queue is looked at without its lock first. One made
+     * while the thread waits is still taken, once, and what follows is heard. */
+    chiaki_takion_request_drop_data_queue(&takion);
+    console_say(&c, CONSOLE_TAG + 28, 'V');
+    usleep(50000);
+    assert(!takion.drop_data_queue_requested && h.said_n == 28);
+    console_say(&c, CONSOLE_TAG + 29, 'W');
+    usleep(50000);
+    assert(h.said_n == 29 && h.said[28] == 'W' && c.acked == CONSOLE_TAG + 29);
   }
 
   ChiakiTakion *late = &takion;

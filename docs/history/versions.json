@@ -641,7 +641,7 @@
   "version": "0.1.35",
   "date": "2026-12-30",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "Far from the box: a link that is late, not lost",
    "fr": "Loin de la box : un lien en retard, pas perdu"
@@ -653,6 +653,28 @@
   "brought": {
    "en": "Bitrates of 3, 5, 8, 10, 15 and 20 Mbit/s, each with what it is for, changed from the stream menu; a warning before connecting when the signal is weak for the one chosen. The alert says Weak Wi-Fi instead of accusing the console, and a session the PS5 ends because of the link comes back by itself. To test, off: Reconnect when late, at a lower bitrate; Keep damaged pictures; VitaMoon's sound reserve; Skip the network test, 1.5 s less to connect from outside; 25 Mbit/s. Corrected: nine hidden rows of Test options; two faults of Direct; a refresh lost after the stream menu; Faster display; losses of a pause told to the PS5; the automatic test goes on after a cut. Removed: Dark scenes.",
    "fr": "Des débits de 3, 5, 8, 10, 15 et 20 Mbit/s, chacun avec son usage, modifiables depuis le menu en jeu ; un avertissement avant de se connecter quand le signal est faible pour celui choisi. L'alerte dit Weak Wi-Fi au lieu d'accuser la console, et une partie que la PS5 coupe à cause du lien revient toute seule. À tester, désactivés : Reconnect when late, à un débit plus bas ; Keep damaged pictures ; la réserve de son de VitaMoon ; Skip the network test, 1,5 s de moins pour se connecter de l'extérieur ; 25 Mbit/s. Corrigés : neuf lignes cachées de Test options ; deux défauts de Direct ; un rafraîchissement perdu après le menu en jeu ; Faster display ; les pertes d'une pause déclarées à la PS5 ; le test automatique reprend après une coupure. Retiré : Dark scenes."
+  },
+  "showed": {
+   "en": "Not tried alone: the build waited for a machine, and 0.1.36, which has all of it, came the same evening. Run again on the sessions already recorded, Reconnect when late acts 59 seconds before the PS5 cut the one that was lost, and never in the five others.",
+   "fr": "Pas essayée seule : la compilation attendait une machine, et la 0.1.36, qui contient tout, est arrivée le même soir. Rejouée sur les sessions déjà enregistrées, Reconnect when late agit 59 secondes avant que la PS5 coupe celle qui a été perdue, et jamais dans les cinq autres."
+  }
+ },
+ {
+  "version": "0.1.36",
+  "date": "2026-12-30",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "What the processor is busy with",
+   "fr": "Ce qui occupe le processeur"
+  },
+  "why": {
+   "en": "Every log of the month was read again, 47 sessions, to find what uses the processor for nothing. At 13 Mbit/s and 333 MHz the busiest core is at 50 %: 13 points of it could be saved, 10 have no known owner. The study also corrected an idea: the first limit to the bitrate is the core that the Vita keeps for itself, near 90 % at 25 Mbit/s, and nothing in the app changes that. So this version only does what carries no risk, and measures the rest before anything else is touched.",
+   "fr": "Tous les logs du mois ont été relus, 47 sessions, pour trouver ce qui occupe le processeur pour rien. À 13 Mbit/s et 333 MHz, le cœur le plus chargé est à 50 % : 13 points pourraient être gagnés, 10 n'ont pas de responsable connu. L'étude a aussi corrigé une idée : la première limite au débit est le cœur que la Vita garde pour elle, vers 90 % à 25 Mbit/s, et rien dans l'appli n'y change quelque chose. Cette version ne fait donc que ce qui est sans risque, et mesure le reste avant d'y toucher."
+  },
+  "brought": {
+   "en": "Everything of 0.1.35, and nothing else to see. The thread that receives the stream no longer asks for a statistic each time it wakes up, nor takes a lock for nothing: 2 to 3 % of the busiest core. The log says once a second how long each task ran.",
+   "fr": "Tout ce que contient la 0.1.35, et rien d'autre de visible. La tâche qui reçoit le flux ne demande plus une statistique à chaque réveil et ne prend plus un verrou pour rien : 2 à 3 % du cœur le plus chargé. Le log dit une fois par seconde combien de temps chaque tâche a tourné."
   },
   "showed": {
    "en": "",

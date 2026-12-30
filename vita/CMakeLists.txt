@@ -85,6 +85,8 @@ add_executable(${VITA_APP_NAME}.elf
     src/video.c
     src/late_draw.c
     src/late_link.c
+    src/thread_times.c
+    src/thread_watch.c
     src/known_network.c
     src/sound_reserve.c
     src/direct_panels.c

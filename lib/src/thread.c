@@ -121,6 +121,15 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_join(ChiakiThread *thread, void **re
 
 //#define CHIAKI_WINDOWS_THREAD_NAME
 
+#ifdef __PSVITA__
+static ChiakiThreadNamedCb thread_named_cb = NULL;
+
+CHIAKI_EXPORT void chiaki_thread_set_named_cb(ChiakiThreadNamedCb cb)
+{
+	thread_named_cb = cb;
+}
+#endif
+
 CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_set_name(ChiakiThread *thread, const char *name)
 {
 #if defined(_WIN32) && defined(CHIAKI_WINDOWS_THREAD_NAME)
@@ -136,6 +145,9 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_thread_set_name(ChiakiThread *thread, const
 	int r = pthread_setname_np(thread->thread, name);
 	if(r != 0)
 		return CHIAKI_ERR_THREAD;
+#elif defined(__PSVITA__)
+	if(thread_named_cb)
+		thread_named_cb(thread->thread_id, name);
 #else
 	(void)thread;
 	(void)name;

@@ -87,8 +87,11 @@
 /* Back-to-back clock reads timed once per session to get the cost of one read. */
 #define TAKION_PROBE_CLOCK_READS 1000
 #define TAKION_PROBE_NS_PER_US 1000
-/* PIPE/SOCKQ: besides the sample after each blocking receive, one after every Nth drained packet. */
+/* PIPE/SOCKQ: one sample after every Nth drained packet of a drain loop. */
 #define TAKION_SOCKQ_DRAIN_SAMPLE_EVERY 64
+/* PIPE/SOCKQ: and one after a blocking receive, every Nth wake-up of a window, the first included.
+ * VitaPlay 0.1.36: it was every wake-up, 28 us each time at 333 MHz, 2 % of the core at 13 Mbit/s. */
+#define TAKION_SOCKQ_WAKE_SAMPLE_EVERY 16
 #ifdef __PSVITA__
 /* Room for exactly one SceNetSockInfo entry; the SDK headers do not say what `n` means. */
 #define TAKION_SOCKQ_INFO_ENTRIES 1
@@ -1832,7 +1835,7 @@ static void *takion_thread_func(void *user)
 				break;
 			wake_bytes = received_size;
 			handle_from_us = block_end_us;
-			if(takion->recvsession.sockq_ok)
+			if(takion->recvsession.sockq_ok && takion->recvbuf_acc.wakeups % TAKION_SOCKQ_WAKE_SAMPLE_EVERY == 0)
 				handle_from_us = takion_sockq_sample(takion, block_end_us, true);
 			handle_class = takion_probe_class_of(recvbuf[0]);
 			takion->recvtime_acc.cur_class = handle_class;
@@ -2539,6 +2542,10 @@ static uint32_t takion_drop_data_queue_locked(ChiakiTakion *takion)
 static bool takion_take_drop_data_queue_request(ChiakiTakion *takion)
 {
 	if(!takion)
+		return false;
+	// VitaPlay 0.1.36: called at each wake-up of the receive thread, for a request nobody makes today. The lock
+	// (two calls to the system on the Vita) is only taken when there is one; one made right now is seen next time.
+	if(!*(volatile bool *)&takion->drop_data_queue_requested)
 		return false;
 	bool requested = false;
 	if(chiaki_mutex_lock(&takion->data_queue_request_mutex) == CHIAKI_ERR_SUCCESS)

@@ -9,12 +9,29 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.36](#0136-2026-12-30), [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.36 (2026-12-30)
+
+Everything of 0.1.35, plus a way to see what the processor is busy with. Nothing changes in the game: no new option, no
+other default. Why, and the figures: [streaming.md](docs/design/streaming.md), section 21.
+
+### Corrected
+
+- **The thread that receives the stream** asked the system for a statistic each time it woke up, some 700 times a second at
+  13 Mbit/s, and took a lock for nothing. The statistic is asked one time in sixteen, the lock no more: 2 to 3 % of the
+  busiest core.
+- **Sound reserve**: the skipped sound counted in the log could be a little low.
+
+### Measuring
+
+- The log says once a second how long each task ran (`T|`): the network, the keys, the decoder, the sound, the controls,
+  the screen, the log itself.
 
 ## 0.1.35 (2026-12-30)
 

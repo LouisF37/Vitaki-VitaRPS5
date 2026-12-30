@@ -48,6 +48,7 @@
 #include "context.h"
 #include "discovery.h"
 #include "stream_marker.h"
+#include "thread_watch.h"
 #include "ui.h"
 #include "vita_clocks.h"
 #include "ui/ui_controller_diagram.h"
@@ -143,6 +144,7 @@ static int vita_init(void) {
 unsigned int _newlib_heap_size_user = 64 * 1024 * 1024;
 
 int main(int argc, char *argv[]) {
+  thread_watch_init();
   const int init_failed = vita_init();
 
   // Note: Power management is configured in vita_init() (scePowerSet* calls)

@@ -129,11 +129,16 @@ void sound_out_arrival(SoundOut *s, uint32_t wait_us) {
     __atomic_store_n(&s->longest_wait_us, wait_us, __ATOMIC_RELAXED);
 }
 
+/* Both threads count here: the one that adds, when the ring is full, and the one that plays. */
+static void count_skipped(SoundOut *s, uint32_t frames) {
+  __atomic_fetch_add(&s->skipped_frames, frames, __ATOMIC_RELAXED);
+}
+
 bool sound_out_push(SoundOut *s, const int16_t *pcm, uint32_t frames) {
   const uint32_t head = s->head;
   const uint32_t used = head - __atomic_load_n(&s->tail, __ATOMIC_ACQUIRE);
   if (used + frames > SOUND_OUT_RING) {
-    s->skipped_frames += frames;
+    count_skipped(s, frames);
     return false;
   }
   const uint32_t at = head & (SOUND_OUT_RING - 1);
@@ -251,7 +256,7 @@ bool sound_out_block(SoundOut *s, uint64_t now_us, int16_t *out) {
     if (drop > 0) {
       tail += drop;
       fill -= drop;
-      s->skipped_frames += drop;
+      count_skipped(s, drop);
     }
     s->playing = true;
     window_reset(s);
@@ -276,7 +281,7 @@ bool sound_out_block(SoundOut *s, uint64_t now_us, int16_t *out) {
     jump_block(s, tail, jump, out);
     tail += (uint32_t)jump;
     if (jump > 0)
-      s->skipped_frames += (uint32_t)jump;
+      count_skipped(s, (uint32_t)jump);
     else
       s->repeated_frames += (uint32_t)-jump;
     window_reset(s);
