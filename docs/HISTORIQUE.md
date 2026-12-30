@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | celle à essayer |
+| [**0.1.34**](#0134--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | celle à essayer |
+| [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | bêta |
 | [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | bêta |
 | [**0.1.31**](#0131--plus-solide-dedans-et-des-tests-qui-se-font-seuls) | 25 décembre 2026 | Plus solide dedans, et des tests qui se font seuls | bêta |
 | [**0.1.30**](#0130--un-seul-bouton-connect-un-vrai-menu-en-jeu) | 25 décembre 2026 | Un seul bouton Connect, un vrai menu en jeu | bêta |
@@ -90,28 +91,42 @@ du tableau.
 | Ne relancer qu'avec un excellent signal Wi-Fi | bêta 1 | un signal de 80 % ne tient presque jamais dans une maison ; 50 % depuis la bêta 3 |
 | Le flou derrière les menus | VitaRPS5 | inutile une fois les fonds redessinés |
 | Les fonds Halo, Swell et Crest | 0.1.16 | *Light* suffisait |
+| Un grain fin sur les scènes sombres | 0.1.33 | les carrés se voyaient autant, et l'image semblait voilée |
+| Le 720p à la vitesse d'origine de la Vita | 0.1.33 | les mêmes carrés, et un décodeur trop lent pour 60 images par seconde |
+| Demander à la PS5 un débit plus bas quand le lien est en retard | 0.1.34 | 743 pertes déclarées en cinquante minutes n'ont pas bougé sa cible : VitaPlay se reconnecte à la place |
 
 ## Ce qui reste ouvert
 
-- **Le débit sur une longue partie** : il tient une vingtaine de minutes, puis baisse. *Loss Reports > Sustained
-  only* est le prochain test.
-- **Les images abîmées**, 3 à 10 par minute : *Late Packet Wait* devrait en enlever la plupart.
-- **Se connecter de l'extérieur** prend environ une minute.
-- **Les petits carrés dans les scènes sombres et la fumée** : depuis la 0.1.28, le journal dit à quel point chaque
-  image est compressée, pour savoir si la cause est la PS5 ou la Vita.
+- **Le débit sur une longue partie** : à la maison, il tenait une vingtaine de minutes, puis baissait. Les baisses suivent
+  les images abîmées. Sur un réseau plus calme il a tenu des heures, même avec un signal très faible. *Late packet wait*
+  doit faire ses preuves à la maison.
+- **Les images abîmées**, 3 à 9 par minute à la maison : *Late packet wait* a sauvé ailleurs 1 974 images sur 1 977.
+- **Loin de la box**, les paquets ne sont pas perdus mais en retard, jusqu'à sept secondes : le sujet de la 0.1.34.
+- **Les petits carrés dans les scènes sombres et la fumée** : la PS5 plafonne chaque image. 15 Mbit/s aide les scènes
+  chargées ; dans les scènes sombres et calmes elle s'arrête à une qualité fixe, quel que soit le débit.
 
 ## Version par version
 
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.34 : Loin de la box : un lien en retard, pas perdu
+
+30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.34) · [notes complètes](../CHANGELOG.md#0134-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.33...vitaplay-v0.1.34)
+
+**La réflexion :** Cinquante minutes loin de la box, avec un signal de 8 à 46 %, ont montré qu'un Wi-Fi faible ne perd pas les paquets : ils attendent leur tour dans la box, jusqu'à sept secondes. Trois images seulement étaient irréparables, et pourtant le son s'arrêtait et les boutons ne répondaient plus. La PS5 ne baisse pas son débit pour autant : 743 pertes déclarées ne l'ont pas bougé. VitaPlay mesure donc le retard d'après les numéros que la console donne à ses images et à son son, dit ce que c'est, et peut repartir plus bas. Les neuf crans de débit sont devenus six qui servent chacun à quelque chose, puisque le bon dépend de l'endroit.
+
+**Ce qu'elle apporte :** Des débits de 3, 5, 8, 10, 15 et 20 Mbit/s, chacun avec son usage, modifiables depuis le menu en jeu ; un avertissement avant de se connecter quand le signal est faible pour celui choisi. L'alerte dit Weak Wi-Fi au lieu d'accuser la console, et une partie que la PS5 coupe à cause du lien revient toute seule. À tester, désactivés : Reconnect when late, à un débit plus bas ; Keep damaged pictures ; la réserve de son de VitaMoon ; Skip the network test, 1,5 s de moins pour se connecter de l'extérieur ; 25 Mbit/s. Corrigés : neuf lignes cachées de Test options ; deux défauts de Direct ; un rafraîchissement perdu après le menu en jeu ; Faster display ; les pertes d'une pause déclarées à la PS5 ; le test automatique reprend après une coupure. Retiré : Dark scenes.
+
 #### 0.1.33 : Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5
 
-29 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.33) · [notes complètes](../CHANGELOG.md#0133-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.32...vitaplay-v0.1.33)
+29 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.33) · [notes complètes](../CHANGELOG.md#0133-2026-12-29) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.32...vitaplay-v0.1.33)
 
 **La réflexion :** Les premiers tests de la 0.1.32 ont montré où passe le temps, et un défaut : à la vitesse d'origine de la Vita, Smooth late draw finissait une partie de son travail juste après le rafraîchissement visé. Trois lectures ont donné le reste. L'appli de Sony pour la Vita sort chaque image du décodeur sur un fil à part et parle moins à la console. GreenVita donne l'image du décodeur à l'écran sans la dessiner. Et 1 700 pertes dans les journaux ont montré quand la PS5 répond, et que nous demandions trop souvent. Rien de nouveau n'est activé par défaut : chaque partie doit faire ses preuves, à la maison aussi.
 
 **Ce qu'elle apporte :** Corrigés : Smooth late draw à 333 / 111 MHz ; Connect juste après avoir quitté une partie, environ 7 secondes au lieu de 11 ; le lien direct reconnaît une console appairée plusieurs fois et la réveille ; les menus figés après une partie par PlayStation ; tous les journaux sur la page du téléphone ; une fausse alerte au lancement. À tester, désactivés : Smooth late draw sur Direct, sans la puce graphique ; une marge de dessin automatique ; un grain fin pour les scènes sombres ; un fil pour les images et le mode à délai court du décodeur ; six façons de dialoguer avec la PS5. Bitrate away monte jusqu'à 20 Mbit/s. Le test automatique change de côté toutes les deux minutes et dit quand une option n'a rien eu à faire.
+
+**Ce qu'elle a montré :** Environ cinq heures de jeu par Internet, en 540p, à la vitesse d'origine de la Vita. Smooth late draw est réparé : 7 à 14 pauses par minute au lieu de 110 à 160. Délai sur la Vita : 40 à 44 ms avec lui, 33 à 40 avec Direct, 53 avant ; aucune image coupée. D'un appui à son image dans un menu de la PS5 : 161 à 169 ms au lieu de 196. Light reception : le cœur le plus chargé à 36 % en action là où 58 était attendu, et la PS5 a accordé 20 Mbit/s. Late packet wait a sauvé 1 974 images sur 1 977. Fine grain et le 720p ont été refusés, Faster display n'a rien apporté. Loin de la box, à 15 Mbit/s : le débit a tenu, mais les paquets ont attendu jusqu'à sept secondes, le son s'est arrêté, des appuis ont été perdus et la PS5 a coupé une partie. Trouvé en chemin : neuf lignes de Test options n'étaient jamais affichées.
 
 #### 0.1.32 : Moins de travail par paquet, chaque image un peu plus tôt
 

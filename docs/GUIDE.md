@@ -116,6 +116,7 @@ page says which way is being tried. ○ gives up at once.
 | PS button · Touchpad click | press them on the console |
 | Display | *Smooth*, *Lowest latency*, *As VitaRPS5* |
 | Statistics | *Off*, *Light*, *Full* |
+| Bitrate | another bitrate at once: it reconnects, about 3 seconds, and the choice is kept |
 | Restore full quality | reconnect at once, at full bitrate, when the picture has become blurred; the game goes on |
 | Tests | *Measure delay* (below) and the options being tested, to compare without leaving the game |
 | Quit stream | two presses |
@@ -143,8 +144,8 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Profile | Picture | Bitrate at home | Display |
 |---|---|---|---|
 | **Smooth** (recommended) | 540p, 60 fps | 8 Mbit/s | every picture, one per refresh |
-| Lowest latency | 540p, 60 fps | 6 Mbit/s | the newest picture at once |
-| Weak Wi-Fi | 540p, 60 fps | 3.5 Mbit/s | as *Smooth* |
+| Lowest latency | 540p, 60 fps | 8 Mbit/s | the newest picture at once |
+| Weak Wi-Fi | 540p, 60 fps | 3 Mbit/s | as *Smooth* |
 | Custom | yours | yours | yours |
 
 ![Settings](screenshots/settings.png)
@@ -153,9 +154,23 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 |---|---|
 | Quality | **540p**: the Vita's own screen, faster to decode and quicker to recover |
 | Frame rate | **60 fps** |
-| Bitrate at home | up to 10 Mbit/s close to the box; 15 and 20 are there to try. Lower it if the picture freezes |
-| Bitrate away | *Auto*, three quarters of the one at home, 10 at most. 15 and 20 are there to try, with *Light reception* |
+| Bitrate at home | from 3 to 20 Mbit/s, see below |
+| Bitrate away | *Auto*, three quarters of the one at home, 10 at most, or a value of the same list |
 | Display | **Smooth** for fluidity, *Lowest latency* for the shortest delay |
+
+**Which bitrate?**
+
+| | For |
+|---|---|
+| 3 Mbit/s | a very weak Wi-Fi, far from the box |
+| 5 Mbit/s | the connection of a phone, a weak Wi-Fi |
+| **8 Mbit/s** | the usual choice |
+| 10 Mbit/s | a good Wi-Fi |
+| 15 Mbit/s | a very good Wi-Fi, fewer squares in busy scenes. With *Light reception* |
+| 20 Mbit/s | next to the box, games at 60 fps. With *Light reception* |
+
+Far from the box, a high bitrate does not blur the picture, it stops it: the packets wait their turn. If the signal is weak
+for the bitrate chosen, *Connect* says so and offers a lower one, for this time.
 
 **On screen**: the statistics, the alerts, the reminders. **Account**: the PSN sign-in and the Wi-Fi of the Vita.
 **Appearance**: background, one of five colour themes, animations, sounds of the menus.
@@ -171,6 +186,7 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Loss reports | All | what the PS5 is told about lost packets. *Sustained only* hides the short accidents of the Wi-Fi |
 | Auto relaunch | off | reconnects when the bitrate has stayed low for a minute |
 | Session log | on in the betas | what is needed to find out why something went wrong |
+| Game in the log | | the console does not say which game runs: type its name to find its logs again |
 | Send logs to a phone | | see [Getting the logs](TESTING.md#getting-the-logs) |
 | Test options | | options being measured: change one at a time |
 
@@ -179,6 +195,11 @@ you while you play, half an hour, then shows what it changed and asks which to k
 
 | Option | Default | Effect |
 |---|---|---|
+| Reconnect when late | off | when a weak Wi-Fi keeps the picture and the sound a second behind, reconnects at a lower bitrate. *Restore full quality* goes back up |
+| Keep damaged pictures | off | shows the parts that came of a picture that cannot be repaired |
+| Sound reserve | off | another way out for the sound, VitaMoon's: it keeps ahead what the network needs |
+| Skip the network test | off | by the direct link, about 1.5 s less to connect to a console already measured |
+| 25 Mbit/s | off | adds it to the bitrates |
 | Late packet wait | off | waits up to 16 ms for the last pieces of a picture |
 | Smooth late draw | off | in *Smooth*, up to 15 ms less delay. *Direct* shows the decoder's picture without the graphics chip, at 540p: choose it before the stream |
 | Skip repeated pictures | off | in *Smooth*, less delay in games that run at 30 fps, with a less even motion |
@@ -191,7 +212,6 @@ you while you play, half an hour, then shows what it changed and asks which to k
 | Faster resend | off | a lost message leaves again after 50 ms instead of 190 |
 | Picture without smoothing | off | same picture, less work for the graphics chip |
 | Draw margin | 7 ms | at 5 ms, *Smooth late draw* shows a fresher picture, about 2 ms less. With *Picture without smoothing* only. *Automatic* follows the time a drawing takes: the one for 111 MHz |
-| Dark scenes | off | *Fine grain* lays a light noise over the small squares of dark scenes. Also in the stream menu |
 | Picture thread | off | takes each picture out of the decoder the moment it is ready |
 | Low delay decoder | off | the decoder's low delay mode, as in Sony's app |
 | Faster display | off | takes each picture and each press a little sooner: 1 or 2 ms |
@@ -244,7 +264,7 @@ straight to your box: it needs the ports of Remote Play open **at home**.
 |---|---|
 | The console is not found | same network, PS5 in rest mode or on, Remote Play turned on; otherwise *Enter an IP address* |
 | Pairing refused, CE-110032-7 | the Vita and the PS5 are not on the same PSN account; *Settings > Account > Read account ID again* |
-| Freezes | come closer to the box: below 50 % of signal (*Settings > Account > Wi-Fi*), freezes are frequent. *Weak Wi-Fi* profile. Bluetooth off, Wi-Fi power saving off in the settings of the Vita |
+| Freezes, sound that stops, buttons that no longer answer | come closer to the box: below 50 % of signal (*Settings > Account > Wi-Fi*), freezes are frequent. *Weak Wi-Fi* profile. Bluetooth off, Wi-Fi power saving off in the settings of the Vita |
 | The picture got worse after a while | stream menu, *Restore full quality* |
 | The picture is late | *Lowest latency* profile, and *Measure delay* to know which side is slow |
 | Small squares in dark scenes | a higher bitrate if the Wi-Fi allows it |
@@ -259,4 +279,5 @@ VitaPlay is not VitaRPS5: please do not report its problems to VitaRPS5's author
 |---|---|
 | `chiaki.toml` | the settings, the paired consoles, the address of your home and the PSN sign-in: **never share it** |
 | `sessions.txt` | the history of the sessions |
+| `network.txt` | the size of the packets on the connections already measured, without a name or an address |
 | `logs/` | one log for each launch; public Internet addresses are masked |

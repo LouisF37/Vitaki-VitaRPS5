@@ -54,6 +54,10 @@ What to look at first:
 | `DISPLAY/MODE totals` | pictures shown, skipped, late |
 | `late_missed=`, `late_margin_us=` in `S\|` | with *Smooth late draw*: pictures that came after their refresh, and the time kept to draw |
 | `damaged=`, `late_units=` in `S\|` | pictures damaged since the start, and packets counted as lost that came after all |
+| `late_ms=` in `S\|`, `H\|...\|kind=late_link` | how late the stream arrives, and when it was lowered for it |
+| `PIPE/SOUND` | the time between two packets of sound, and the reserve |
+| `PIPE/PIECES` | with *Keep damaged pictures*: what was left of each |
+| `H\|...\|kind=pause`, `kind=sleep` | the app paused, or the Vita asleep, and how long |
 | `H\|...\|kind=radio` | Wi-Fi power saving and Bluetooth, as set on the Vita |
 | `ROUTE/PLAN`, `ROUTE/RESULT` | the ways to the console that were tried, and what each one answered |
 | `cpu=` in `S\|` | how busy each core of the Vita is, in percent |

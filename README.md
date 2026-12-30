@@ -43,7 +43,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
   <img src="docs/screenshots/connecting.png" alt="Connecting: three steps, and the way being tried" width="48%"/>
 </div>
 
-<sub>Version 0.1.30, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+<sub>Versions 0.1.30 to 0.1.34, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
 made up, and the landscape stands for a game.</sub>
 
 ## What it changes
@@ -58,7 +58,7 @@ Compared with VitaRPS5 4.2, on one Vita, one PS5 and one home Wi-Fi
 
 <sub>The first line compares the two apps. For the others, the left column is VitaPlay with the change turned off,
 which is what VitaRPS5 does. The delay on the Vita, from the first packet to the screen, is about the same at home at 540p
-(76 ms); *Smooth late draw*, being tested, brought it to 36 ms on a quiet Wi-Fi. At home the PS5 still lowers its bitrate
+(76 ms); *Smooth late draw*, being tested, brought it to 33 to 40 ms on a quiet Wi-Fi. At home the PS5 still lowers its bitrate
 over a long game.</sub>
 
 ## Features
@@ -72,7 +72,9 @@ over a long game.</sub>
   and motion goes on during a loss.
 - **A bitrate that lasts**: VitaPlay answers the PS5's questions at once, so that it no longer believes the
   network slow.
-- **A stream menu** over the game: PS button, touchpad click, clock, battery, statistics, display, quit. With the buttons
+- **Six bitrates, from 3 to 20 Mbit/s**, each with what it is for; changed during the game, and a warning when the Wi-Fi is
+  too weak for the one chosen.
+- **A stream menu** over the game: PS button, touchpad click, clock, battery, statistics, display, bitrate, quit. With the buttons
   or three fingers. Alerts say in plain words what goes wrong.
 - **Measures**: pictures shown, real delay, round trip, damaged pictures, Wi-Fi; the time from a press to its
   picture; a history of the sessions.
@@ -152,7 +154,8 @@ VitaPlay would not exist without the work it stands on:
   starts from, its connection over the Internet, its controller. *A problem met in VitaPlay is not theirs: please do
   not report it there.* To thank Mauricio: [his page](https://www.buymeacoffee.com/solidem).
 - [chiaki-ng](https://github.com/streetpea/chiaki-ng), by streetpea: several fixes of the connection.
-- [VitaMoon](https://github.com/LouisF37/VitaMoon), the sister app for PC games: the two-step decoder and the look.
+- [VitaMoon](https://github.com/LouisF37/VitaMoon), the sister app for PC games: the two-step decoder, the sound's reserve
+  (GPL v3 or later) and the look.
 - The fonts Inter and Poppins (SIL Open Font License 1.1) and the icons of Nerd Fonts.
 
 Thanks also, as VitaRPS5 does, to [Epicpkmn11](https://github.com/Epicpkmn11) for the motion controls,

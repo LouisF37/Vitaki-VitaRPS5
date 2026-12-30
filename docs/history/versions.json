@@ -619,7 +619,7 @@
   "version": "0.1.33",
   "date": "2026-12-29",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "No refresh missed, and a finer talk with the PS5",
    "fr": "Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5"
@@ -631,6 +631,28 @@
   "brought": {
    "en": "Corrected: Smooth late draw at 333 / 111 MHz; Connect right after leaving a game, about 7 seconds instead of 11; the direct link knows a console paired several times and wakes it; menus that stood still after a game through PlayStation; every log on the phone's page; a false alarm at launch. To test, off: Smooth late draw on Direct, without the graphics chip; an automatic draw margin; a fine grain for dark scenes; a picture thread and the low delay mode of the decoder; six ways to talk with the PS5. Bitrate away goes up to 20 Mbit/s. The automatic test changes sides every two minutes and says when an option had nothing to do.",
    "fr": "Corrigés : Smooth late draw à 333 / 111 MHz ; Connect juste après avoir quitté une partie, environ 7 secondes au lieu de 11 ; le lien direct reconnaît une console appairée plusieurs fois et la réveille ; les menus figés après une partie par PlayStation ; tous les journaux sur la page du téléphone ; une fausse alerte au lancement. À tester, désactivés : Smooth late draw sur Direct, sans la puce graphique ; une marge de dessin automatique ; un grain fin pour les scènes sombres ; un fil pour les images et le mode à délai court du décodeur ; six façons de dialoguer avec la PS5. Bitrate away monte jusqu'à 20 Mbit/s. Le test automatique change de côté toutes les deux minutes et dit quand une option n'a rien eu à faire."
+  },
+  "showed": {
+   "en": "About five hours of play over the Internet, 540p, at the Vita's own speed. Smooth late draw is repaired: 7 to 14 pauses a minute instead of 110 to 160. Delay on the Vita: 40 to 44 ms with it on, 33 to 40 with Direct, 53 before; no picture was torn. From a press to its picture in a menu of the PS5: 161 to 169 ms instead of 196. Light reception: the busiest core at 36 % in action where 58 was expected, and the PS5 granted 20 Mbit/s. Late packet wait saved 1,974 pictures of 1,977. Fine grain and 720p were refused, Faster display gained nothing. Far from the box, at 15 Mbit/s: the bitrate held, but the packets waited up to seven seconds, the sound stopped, presses were lost and the PS5 ended one session. Found on the way: nine rows of Test options were never shown.",
+   "fr": "Environ cinq heures de jeu par Internet, en 540p, à la vitesse d'origine de la Vita. Smooth late draw est réparé : 7 à 14 pauses par minute au lieu de 110 à 160. Délai sur la Vita : 40 à 44 ms avec lui, 33 à 40 avec Direct, 53 avant ; aucune image coupée. D'un appui à son image dans un menu de la PS5 : 161 à 169 ms au lieu de 196. Light reception : le cœur le plus chargé à 36 % en action là où 58 était attendu, et la PS5 a accordé 20 Mbit/s. Late packet wait a sauvé 1 974 images sur 1 977. Fine grain et le 720p ont été refusés, Faster display n'a rien apporté. Loin de la box, à 15 Mbit/s : le débit a tenu, mais les paquets ont attendu jusqu'à sept secondes, le son s'est arrêté, des appuis ont été perdus et la PS5 a coupé une partie. Trouvé en chemin : neuf lignes de Test options n'étaient jamais affichées."
+  }
+ },
+ {
+  "version": "0.1.34",
+  "date": "2026-12-30",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "Far from the box: a link that is late, not lost",
+   "fr": "Loin de la box : un lien en retard, pas perdu"
+  },
+  "why": {
+   "en": "Fifty minutes far from the box, with a signal of 8 to 46 %, showed that a weak Wi-Fi does not lose the packets: they wait their turn in the box, up to seven seconds. Three pictures only could not be repaired, and yet the sound stopped and the buttons no longer answered. The PS5 does not lower its bitrate for that: 743 losses reported did not move it. So VitaPlay measures the lateness from the numbers the console gives its pictures and its sound, says what it is, and can start again lower. The nine steps of bitrate became six that have a use each, since the right one depends on the place.",
+   "fr": "Cinquante minutes loin de la box, avec un signal de 8 à 46 %, ont montré qu'un Wi-Fi faible ne perd pas les paquets : ils attendent leur tour dans la box, jusqu'à sept secondes. Trois images seulement étaient irréparables, et pourtant le son s'arrêtait et les boutons ne répondaient plus. La PS5 ne baisse pas son débit pour autant : 743 pertes déclarées ne l'ont pas bougé. VitaPlay mesure donc le retard d'après les numéros que la console donne à ses images et à son son, dit ce que c'est, et peut repartir plus bas. Les neuf crans de débit sont devenus six qui servent chacun à quelque chose, puisque le bon dépend de l'endroit."
+  },
+  "brought": {
+   "en": "Bitrates of 3, 5, 8, 10, 15 and 20 Mbit/s, each with what it is for, changed from the stream menu; a warning before connecting when the signal is weak for the one chosen. The alert says Weak Wi-Fi instead of accusing the console, and a session the PS5 ends because of the link comes back by itself. To test, off: Reconnect when late, at a lower bitrate; Keep damaged pictures; VitaMoon's sound reserve; Skip the network test, 1.5 s less to connect from outside; 25 Mbit/s. Corrected: nine hidden rows of Test options; two faults of Direct; a refresh lost after the stream menu; Faster display; losses of a pause told to the PS5; the automatic test goes on after a cut. Removed: Dark scenes.",
+   "fr": "Des débits de 3, 5, 8, 10, 15 et 20 Mbit/s, chacun avec son usage, modifiables depuis le menu en jeu ; un avertissement avant de se connecter quand le signal est faible pour celui choisi. L'alerte dit Weak Wi-Fi au lieu d'accuser la console, et une partie que la PS5 coupe à cause du lien revient toute seule. À tester, désactivés : Reconnect when late, à un débit plus bas ; Keep damaged pictures ; la réserve de son de VitaMoon ; Skip the network test, 1,5 s de moins pour se connecter de l'extérieur ; 25 Mbit/s. Corrigés : neuf lignes cachées de Test options ; deux défauts de Direct ; un rafraîchissement perdu après le menu en jeu ; Faster display ; les pertes d'une pause déclarées à la PS5 ; le test automatique reprend après une coupure. Retiré : Dark scenes."
   },
   "showed": {
    "en": "",

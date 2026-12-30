@@ -118,6 +118,7 @@ chemin est essayé. ○ abandonne tout de suite.
 | PS button · Touchpad click | la touche PS et le clic du pavé tactile |
 | Display | *Smooth* (fluide), *Lowest latency* (délai minimal), *As VitaRPS5* (comme VitaRPS5) |
 | Statistics | *Off*, *Light* (léger), *Full* (complet) |
+| Bitrate | un autre débit tout de suite : le jeu se reconnecte, environ 3 secondes, et le choix est gardé |
 | Restore full quality | se reconnecter tout de suite, en plein débit, quand l'image est devenue floue ; le jeu continue |
 | Tests | *Measure delay* (plus bas) et les options en test, à comparer sans quitter le jeu |
 | Quit stream | deux appuis |
@@ -146,8 +147,8 @@ canal.
 | Profil | Image | Débit à la maison | Affichage |
 |---|---|---|---|
 | **Smooth** (conseillé) | 540p, 60 images/s | 8 Mbit/s | chaque image, une par rafraîchissement |
-| Lowest latency | 540p, 60 images/s | 6 Mbit/s | la plus récente, tout de suite |
-| Weak Wi-Fi | 540p, 60 images/s | 3,5 Mbit/s | comme *Smooth* |
+| Lowest latency | 540p, 60 images/s | 8 Mbit/s | la plus récente, tout de suite |
+| Weak Wi-Fi | 540p, 60 images/s | 3 Mbit/s | comme *Smooth* |
 | Custom | les vôtres | le vôtre | le vôtre |
 
 ![Settings](screenshots/settings.png)
@@ -156,9 +157,23 @@ canal.
 |---|---|
 | Quality | **540p** : l'écran même de la Vita, plus rapide à décoder et plus vite remis d'une perte |
 | Frame rate | **60 fps** |
-| Bitrate at home | jusqu'à 10 Mbit/s près de la box ; 15 et 20 sont là pour essayer. Baissez si l'image se fige |
-| Bitrate away | *Auto*, trois quarts de celui de la maison, 10 au plus. 15 et 20 sont là pour essayer, avec *Light reception* |
+| Bitrate at home | de 3 à 20 Mbit/s, voir plus bas |
+| Bitrate away | *Auto*, trois quarts de celui de la maison, 10 au plus, ou une valeur de la même liste |
 | Display | **Smooth** pour la fluidité, *Lowest latency* pour le délai le plus court |
+
+**Quel débit ?**
+
+| | Pour |
+|---|---|
+| 3 Mbit/s | un Wi-Fi très faible, loin de la box |
+| 5 Mbit/s | le partage de connexion d'un téléphone, un Wi-Fi faible |
+| **8 Mbit/s** | le choix habituel |
+| 10 Mbit/s | un bon Wi-Fi |
+| 15 Mbit/s | un très bon Wi-Fi, moins de carrés dans les scènes chargées. Avec *Light reception* |
+| 20 Mbit/s | à côté de la box, pour les jeux à 60 images/s. Avec *Light reception* |
+
+Loin de la box, un débit élevé ne rend pas l'image floue, il l'arrête : les paquets attendent leur tour. Si le signal est
+faible pour le débit choisi, *Connect* le dit et en propose un plus bas, pour cette fois.
 
 **On screen** : les statistiques, les alertes, les rappels. **Account** : la connexion PSN et le Wi-Fi de la Vita.
 **Appearance** : le fond, l'un des cinq thèmes de couleur, les animations, les sons des menus.
@@ -174,6 +189,7 @@ canal.
 | Loss reports | All | ce que la PS5 apprend des paquets perdus. *Sustained only* lui cache les petits accidents du Wi-Fi |
 | Auto relaunch | désactivé | se reconnecte quand le débit est resté bas une minute |
 | Session log | activé dans les bêtas | de quoi comprendre ce qui n'a pas marché |
+| Game in the log | | la console ne dit pas quel jeu tourne : tapez son nom pour retrouver ses journaux |
 | Send logs to a phone | | voir [Mesurer et comparer](#mesurer-et-comparer) |
 | Test options | | les options en cours de mesure : n'en changez qu'une à la fois |
 
@@ -182,6 +198,11 @@ essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'e
 
 | Option | Par défaut | Effet |
 |---|---|---|
+| Reconnect when late | désactivé | quand un Wi-Fi faible garde l'image et le son une seconde en retard, se reconnecte à un débit plus bas. *Restore full quality* le remonte |
+| Keep damaged pictures | désactivé | montre les morceaux reçus d'une image irréparable |
+| Sound reserve | désactivé | une autre sortie pour le son, celle de VitaMoon : elle garde d'avance ce que demande le réseau |
+| Skip the network test | désactivé | par le lien direct, environ 1,5 s de moins pour se connecter à une console déjà mesurée |
+| 25 Mbit/s | désactivé | l'ajoute aux débits |
 | Late packet wait | désactivé | attend jusqu'à 16 ms les derniers morceaux d'une image |
 | Smooth late draw | désactivé | dans *Smooth*, jusqu'à 15 ms de délai en moins. *Direct* montre l'image du décodeur sans la puce graphique, en 540p : à choisir avant la partie |
 | Skip repeated pictures | désactivé | dans *Smooth*, moins de délai dans les jeux à 30 images/s, avec un mouvement moins régulier |
@@ -194,7 +215,6 @@ essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'e
 | Faster resend | désactivé | un message perdu repart après 50 ms au lieu de 190 |
 | Picture without smoothing | désactivé | la même image, moins de travail pour la puce graphique |
 | Draw margin | 7 ms | à 5 ms, *Smooth late draw* montre une image plus fraîche, environ 2 ms de moins. Seulement avec *Picture without smoothing*. *Automatic* suit le temps que prend un dessin : le bon choix à 111 MHz |
-| Dark scenes | désactivé | *Fine grain* pose un léger bruit sur les petits carrés des scènes sombres. Aussi dans le menu du stream |
 | Picture thread | désactivé | sort chaque image du décodeur dès qu'elle est prête |
 | Low delay decoder | désactivé | le mode à délai court du décodeur, comme dans l'appli de Sony |
 | Faster display | désactivé | prend chaque image et chaque appui un peu plus tôt : 1 ou 2 ms |
@@ -248,7 +268,7 @@ permettent pas, et VitaPlay dit alors *This Wi-Fi blocks the way to your PS5*. U
 |---|---|
 | La console n'est pas trouvée | même réseau, PS5 allumée ou en mode repos, lecture à distance activée ; sinon *Enter an IP address* |
 | Appairage refusé, CE-110032-7 | la Vita et la PS5 n'ont pas le même compte PSN ; *Settings > Account > Read account ID again* |
-| L'image se fige | approchez-vous de la box : sous 50 % de signal (*Settings > Account > Wi-Fi*), les gels sont fréquents. Profil *Weak Wi-Fi*. Bluetooth coupé, économie d'énergie du Wi-Fi désactivée dans les paramètres de la Vita |
+| L'image se fige, le son s'arrête, les boutons ne répondent plus | approchez-vous de la box : sous 50 % de signal (*Settings > Account > Wi-Fi*), les gels sont fréquents. Profil *Weak Wi-Fi*. Bluetooth coupé, économie d'énergie du Wi-Fi désactivée dans les paramètres de la Vita |
 | L'image s'est dégradée avec le temps | menu en jeu, *Restore full quality* |
 | L'image est en retard | profil *Lowest latency*, et *Measure delay* pour savoir quel côté est lent |
 | De petits carrés dans les scènes sombres | un débit plus haut si le Wi-Fi le permet |
@@ -276,4 +296,5 @@ Ils sont aussi dans `ux0:data/VitaPlay/logs`, par le FTP de VitaShell (Select) o
 |---|---|
 | `chiaki.toml` | les réglages, les consoles appairées, l'adresse de chez vous et la connexion PSN : **ne le partagez jamais** |
 | `sessions.txt` | l'historique des parties |
+| `network.txt` | la taille des paquets sur les connexions déjà mesurées, sans nom ni adresse |
 | `logs/` | un journal par lancement ; les adresses Internet publiques sont masquées |

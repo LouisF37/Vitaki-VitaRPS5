@@ -186,7 +186,7 @@ The reconnect always uses the user's Latency Mode bitrate from `host_default_vid
 
 The stream profile (`host_default_video_profile`, `host.c`) takes the resolution from Quality Preset and the frame rate from FPS Target, with one exception: at 1080p the console is always asked for 30 fps, whatever FPS Target says, because the Vita decoder tops out at about 42 fps at 1080p and a 60 fps request builds an ever-growing backlog (#456). The stored FPS Target is not changed, so it applies again at the other resolutions. `host_stream()` logs `1080p fps override: resolution=1080p fps_setting=<30|60> requested_fps=30` once per stream start at 1080p; `profile.max_fps`, `negotiated_fps` and `target_fps` (overlay, metrics, recovery, loss profile) all carry the 30. Reconnects go through `host_stream()` again, so they follow the same rule. 720p and 1080p reach the console as chosen; nothing downgrades them to 540p any more (#473).
 
-The start bitrate (first connect and every recovery reconnect) comes from the Settings Latency Mode, not from the resolution preset: Ultra Low 1500, Low 2500, Balanced 3500, High 4500, Max 6000, Max+ 8000 (VitaPlay, config key `max_plus`), Extreme 10000 kbps (`latency_policy_kbps`, `vita/src/latency_policy.c`). Default is Max (`config.c`). On the Internet/PSN path the start bitrate is the Away Bitrate instead (VitaPlay, Settings > Video, config key `away_bitrate`, `latency_policy_away_kbps()`): Auto, the default, is three quarters of the Latency Mode bitrate rounded to the nearest 100 kbps, as VitaMoon's Away bitrate (Ultra Low 1100, Low 1900, Balanced 2600, High 3400, Max 4500, Max+ 6000, Extreme 7500 kbps); any other value is a Latency Mode step, used as it is, higher than the home step too. It replaced Mauricio's fixed cap `PSN_REMOTE_BITRATE_CAP_KBPS` = 3500, under which High, Max and Extreme all started at 3.5 Mbit/s away from home. The log line `Bitrate policy: latency_mode=<mode> (<kbps> kbps @ WxH)` shows the home value, and on the PSN path a second line `PSN path: away_bitrate=<auto|step>, <kbps> kbps (home <kbps> kbps)` shows what was sent (`host.c`). The value goes out in the `RP-StartBitrate` header and the LaunchSpec unchanged (`lib/src/ctrl.c`, `lib/src/streamconnection.c`). Max+ and Extreme use the same loss profile as Max (`host_loss_profile_for_mode`), and the one-time migration below sets Max, never another step. The same effective bitrate is the target that `host_adjust_loss_profile_with_metrics` compares the measured bitrate against (`host_loss_profile.c`), so a lower away start is not read as under-delivering. Before #420 this setting only tuned loss thresholds and every session asked for the preset's 6000 kbps. A one-time migration (`migrate_latency_mode`, `config.c:557-562`, marker `latency_mode_migration` in `[settings]`, version `LATENCY_MODE_MIGRATION_CURRENT`) moved every existing saved value to Max the first time #420 loaded, since the old value had no effect; fresh installs and unreadable configs are marked as already migrated (`config.c:607`, `617`, `625`), so a later choice sticks.
+The start bitrate (first connect and every recovery reconnect) comes from *Bitrate at home*, not from the resolution preset: 3, 5, 8, 10, 15 or 20 Mbit/s since VitaPlay 0.1.34 (20.5; config keys `balanced`, `high`, `max_plus`, `extreme`, `extreme_15`, `extreme_20`; `latency_policy_kbps`, `vita/src/latency_policy.c`). Default is 8. *What follows keeps the names and the steps of before: Ultra Low 1500, Low 2500, Balanced 3500, High 4500, Max 6000, Max+ 8000, Extreme 10000 kbps.* On the Internet/PSN path the start bitrate is the Away Bitrate instead (VitaPlay, Settings > Video, config key `away_bitrate`, `latency_policy_away_kbps()`): Auto, the default, is three quarters of the Latency Mode bitrate rounded to the nearest 100 kbps, as VitaMoon's Away bitrate (Ultra Low 1100, Low 1900, Balanced 2600, High 3400, Max 4500, Max+ 6000, Extreme 7500 kbps); any other value is a Latency Mode step, used as it is, higher than the home step too. It replaced Mauricio's fixed cap `PSN_REMOTE_BITRATE_CAP_KBPS` = 3500, under which High, Max and Extreme all started at 3.5 Mbit/s away from home. The log line `Bitrate policy: latency_mode=<mode> (<kbps> kbps @ WxH)` shows the home value, and on the PSN path a second line `PSN path: away_bitrate=<auto|step>, <kbps> kbps (home <kbps> kbps)` shows what was sent (`host.c`). The value goes out in the `RP-StartBitrate` header and the LaunchSpec unchanged (`lib/src/ctrl.c`, `lib/src/streamconnection.c`). Max+ and Extreme use the same loss profile as Max (`host_loss_profile_for_mode`), and the one-time migration below sets Max, never another step. The same effective bitrate is the target that `host_adjust_loss_profile_with_metrics` compares the measured bitrate against (`host_loss_profile.c`), so a lower away start is not read as under-delivering. Before #420 this setting only tuned loss thresholds and every session asked for the preset's 6000 kbps. A one-time migration (`migrate_latency_mode`, `config.c:557-562`, marker `latency_mode_migration` in `[settings]`, version `LATENCY_MODE_MIGRATION_CURRENT`) moved every existing saved value to Max the first time #420 loaded, since the old value had no effect; fresh installs and unreadable configs are marked as already migrated (`config.c:607`, `617`, `625`), so a later choice sticks.
 
 ### 8.4 State that survives `host_stream()`
 
@@ -922,7 +922,7 @@ The contents follow the audit of chiaki-ng, VitaRPS5 and the logs of 14 to 22/12
 
 **Why.** In Smooth the swap waits for the vertical blank, vita2d has three buffers and two pending swaps, and the UI thread claims the next picture as soon as the previous swap returns. In the logs of 22/12 the display queue ran two deep for 80 to 91 % of pictures, so a picture waited about 31 ms between its swap (where Real delay stopped, before 15.6) and the screen; the model (refresh number at the swap, one queued swap shown per vblank) matched the logs within 2.1 to 2.6 ms (median). Simulated on six sequences of those logs, claiming each picture about 7 ms before the vblank that shows it, with Smooth Catch-up after 2 s instead of 20 refreshes, gave 58 to 63 ms from first packet to screen against 75 to 81 today, with the same number of pauses of 50 ms or more.
 
-**What it does** (`vita_video_late_draw_pass()`, `video.c`, called by the UI loop in Smooth with the switch on, `ui.c`). One pass per refresh: wait for the vblank (`sceDisplayWaitVblankStart()`), sleep until `LATE_DRAW_MARGIN_US` = 7 ms before the next one, then claim the oldest waiting picture and draw it (`vita_video_render_latest_frame()`, unchanged); a picture not ready then is drawn as soon as it is, polling every 1 ms, until `LATE_DRAW_LAST_CALL_US` = 1.5 ms before the vblank. A swap that misses its vblank is shown at the next and the pass after waits for that one, so the queue does not stay deeper. Smooth Catch-up's limit becomes `SMOOTH_BACKLOG_LIMIT_LATE` = 120 claims (2 s). Totals at stream stop: `late_draw_passes=N late_draw_empty=N` on `DISPLAY/MODE totals` (passes with no picture to draw).
+**What it does** (`vita_video_late_draw_pass()`, `video.c`, called by the UI loop in Smooth with the switch on, `ui.c`). One pass per refresh: wait for the vblank (`sceDisplayWaitVblankStart()`), sleep until `LATE_DRAW_MARGIN_US` = 7 ms before the next one, then claim the oldest waiting picture and draw it (`vita_video_render_latest_frame()`, unchanged); a picture not ready then is drawn as soon as it is, polling every 1 ms, until `LATE_DRAW_LAST_CALL_US` = 1.5 ms before the vblank. A swap that misses its vblank is shown at the next one. (It was believed here that the queue then got back in step by itself. It did not: see 20.8.) Smooth Catch-up's limit becomes `SMOOTH_BACKLOG_LIMIT_LATE` = 120 claims (2 s). Totals at stream stop: `late_draw_passes=N late_draw_empty=N` on `DISPLAY/MODE totals` (passes with no picture to draw).
 
 ### 15.5 Decoder Catch-up
 
@@ -982,10 +982,11 @@ Every new behaviour is a switch, off by default, on the page Settings > Advanced
 | Alert | When |
 |---|---|
 | Battery at 15 %, then 5 % | not charging; also with the network alerts off |
-| Weak Wi-Fi | pictures lost, signal under 50 % |
-| Slow Internet | pictures lost over the Internet, signal fine |
-| Busy Wi-Fi | pictures lost at home, signal fine |
-| Your console is late | nothing lost, and ten pictures a second or more missing for 5 s |
+| Weak Wi-Fi | pictures lost, or late (20.1), signal under 50 % |
+| Slow Internet | the same over the Internet, signal fine |
+| Busy Wi-Fi | the same at home, signal fine |
+| Now at N Mbit/s | the stream came back at a lower bitrate (20.1); each time |
+| Your console is late | nothing lost nor late, and ten pictures a second or more missing for 5 s |
 | Lowered picture | the console's bitrate stayed low (14.3's rule); says how to restore it |
 
 It stays 6 s, and the same one does not come back within a minute. *Alerts during the game* (Settings > On screen, config `show_network_indicator`, on) turns the network ones off. `video_overlay.c` draws the pill at (24, 472), 40 px high.
@@ -1066,7 +1067,7 @@ Three options on Settings > Advanced > Test options, off (or at their usual valu
 ### 18.2 Faster display (`fast_display`)
 
 - **The decode no longer holds the display's lock.** `decode_frame_now()` kept `mtx` for the whole decode, and the UI thread waits for that lock to take its picture: 1.1 to 2.3 ms at the 95th percentile of `snapshot` in the logs. The lock is only needed to hand a picture over. When the decode starts with no unclaimed picture in `frame_texture`, nothing else reads or swaps that texture until this thread says it is ready, so the lock is released during the call. With an unclaimed picture still there (*Smooth* with its spares used up, the other modes at times) or a single texture, the decode keeps it.
-- **The decoder says when its picture is ready.** The two-step decoder (11.5) was asked every 0.5 ms. The last argument of `sceAvcdecDecodeGetPictureWithWorkPictureInternal()`, 0 until now, is a time in microseconds during which the call sleeps until the decoder's signal: it is given 1 ms at a time (`FAST_WAIT_US`), and only while the lock is not held. This was read in a public reconstruction of the system, not in a documentation: if the signal means something else, a call that comes back empty at once is followed by the usual pause, and a call that does not wake is seen 1 ms later at most. `DISPLAY/FAST totals` counts both (`woken`, `woken_early`).
+- **The decoder says when its picture is ready** (repaired in 0.1.34, `internal_feed()`). The two-step decoder (11.5) was asked every 0.5 ms. What every homebrew client takes for a state, the last argument of `sceAvcdecDecodeAuInternal()`, is a time to wait in microseconds: with 0 the call returns at once, with a real one it sleeps until the decoder's signal. The feed is given 12.5 ms (`FEED_WAIT_US`), only while the lock is not held and no other frame waits. The signal can be an older picture's and the time can run out: the reads every 0.5 ms go on after it, as without the option. A refusal, or a picture there after less than half of the first 240 waits, ends the waiting for this stream (`DECODE/FAST`). 0.1.32 and 0.1.33 gave the time to the call that takes the picture out, which ignores it: nothing was gained, which is what the test of 0.1.33 said. `DISPLAY/FAST totals` counts the waits, those with their picture (`woken`) and the others (`woken_early`).
 - **The buttons are looked at when the system has just read them** (`ctrl_wake.c`). The Vita reads them once per refresh; the input thread looked every 2 ms. A small thread waits for the next reading (`sceCtrlReadBufferPositive()`) and wakes the input thread, which keeps its own rhythm for the motion sensors.
 - **A press leaves before the sticks** (`buttons_first`, `feedbacksender.c`) when both changed at once, instead of after their encryption and sending.
 
@@ -1085,7 +1086,7 @@ Expected: 1 ms or less for the picture, about 1 ms for a press. Too little to fe
 
 ## 19. VitaPlay 0.1.33: the refreshes missed, a picture without the graphics chip, finer talk with the console
 
-Everything that changes the stream is a switch of Settings > Advanced > Test options, off (or at its usual value) by default. The core reads its switches from `ChiakiSession` (`exact_loss_count`, `quiet_heartbeat`, `patient_key_request`, `early_damage_report`, `damage_report_only`, `fast_message_resend`), copied by `host_apply_live_tests()` as in section 12. `H|...|kind=stream_start` gains `auto_margin`, `direct`, `picture_thread`, `low_delay`, `exact_loss`, `quiet_heartbeat`, `patient_request`, `early_damage`, `report_only`, `fast_resend` and `dark_scenes`. The session log is format 4 (19.13).
+Everything that changes the stream is a switch of Settings > Advanced > Test options, off (or at its usual value) by default. The core reads its switches from `ChiakiSession` (`exact_loss_count`, `quiet_heartbeat`, `patient_key_request`, `early_damage_report`, `damage_report_only`, `fast_message_resend`), copied by `host_apply_live_tests()` as in section 12. `H|...|kind=stream_start` gains `auto_margin`, `direct`, `picture_thread`, `low_delay`, `exact_loss`, `quiet_heartbeat`, `patient_request`, `early_damage`, `report_only` and `fast_resend` (and, in that version only, `dark_scenes`). The session log is format 4 (19.13).
 
 ### 19.1 Smooth late draw at 111 MHz, and the automatic margin (`late_draw.c`, `auto_draw_margin`)
 
@@ -1109,16 +1110,15 @@ Everything that changes the stream is a switch of Settings > Advanced > Test opt
 - **What stays still over the game** (the statistics, the delay test) is drawn once, read back from vita2d's buffer (`direct_panels.c`) and copied into each picture by the processor, until its text changes; the overlay says so (`vitavideo_overlay_needs_drawing()`, `vitavideo_overlay_still_panels()`). The stream menu, the hints and the alerts are drawn as usual, so those pictures go through the chip.
 - **The picture on screen must not be written over.** It waits in `scan_release` until a later refresh has replaced it; hence one more texture than *Smooth* needs, taken when the stream begins and only when the option, or its automatic test, is on. The stream menu offers *Direct* only then.
 - **At the end of the stream** the screen is blackened before the textures are freed.
-- *Dark scenes* (19.11) needs the graphics chip: with it on, pictures are drawn.
 - If the screen refuses a picture, or a panel cannot be copied, the stream goes on as with *On*.
 
-**Expected, in replays**: 3 ms less than *On* with the automatic margin at 111 MHz, 1 to 2 at 222, and less battery. **Not proven**: that no picture is torn. `V|` has a last field, 1 for a picture shown so.
+**Expected, in replays**: 3 ms less than *On* with the automatic margin at 111 MHz, 1 to 2 at 222, and less battery. **Tested** (0.1.33): several hours of play without a torn picture; 33 to 40 ms on the Vita, against 40 to 44 with *On*. `V|` has a last field, 1 for a picture shown so. Two faults of this part are corrected in 20.8.
 
 ### 19.3 Picture thread (`picture_thread`)
 
 **Why.** With the two-step decoder (11.5), one stumble at the start of a stream leaves the decoder one picture behind until the end: in nine long sessions, 93 to 100 % of the pictures came out only when the next one went in, 9 ms later than they could at 540p. *Decoder catch-up* (15.5) repairs it afterwards. Sony's own Remote Play for the Vita, as read in a public reconstruction, does not fall into it: one thread feeds the decoder, another waits for each picture.
 
-**What it does.** The decode thread only feeds; a thread of its own (`picture_thread_func()`) sleeps in the decoder's reading call, up to 20 ms at a time, and hands each picture over the moment it is out. No more than three frames are inside at once. The locks are those of 18.2: `mtx` is free while the picture is written. After 100 ms without a picture, the frames fed are given up. It replaces *Decoder catch-up* and *Faster display*'s wait while it is on. From the next stream.
+**What it does.** The decode thread only feeds; a thread of its own (`picture_thread_func()`) asks the decoder and hands each picture over the moment it is out. (It was meant to sleep in the reading call, up to 20 ms at a time. That call ignores the time, 18.2: an empty answer is followed by a pause of 0.5 ms.) No more than three frames are inside at once. The locks are those of 18.2: `mtx` is free while the picture is written. After 100 ms without a picture, the frames fed are given up. It replaces *Decoder catch-up* and *Faster display*'s wait while it is on. From the next stream.
 
 **How to judge it**: `DECODE/PICTURE_THREAD totals`, the decoder's stage of *Measure delay*, `pulled=2` in `D|`.
 
@@ -1160,15 +1160,11 @@ Two leftovers of 17.5, on the reliable messages (damage reports, requests, heart
 
 Read when the stream connects. Tests: `core_link_tests.c`, `takion_link_tests.c`.
 
-### 19.11 Dark scenes (`dark_scenes`, `fine_grain.c`)
+### 19.11 Dark scenes (removed in 0.1.34)
 
-**Why.** In the dark and in smoke, the picture is made of squares of 16 x 16 points, a level or three apart. Two causes in the logs: the PS5 caps each picture (about 16 KB at 10 Mbit/s), and under 3 Mbit/s, in calm dark scenes, it stops at a fixed quality with two thirds of the bitrate unused. The second one no bitrate cures.
+In the dark and in smoke, the picture is made of squares of 16 x 16 points, a level or three apart. Two causes in the logs: the PS5 caps each picture (about 1.7 KB for each Mbit/s asked), and under 3 Mbit/s, in calm dark scenes, it stops at a fixed quality with two thirds of the bitrate unused. The second one no bitrate cures.
 
-**Fine grain.** A white texture whose only content is an opacity, 0 to 8 out of 255, is drawn over the picture with the usual blending: it adds opacity x (255 - level), so up to 8 levels on black and nothing on white, and the steps between squares drown in it. The grain is the same everywhere at the scale of a square, neighbours are as different as possible, and it moves at each picture. No shader of ours, one more drawing. In a simulation, steps at the edges of the squares 1.15 times those inside, against 1.87 as received and 1.11 in the original. On a still preview the maintainer saw the squares more with it than without: it is to be judged in motion, on the Vita.
-
-*Soft edges*, a local average where the steps are small, looked better on the same preview. It needs a shader of our own, and is not in this version.
-
-Changed in Test options or in the stream menu (*Tests*). Not with *Direct* (19.2).
+*Fine grain*, a moving noise of up to 8 levels on black, was tried on the Vita and refused by the maintainer: the squares were as visible, and the whole picture looked veiled. The option and its code are gone. *Soft edges*, a local average where the steps are small, remains the idea to try; it needs a shader of our own.
 
 ### 19.12 Bitrate away: 15 and 20 Mbit/s
 
@@ -1191,3 +1187,68 @@ Changed in Test options or in the stream menu (*Tests*). Not with *Direct* (19.2
 - ***Faster display* could make *As VitaRPS5* and the Reconnecting screen skip refreshes**: two threads read the buttons through one read position of the system, and took each other's readings. `ctrl_wake.c` uses the variant that has its own (`sceCtrlReadBufferPositiveExt()`).
 - **"Part of the Vita did not start"** at every launch: `vita_init()` did not return anything when all went well.
 - *Send logs to a phone* listed the eighty newest logs only. It lists them all, sixty a page.
+
+## 20. VitaPlay 0.1.34: a link that is late, the sound kept ahead, bitrates that mean something
+
+Every new behaviour is a switch of Settings > Advanced > Test options, off by default: `late_guard` (20.1), `keep_pieces` (20.2), `sound_reserve` (20.3), `known_network` (20.4), `bitrate_25` (20.5). `H|...|kind=stream_start` gains them, with `held_kbps` and `game` (20.6).
+
+### 20.1 A link that is late (`late_link.c`, *Reconnect when late*)
+
+**What the logs showed.** Fifty minutes far from the box, signal 8 to 46 %, 15 Mbit/s asked. Three pictures only could not be repaired: on a weak Wi-Fi the packets are not lost, they wait. The box sends them again until they pass, and those behind wait their turn: up to 7.1 s. The sound stops, then everything comes at once, late. In the other direction, up to 91 % of what the Vita sent never reached the console, which says so once a second (`upstream_loss` of `PIPE/CONSOLE`): the presses of that moment do not count. After five minutes of it the console ended the session, with the reason it gives for a rest mode. Received at under 4 Mbit/s, the stream stopped about once in ten minutes; above 6, thirteen times.
+
+**How late.** The console numbers its pictures and its blocks of sound. Once a second, `late_link_second()` (pure, `test/late_link_tests.c`) compares the time that passed with the time those numbers last; the smallest difference of the last 30 s is "on time". The console skips numbers of pictures when a game is late, and then the pictures seem late for good while the sound does not: only the smaller of the two counts. Nothing is said during the first 10 s, and a pause of the app starts it again. `S|` gains `late_ms`, `picture_late_ms`, `sound_late_ms`.
+
+From 300 ms, or when the console misses a fifth of what the Vita sends, **the link is in trouble**, which changes two things without any switch:
+
+- **The alert** says *Weak Wi-Fi*, or *Busy Wi-Fi*, "The picture comes late", where it said *Your console is late* (16.3).
+- **A session that the console ends** within 12 s of it, without the player asking, is brought back as after a dead link (`cut_by_link`, `host_quit.c`): first try after 2 s, then every second while the console is busy. It went back to Home with "Console entered sleep mode".
+
+**Reconnect when late**: once the stream has been a second late for two seconds in a row, and still arrives, it reconnects at a lower bitrate: the highest of the list that is at most half (`latency_policy_lower_kbps()`: 20 to 10, 15 to 5, 8 to 3; nothing under 3). Asking the console to lower it by itself was looked at first: 743 losses reported during those fifty minutes did not move its target. The lower bitrate (`held_kbps`) lasts until the game ends, the player chooses another, or *Restore full quality*. The alert says it. Not through PlayStation, where connecting again takes half a minute. `H|...|kind=late_link` keeps the figures. Replayed on that log, it acts once, a minute before the console gives up; on four sessions near a box and on the rest of that one, never.
+
+**How to judge it**: far from the box, off, on, off, ten minutes each: the seconds with `late_ms` above 300, and what was felt.
+
+### 20.2 Keep damaged pictures (`keep_pieces`)
+
+**Why.** A picture that lacks more packets than its repair packets can replace was thrown away whole. At home, where it happens three to nine times a minute, half of them had at least 71 % of their packets. `PIPE/BLOCKS` (19.13) has since shown that the blocks the packets say they hold add up to the whole picture, 1 881 times out of 1 936: each packet is very probably a slice, which decodes alone.
+
+**What it does** (`submit_pieces()`, `videoreceiver.c`). The packets that came are joined in their order and go to the decoder, on conditions: the first slice is there, half of them at least, and the picture they were drawn from was decoded. The console is told of the damage as before, and the loss is counted. The picture then serves as the reference of the next ones. `lib/` is changed because the choice to drop is made there. Tests: `test/video_receiver_tests.c`.
+
+**Not proven**: that the Vita's decoder accepts a picture with holes, and what it puts in them. `PIPE/PIECES` has a line for each, `S|` the total (`pieces=`). A refusal looks like today's loss.
+
+### 20.3 The sound kept ahead (`sound_reserve.c`)
+
+**Why.** The usual output (section 6) starts with 50 ms ahead and never looks at it again. The console's clock and the Vita's differ, and each late packet takes some: about 0.5 ms a minute, in every long session looked at. Once it is gone, each packet that is late is a gap; after a stall, what came at once stays, and the sound is late.
+
+**What it does.** VitaMoon's low-latency output, whose code and notice are kept (GPL v3 or later, combined as section 13 allows). Blocks of 5.33 ms instead of 20. What is kept ahead follows the longest wait between two packets of the last quarter of an hour, plus 6 ms: 30 to begin with, 5 to 80. Half a second with too much or too little, and a few milliseconds are skipped or played twice, where the two places sound alike. A gap fades out and in. The arithmetic is pure (`test/sound_reserve_tests.c`: twenty minutes with clocks that differ, waits of 60 ms, a stall of 2 s).
+
+Without *Light reception* the receive thread fills the ring; with it, a thread (`VitaAudioDec`, one step below the output, same core) decodes the packets into it. 48 kHz stereo only, what the console sends; else the usual output. From the next stream.
+
+**Measured in every mode**, once a second: `PIPE/SOUND` gives the longest wait between two packets and how many fell under 15, 30, 50, 80, 100, 200 ms and above; with the reserve on, what it keeps, what was ahead, gaps, milliseconds skipped and played twice.
+
+### 20.4 Skip the network test (`known_network.c`)
+
+Before each stream the core measures the size of the packets and the round trip (Senkusha): 0.1 s at home, 1.0 to 1.9 s from another home, of the 2.3 a connection takes there. With the option, a direct connection over the Internet uses the values of the last test for a week, on the same Wi-Fi and for the same address. They are kept whether the option is on or not, in `network.txt`, under a hash of the two: neither the name of the network nor the address is written. A stream started so that shows no picture forgets them and starts again the usual way. `lib/src/session.c` is changed because the test is there. Not through PlayStation, whose test also opens the way.
+
+### 20.5 The bitrates
+
+**3, 5, 8, 10, 15 and 20 Mbit/s** in place of nine steps whose difference could not be seen: a line says what each is for. 8 stays the default. *Weak Wi-Fi* asks for 3, *Lowest latency* for 8: at that size a picture takes 1 ms more to arrive than at 6. A value saved before becomes the nearest one. `VitaChiakiLatencyMode` keeps its numbers: the retired ones ask for what replaces them.
+
+*25 Mbit/s*, a switch, adds it to the lists: whether the PS5 grants it is not known. Extended from the logs with *Light reception* at 333 MHz, the busiest core would be at about 75 %, 85 at most.
+
+**In the stream menu**, *Bitrate* opens a page: a choice becomes the setting, at home or away according to the way the stream came, and reconnects. **Before connecting**, a signal under 45 % carries 5 Mbit/s, one under 20 % carries 3: from one and a half times that, *Connect* asks: keep, or play lower this time. Keeping it is not asked again until the app closes; *Connect at launch* never asks. **720p at 333 / 111 MHz** is said to be too slow when it is chosen: 16 to 17.5 ms to decode a picture, more than a refresh.
+
+### 20.6 The game in the log
+
+The console never says which game runs. *Game in the log* (Settings > Advanced) keeps a name typed by the player, for `game=` of `kind=stream_start`.
+
+### 20.7 Pauses
+
+- **What a pause loses is not reported** (`congestioncontrol.c`). The PS button stops the whole app; the packets of that time are thrown away here, and arrived as one large loss, which lowers the console's bitrate for good. When the thread that reports, due every 200 ms, has not run for 700, nothing is reported for 1.5 s (`CONGESTION/PAUSE`).
+- `H|...|kind=pause` gives its length during a stream, `kind=sleep` any time the app did not run, by the calendar and by the clock of the log.
+- **The automatic test** goes on after a session the player did not end: the option is put back, and the test resumes with the next stream for ten minutes.
+
+### 20.8 Corrected, without a switch
+
+- **Direct** (19.2): the picture on screen was released at the refresh counted when the next one was claimed. When a refresh passed before the screen received that one, the decoder could write in a picture still shown. It is now the refresh of the swap that counts. And the delay shown was up to a refresh too long: a direct picture was counted behind the one before, which it replaces.
+- **Smooth late draw, On**: after the stream menu, whose drawing misses its refresh, every picture stayed one refresh late, a minute in one log. After 30 passes counted so, the screen's queue is left to empty and one picture is skipped (`late_draw_catch_up()`, `late_caught_up=` in `DISPLAY/MODE totals`).
+- **Nine rows of Test options were never shown**: the page stopped at the twenty-first. A page with more rows than it can show does not build any more.

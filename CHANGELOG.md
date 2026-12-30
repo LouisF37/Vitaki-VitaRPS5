@@ -9,12 +9,57 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.34](#0134-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.34 (2026-12-30)
+
+A session far from the box showed what a weak Wi-Fi does: the packets are not lost, they are late. This version measures it,
+says it, and can do something about it. How each part works, and why: [streaming.md](docs/design/streaming.md), section 20.
+
+### New
+
+- **Six bitrates**: 3, 5, 8, 10, 15 and 20 Mbit/s, each with a line that says what it is for. 8 stays the default. *Weak Wi-Fi*
+  asks for 3, *Lowest latency* for 8. A bitrate that is no longer offered becomes the nearest one.
+- **Bitrate, in the stream menu**: choose another one during the game. It reconnects, about 3 seconds, and the choice is kept.
+- **Before connecting**, a signal too weak for the bitrate chosen is said, with a lower one offered for this time.
+- **A session that the PS5 ends because of the link comes back by itself.** It went back to Home, with "Console entered sleep
+  mode".
+- **The alerts** say *Weak Wi-Fi* or *Busy Wi-Fi* when the picture comes late, instead of *Your console is late*.
+- 720p is said to be too slow at 333 / 111 MHz when it is chosen.
+- **Game in the log** (*Settings > Advanced*): the console never says which game runs; type its name.
+
+### To test, all off
+
+- **Reconnect when late**: a second behind for two seconds, and the stream starts again at a lower bitrate. *Restore full
+  quality* goes back up.
+- **Keep damaged pictures**: the parts that came of a picture that cannot be repaired are shown instead of being thrown away.
+- **Sound reserve**: VitaMoon's output. It keeps ahead what the network needs, and softens a cut.
+- **Skip the network test**: by the direct link, about 1.5 s less to connect to a console measured this week.
+- **25 Mbit/s**, added to the bitrates. Turn *Light reception* on with it.
+
+### Corrected
+
+- **Test options** showed twenty-one rows and hid the nine others, from *Keyboard for the PS5* down.
+- **Smooth late draw, Direct**: a picture still on the screen could be written over, for one refresh; the delay shown was up
+  to a refresh too long.
+- **Smooth late draw, On**: after the stream menu, every picture stayed one refresh late.
+- **Faster display**: the wait for the decoder's signal was given to a call that ignores it.
+- **The PS button**: what a pause of the app loses is no longer reported to the PS5, which lowered its bitrate for it.
+- **Automatic test** goes on with the next stream when the game was cut.
+
+### Removed
+
+- **Dark scenes**: the fine grain did not hide the squares, and veiled the picture.
+
+### Measuring
+
+- The log says how late the stream arrives, how the sound comes, what was kept of a damaged picture, and how long each pause
+  and each sleep lasted.
 
 ## 0.1.33 (2026-12-29)
 
