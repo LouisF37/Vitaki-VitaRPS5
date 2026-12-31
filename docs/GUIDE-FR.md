@@ -21,7 +21,8 @@ toucher. Au premier lancement, il copie les réglages de VitaRPS5 s'ils existent
 par-dessus l'ancienne : consoles, réglages et parties restent.
 
 **Les versions suivantes** s'annoncent toutes seules : une fois par jour, *Consoles* dit quand il y en a une, et *Download*
-la range dans `ux0:download/`. Fermez VitaPlay, ouvrez VitaShell, allez dans ce dossier et appuyez sur ✕ sur le fichier.
+la range dans `ux0:downloads/` si vous avez ce dossier, sinon dans celui de VitaShell, `ux0:download/` ; rien d'autre n'y
+est touché. Fermez VitaPlay, ouvrez VitaShell, allez dans ce dossier et appuyez sur ✕ sur le fichier.
 Pour regarder tout de suite : *Settings > Advanced > Check for updates*.
 
 ## Premier lancement

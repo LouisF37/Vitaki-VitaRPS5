@@ -122,9 +122,9 @@ static void open_done(void) {
   char body[200];
   const UpdateInfo *info = update_check_info();
   snprintf(body, sizeof(body),
-           "To install it: close VitaPlay, open VitaShell, go to " UPDATE_FOLDER
-           " and press Cross on VitaPlay-%s.vpk.",
-           info ? info->version : "");
+           "To install it: close VitaPlay, open VitaShell, go to %s and press Cross on "
+           "VitaPlay-%s.vpk.",
+           update_check_folder(), info ? info->version : "");
   ui_popup_open(&s_popup, &(UiPopupSpec){
                               .size = UI_POPUP_SIZE_FIT,
                               .wide = true,

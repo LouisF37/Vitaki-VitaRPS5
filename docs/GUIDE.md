@@ -21,8 +21,9 @@ its first launch it copies VitaRPS5's settings, if they are there. A new version
 consoles, settings and sessions stay.
 
 **Later versions** come by themselves: once a day, *Consoles* says when one is out, and *Download* puts it in
-`ux0:download/`. Close VitaPlay, open VitaShell, go to that folder and press ✕ on the file. To look at once: *Settings >
-Advanced > Check for updates*.
+`ux0:downloads/` if you have that folder, else in VitaShell's, `ux0:download/`; nothing else there is touched. Close
+VitaPlay, open VitaShell, go to that folder and press ✕ on the file. To look at once: *Settings > Advanced > Check for
+updates*.
 
 ## First launch
 

@@ -56,6 +56,7 @@ static Job s_job;
 static UpdateInfo s_info;
 static bool s_info_ready = false;
 static const char *s_error = "";
+static const char *s_folder = UPDATE_FOLDER_VITASHELL;
 
 static const char ERROR_NETWORK[] = "GitHub did not answer. Check the Wi-Fi, then try again.";
 static const char ERROR_CLOCK[] =
@@ -216,11 +217,21 @@ static bool sha_matches(EVP_MD_CTX *sha, const char *expected) {
   return strcmp(hex, expected) == 0;
 }
 
+/* The folder the player already keeps VPKs in; else VitaShell's, made when it is not there. */
+static const char *choose_folder(void) {
+  SceIoStat stat;
+  memset(&stat, 0, sizeof(stat));
+  if (sceIoGetstat(UPDATE_FOLDER_PLAYER, &stat) >= 0 && SCE_S_ISDIR(stat.st_mode))
+    return UPDATE_FOLDER_PLAYER;
+  sceIoMkdir(UPDATE_FOLDER_VITASHELL, 0777);
+  return UPDATE_FOLDER_VITASHELL;
+}
+
 static UpdateState run_download(void) {
   char path[96], part[104];
-  snprintf(path, sizeof(path), UPDATE_FOLDER "/VitaPlay-%s.vpk", s_info.version);
+  s_folder = choose_folder();
+  snprintf(path, sizeof(path), "%s/VitaPlay-%s.vpk", s_folder, s_info.version);
   snprintf(part, sizeof(part), "%s.part", path);
-  sceIoMkdir(UPDATE_FOLDER, 0777);
   Sink sink = {.expected = s_info.bytes};
   sink.sha = EVP_MD_CTX_new();
   sink.file = sceIoOpen(part, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
@@ -320,6 +331,10 @@ const UpdateInfo *update_check_info(void) {
 
 int update_check_percent(void) {
   return s_percent;
+}
+
+const char *update_check_folder(void) {
+  return s_folder;
 }
 
 const char *update_check_error(void) {

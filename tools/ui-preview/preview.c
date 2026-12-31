@@ -139,6 +139,9 @@ UpdateState update_check_state(void) {
 const UpdateInfo *update_check_info(void) {
   return g_update >= UPDATE_READY ? &g_info : NULL;
 }
+const char *update_check_folder(void) {
+  return UPDATE_FOLDER_PLAYER;
+}
 int update_check_percent(void) {
   return g_percent;
 }

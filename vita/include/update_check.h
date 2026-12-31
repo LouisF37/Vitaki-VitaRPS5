@@ -18,11 +18,13 @@ typedef enum update_state_t {
   UPDATE_NONE,         ///< this version is the newest
   UPDATE_READY,        ///< a newer one is there: update_check_info()
   UPDATE_DOWNLOADING,  ///< update_check_percent()
-  UPDATE_DOWNLOADED,   ///< the file is in UPDATE_FOLDER
+  UPDATE_DOWNLOADED,   ///< the file is in update_check_folder()
   UPDATE_FAILED,       ///< update_check_error()
 } UpdateState;
 
-#define UPDATE_FOLDER "ux0:download"
+/** The player's own folder, used when there is one; VitaShell's otherwise. */
+#define UPDATE_FOLDER_PLAYER "ux0:downloads"
+#define UPDATE_FOLDER_VITASHELL "ux0:download"
 
 /** update_check_begin() - Ask GitHub. False when a job already runs. */
 bool update_check_begin(void);
@@ -40,6 +42,10 @@ UpdateState update_check_state(void);
 const UpdateInfo *update_check_info(void);
 
 int update_check_percent(void);
+
+/** update_check_folder() - Where the last download went. Only the new file is added there: nothing
+ * else in the folder is read, replaced or deleted. */
+const char *update_check_folder(void);
 
 /** update_check_error() - Why the last job failed, a sentence for the player. */
 const char *update_check_error(void);
