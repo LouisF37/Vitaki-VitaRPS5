@@ -129,7 +129,41 @@ static void test_summary(void) {
   assert(none.count == 0 && none.delay_ms_median == 0 && none.shown_x10_avg == 0);
 }
 
+/* catches: the wrong session deleted, or lines of a later version lost with it. */
+static void test_remove(void) {
+  remove(PATH);
+  SessionRecord a = rec(20261220, 1946, 40, 44, "A"), b = rec(20261220, 1946, 40, 45, "A");
+  assert(!session_history_remove(PATH, &a));
+  assert(session_history_append(PATH, &a) && session_history_append(PATH, &b));
+  FILE *f = fopen(PATH, "a");
+  fputs("v3|kept\n", f);
+  fclose(f);
+  assert(session_history_append(PATH, &a));
+  SessionRecord out[8];
+  assert(session_history_load(PATH, out, 8) == 3);
+  const uint32_t changes = session_history_changes();
+  assert(session_history_remove(PATH, &out[1]) && session_history_changes() == changes + 1);
+  assert(session_history_load(PATH, out, 8) == 2);
+  assert(out[0].delay_ms == 44 && out[1].delay_ms == 44);
+  assert(!session_history_remove(PATH, &b));
+  /* Two the same: one at a time. */
+  assert(session_history_remove(PATH, &a) && session_history_load(PATH, out, 8) == 1);
+  assert(session_history_remove(PATH, &a) && session_history_load(PATH, out, 8) == 0);
+  char line[32] = "";
+  f = fopen(PATH, "r");
+  assert(f && fgets(line, sizeof(line), f) && strcmp(line, "v3|kept\n") == 0);
+  assert(!fgets(line, sizeof(line), f));
+  fclose(f);
+  char draft[256];
+  snprintf(draft, sizeof(draft), "%s.tmp", PATH);
+  assert(fopen(draft, "r") == NULL);
+  snprintf(draft, sizeof(draft), "%s.old", PATH);
+  assert(fopen(draft, "r") == NULL);
+  remove(PATH);
+}
+
 int main(void) {
+  test_remove();
   test_roundtrip_newest_first();
   test_v2_fields_and_v1_lines();
   test_trim_keeps_newest();

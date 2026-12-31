@@ -7,6 +7,7 @@
 
 #include <arpa/inet.h>
 #include <assert.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -150,7 +151,7 @@ static void quiet(ChiakiLogLevel level, const char *msg, void *user) {
 }
 
 static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms, bool talk,
-                bool light, bool fast) {
+                bool light, bool fast, bool kept) {
   Console c = {.lose_init = lose_init, .lose_cookie = lose_cookie};
   c.sock = socket(AF_INET, SOCK_DGRAM, 0);
   struct sockaddr_in here = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
@@ -172,6 +173,7 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
                                   .protocol_version = 7,
                                   .close_socket = true,
                                   .light_receive = light,
+                                  .light_wait = kept,
                                   .fast_resend = fast};
   static ChiakiTakion takion;
   memset(&takion, 0, sizeof(takion));
@@ -229,6 +231,19 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
     console_say(&c, CONSOLE_TAG + 29, 'W');
     usleep(50000);
     assert(h.said_n == 29 && h.said[28] == 'W' && c.acked == CONSOLE_TAG + 29);
+    /* VitaPlay 0.1.37: the wait kept open. It was made again after the second of silence above;
+     * one that breaks is given up, and select() goes on. */
+    assert(chiaki_stop_pipe_wait_is_open(&takion.wait) == kept);
+    if (kept) {
+      close(takion.wait.epoll_fd);
+      const int spare = open("/dev/null", O_RDONLY); /* takes its number: not an epoll */
+      console_say(&c, CONSOLE_TAG + 30, 'X');
+      usleep(1200000);
+      console_say(&c, CONSOLE_TAG + 31, 'Y');
+      usleep(50000);
+      assert(h.said_n == 31 && h.said[30] == 'Y' && !chiaki_stop_pipe_wait_is_open(&takion.wait));
+      close(spare);
+    }
   }
 
   ChiakiTakion *late = &takion;
@@ -244,11 +259,49 @@ static void run(int lose_init, int lose_cookie, uint32_t min_ms, uint32_t max_ms
   close(c.sock);
 }
 
+/* The wait alone: what comes, a stop, the time, closed twice. */
+static void wait_tests(void) {
+  ChiakiStopPipe stop;
+  assert(chiaki_stop_pipe_init(&stop) == CHIAKI_ERR_SUCCESS);
+  int pair[2];
+  assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, pair) == 0);
+  ChiakiStopPipeWait wait = CHIAKI_STOP_PIPE_WAIT_CLOSED;
+  assert(chiaki_stop_pipe_wait(&wait, 0) == CHIAKI_ERR_UNINITIALIZED);
+  assert(chiaki_stop_pipe_wait_open(&wait, &stop, CHIAKI_INVALID_SOCKET) != CHIAKI_ERR_SUCCESS);
+  assert(chiaki_stop_pipe_wait_open(&wait, &stop, pair[0]) == CHIAKI_ERR_SUCCESS);
+  const uint64_t start = chiaki_time_now_monotonic_ms();
+  assert(chiaki_stop_pipe_wait(&wait, 0) == CHIAKI_ERR_TIMEOUT);
+  assert(chiaki_stop_pipe_wait(&wait, 40) == CHIAKI_ERR_TIMEOUT);
+  assert(chiaki_time_now_monotonic_ms() - start >= 38);
+  char b;
+  assert(send(pair[1], "a", 1, 0) == 1 && send(pair[1], "b", 1, 0) == 1);
+  /* As long as something waits, not only once for each arrival. */
+  assert(chiaki_stop_pipe_wait(&wait, UINT64_MAX) == CHIAKI_ERR_SUCCESS);
+  assert(recv(pair[0], &b, 1, 0) == 1 && b == 'a');
+  assert(chiaki_stop_pipe_wait(&wait, UINT64_MAX) == CHIAKI_ERR_SUCCESS);
+  assert(recv(pair[0], &b, 1, 0) == 1 && b == 'b');
+  assert(chiaki_stop_pipe_wait(&wait, 0) == CHIAKI_ERR_TIMEOUT);
+  /* A stop comes first, and stays. */
+  assert(send(pair[1], "c", 1, 0) == 1);
+  chiaki_stop_pipe_stop(&stop);
+  assert(chiaki_stop_pipe_wait(&wait, UINT64_MAX) == CHIAKI_ERR_CANCELED);
+  assert(chiaki_stop_pipe_wait(&wait, UINT64_MAX) == CHIAKI_ERR_CANCELED);
+  chiaki_stop_pipe_wait_close(&wait);
+  chiaki_stop_pipe_wait_close(&wait);
+  assert(!chiaki_stop_pipe_wait_is_open(&wait));
+  close(pair[0]);
+  close(pair[1]);
+  chiaki_stop_pipe_fini(&stop);
+}
+
 int main(void) {
-  run(0, 0, 0, 300, true, false, false);
-  run(0, 0, 0, 300, true, true, true); /* Light reception, Faster resend */
-  run(1, 0, 450, 1200, false, true, false);
-  run(3, 1, 1900, 3200, false, false, false);
+  wait_tests();
+  run(0, 0, 0, 300, true, false, false, false);
+  run(0, 0, 0, 300, true, true, true, false); /* Light reception, Faster resend */
+  run(0, 0, 0, 300, true, true, false, true); /* the wait kept open */
+  run(0, 0, 0, 300, true, false, false, true);
+  run(1, 0, 450, 1200, false, true, false, true);
+  run(3, 1, 1900, 3200, false, false, false, false);
   printf("takion link tests: OK\n");
   return 0;
 }

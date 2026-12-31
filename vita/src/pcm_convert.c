@@ -51,3 +51,38 @@ float pcm_from_float(const float *in, int16_t *out, size_t n) {
   }
   return peak;
 }
+
+/* With a gain g, the raised sample s = g * x goes up to g. Below T = 2 - g it is left alone; above,
+ * s - (s - T)^2 / (2 (g - T)): the slope is 1 at T, 0 at g, and the value 1 there. */
+void pcm_louder(int16_t *pcm, size_t n, int percent) {
+  if (percent <= 100 || percent > 200)
+    return;
+  const float gain = (float)percent / 100.0f;
+  const float from = (2.0f - gain) * 32767.0f;
+  const float bend = 1.0f / (2.0f * (2.0f * gain - 2.0f) * 32767.0f);
+#if defined(__ARM_NEON__)
+  const float32x4_t from4 = vdupq_n_f32(from), zero = vdupq_n_f32(0.0f), half = vdupq_n_f32(0.5f);
+  for (; n >= 8; n -= 8, pcm += 8) {
+    const int16x8_t in = vld1q_s16(pcm);
+    const int32x4_t wide[2] = {vmovl_s16(vget_low_s16(in)), vmovl_s16(vget_high_s16(in))};
+    int16x4_t out[2];
+    for (int i = 0; i < 2; i++) {
+      const float32x4_t s = vmulq_n_f32(vcvtq_f32_s32(vabsq_s32(wide[i])), gain);
+      const float32x4_t over = vmaxq_f32(vsubq_f32(s, from4), zero);
+      const float32x4_t y = vsubq_f32(s, vmulq_n_f32(vmulq_f32(over, over), bend));
+      const int32x4_t level = vcvtq_s32_f32(vaddq_f32(y, half));
+      const int32x4_t sign = vshrq_n_s32(wide[i], 31);
+      out[i] = vqmovn_s32(vsubq_s32(veorq_s32(level, sign), sign));
+    }
+    vst1q_s16(pcm, vcombine_s16(out[0], out[1]));
+  }
+#endif
+  for (; n > 0; n--, pcm++) {
+    const float s = fabsf((float)*pcm) * gain;
+    const float over = s > from ? s - from : 0.0f;
+    int level = (int)(s - over * over * bend + 0.5f);
+    if (level > 32767)
+      level = 32767;
+    *pcm = (int16_t)(*pcm < 0 ? -level : level);
+  }
+}

@@ -1289,7 +1289,7 @@ static ChiakiErrorCode ctrl_connect(ChiakiCtrl *ctrl)
 	bool have_bitrate = session->target >= CHIAKI_TARGET_PS4_10;
 	if(have_bitrate)
 	{
-		uint32_t requested_kbps = session->connect_info.video_profile.bitrate;
+		uint32_t requested_kbps = chiaki_session_asked_kbps(session);
 		bool send_actual_bitrate = session->connect_info.send_actual_start_bitrate;
 		CHIAKI_LOGI(session->log,
 			"Ctrl request StartBitrate header target: %u kbps (%s)",

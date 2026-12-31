@@ -25,6 +25,12 @@ static const TestOption OPTIONS[] = {
     {"Sound reserve", &context.config.sound_reserve, false},
     {"Skip the network test", &context.config.known_network, false},
     {"25 Mbit/s", &context.config.bitrate_25, false},
+    {"Reconnect without picture", &context.config.picture_watch, false},
+    {"Lighter network wait", &context.config.light_wait, false},
+    {"Foretold decoder wait", &context.config.foretold_decode, false},
+    {"Paced buttons", &context.config.paced_input, false},
+    {"Lighter statistics", &context.config.light_statistics, false},
+    {"Split picture", &context.config.split_picture, false},
     {"Late packet wait", &context.config.late_packet_wait, false},
     {"Smooth late draw", &context.config.smooth_late_draw, false},
     {"Skip repeated pictures", &context.config.skip_repeats, false},
@@ -80,6 +86,10 @@ int test_options_changed(char *names, size_t size) {
     changed++;
     add_name(names, size, "Speed");
   }
+  if (context.config.console_trial != CHIAKI_CONSOLE_TRIAL_NONE) {
+    changed++;
+    add_name(names, size, "PS5 request");
+  }
   return changed;
 }
 
@@ -88,6 +98,7 @@ void test_options_reset(void) {
     *OPTIONS[i].value = OPTIONS[i].usual;
   config_offered_bitrates(&context.config); /* 25 Mbit/s is off again */
   context.config.auto_test = AUTO_TEST_NONE;
+  context.config.console_trial = CHIAKI_CONSOLE_TRIAL_NONE;
   if (context.config.speed != VITA_SPEED_FULL) {
     context.config.speed = VITA_SPEED_FULL;
     vita_clocks_apply(context.config.speed);

@@ -43,8 +43,13 @@ typedef struct {
  * Returns false when the file could not be written. */
 bool session_history_append(const char *path, const SessionRecord *r);
 
-/** session_history_changes() - How many records were added since the app started: a list in memory
- * is up to date while this number has not changed. */
+/** session_history_remove() - Take @r, as session_history_load() gave it, out of @path (VitaPlay
+ * 0.1.37). The other lines stay as they are, even those this version does not read. False when it
+ * is not there or the file could not be written: nothing changed then. */
+bool session_history_remove(const char *path, const SessionRecord *r);
+
+/** session_history_changes() - How many records were added or removed since the app started: a list
+ * in memory is up to date while this number has not changed. */
 uint32_t session_history_changes(void);
 
 /** session_history_load() - Read the newest records, newest first, at most @max. Returns how many

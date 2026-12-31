@@ -52,3 +52,11 @@ uint32_t late_draw_auto_margin_us(const LateDraw *ld) {
     return MARGIN_MIN_US;
   return margin > MARGIN_MAX_US ? MARGIN_MAX_US : margin;
 }
+
+/* The drawing's own time, and enough for the swap to be taken. */
+#define WHOLE_SPARE_US 1500u
+#define WHOLE_UNKNOWN_US 11000u
+
+uint32_t late_draw_whole_last_call_us(const LateDraw *ld) {
+  return (ld->cost_us == 0 ? WHOLE_UNKNOWN_US : ld->cost_us) + WHOLE_SPARE_US;
+}

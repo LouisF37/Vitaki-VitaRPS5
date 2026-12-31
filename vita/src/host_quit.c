@@ -1,4 +1,5 @@
 #include "context.h"
+#include "console_trial.h"
 #include "debug_tools.h"
 #include "host.h"
 #include "host_constants.h"
@@ -162,8 +163,11 @@ void host_handle_quit_event(ChiakiEvent *event) {
       (had_streamed || recovery_was_active || context.stream.last_route == HOST_ROUTE_LOCAL);
   // Recovery (a full teardown + fresh connect, run from the UI thread) starts or continues when
   // transport died, a vita-initiated soft restart failed, or a fallback connect itself failed.
+  // VitaPlay 0.1.37: the console ended the stream just after a message of a trial.
+  const bool cut_by_trial = had_streamed && !user_stop_requested && !resync_quit &&
+                            context.active_host && console_trial_give_up(true, reason_label);
   bool recovery_trigger =
-      (resync_quit && context.active_host) ||
+      (resync_quit && context.active_host) || cut_by_trial ||
       (!user_stop_requested && context.active_host &&
        (transport_death || cut_by_link || (restart_failed && retry_allowed_reason) ||
         (recovery_was_active && (remote_in_use || retry_allowed_reason))));
@@ -179,7 +183,10 @@ void host_handle_quit_event(ChiakiEvent *event) {
   const bool never_streamed = !had_streamed && !user_stop_requested && !recovery_trigger &&
                               !restart_context && !remote_in_use && !remote_crash &&
                               context.active_host;
-  if (never_streamed && host_known_network_refused() && !host_route_cancelled()) {
+  if (never_streamed && !host_route_cancelled() && console_trial_give_up(false, reason_label)) {
+    /* VitaPlay 0.1.37: the same route once more, asking the console for what it knows */
+    host_route_again();
+  } else if (never_streamed && host_known_network_refused() && !host_route_cancelled()) {
     // VitaPlay 0.1.35: the same route once more, with the network test this time
     LOGW("ROUTE/KNOWN the start without the network test failed (%s); same route, with it",
          reason_label);
@@ -439,6 +446,7 @@ void host_handle_quit_event(ChiakiEvent *event) {
     context.stream.recovery_cause = resync_quit           ? "user resync"
                                     : recovery_was_active ? "follow-up after failed reconnect"
                                     : cut_by_link         ? "cut by the console, link in trouble"
+                                    : cut_by_trial        ? "cut by the console after a trial"
                                     : transport_death     ? "transport death"
                                                           : "failed packet-loss soft restart";
     context.stream.loss_retry_ready_us = ready_us;

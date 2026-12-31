@@ -4,6 +4,7 @@
 #include "front_touch_zone.h"
 #include "host_input.h"
 #include "quick_menu.h"
+#include "stick_zone.h"
 #include "input_combos.h"
 #include "latency_policy.h"
 #include "mic.h"
@@ -23,6 +24,7 @@
 #include <chiaki/orientation.h>
 
 #include <math.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -601,6 +603,28 @@ static void quick_menu_apply(QmAction act, const QuickMenu *menu) {
   }
 }
 
+/* VitaPlay 0.1.37, Paced controls (docs/design/streaming.md 22.3): how often the touch panels are
+ * looked at, a quarter of a refresh, and how long the rest may wait when nothing has changed, half
+ * a refresh. The system's reading of the buttons wakes the thread in between. */
+#define PACED_LOOK_US 4200
+#define PACED_PASS_US 8000
+
+/* Fingers put down, moved or lifted since the last call. */
+static bool touch_changed(const SceTouchData now[SCE_TOUCH_PORT_MAX_NUM],
+                          SceTouchData seen[SCE_TOUCH_PORT_MAX_NUM]) {
+  bool changed = false;
+  for (int port = 0; port < SCE_TOUCH_PORT_MAX_NUM; port++) {
+    changed |= now[port].reportNum != seen[port].reportNum;
+    for (uint32_t i = 0; !changed && i < now[port].reportNum && i < SCE_TOUCH_MAX_REPORT; i++) {
+      const SceTouchReport *a = &now[port].report[i], *b = &seen[port].report[i];
+      changed = a->id != b->id || a->x != b->x || a->y != b->y;
+    }
+  }
+  if (changed)
+    memcpy(seen, now, sizeof(SceTouchData) * SCE_TOUCH_PORT_MAX_NUM);
+  return changed;
+}
+
 void *host_input_thread_func(void *user) {
   sceKernelChangeThreadPriority(SCE_KERNEL_THREAD_ID_SELF, VITA_INPUT_THREAD_PRIORITY);
   sceKernelChangeThreadCpuAffinityMask(SCE_KERNEL_THREAD_ID_SELF, 0);
@@ -631,6 +655,10 @@ void *host_input_thread_func(void *user) {
   sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
   sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
   SceTouchData touch[SCE_TOUCH_PORT_MAX_NUM];
+  static SceTouchData touch_seen[SCE_TOUCH_PORT_MAX_NUM];
+  memset(touch_seen, 0, sizeof(touch_seen));
+  bool woken = true;
+  uint64_t last_pass_us = 0;
   MappedTouchSlot mapped_touch_slots[CHIAKI_CONTROLLER_TOUCHES_MAX] = {0};
 #if VITARPS5_DEBUG_TOOLS
   DebugWidgetTouch widget_touches[DEBUG_WIDGET_TOUCH_SLOTS] = {0};
@@ -726,6 +754,19 @@ void *host_input_thread_func(void *user) {
     if (controller_gate_open) {
       uint64_t start_time_us = sceKernelGetProcessTimeWide();
 
+      const bool paced = context.config.paced_input && ctrl_wake_on();
+      if (paced) {
+        for (int port = 0; port < SCE_TOUCH_PORT_MAX_NUM; port++)
+          sceTouchPeek(port, &touch[port], 1);
+        const bool touched = touch_changed(touch, touch_seen);
+        if (!woken && !touched && start_time_us - last_pass_us < PACED_PASS_US) {
+          woken = ctrl_wake_sleep(PACED_LOOK_US);
+          continue;
+        }
+      }
+      woken = false;
+      last_pass_us = start_time_us;
+
       sceCtrlPeekBufferPositive(0, &ctrl, 1);
 
       // The mute combo (L + R + Select) is watched only while the mic is live or muted; the debug
@@ -749,7 +790,7 @@ void *host_input_thread_func(void *user) {
         continue;
       }
 
-      for (int port = 0; port < SCE_TOUCH_PORT_MAX_NUM; port++) {
+      for (int port = 0; port < SCE_TOUCH_PORT_MAX_NUM && !paced; port++) {
         sceTouchPeek(port, &touch[port], 1);
       }
 
@@ -807,13 +848,18 @@ void *host_input_thread_func(void *user) {
         apply_motion_sample(&orientation_tracker, &motion, &stream->controller_state);
       }
 
-      write_stick_sample(&stream->controller_state.left_x, (ctrl.lx - 128) * 2 * 0x7F,
+      int stick[4] = {ctrl.lx - 128, ctrl.ly - 128, ctrl.rx - 128, ctrl.ry - 128};
+      if (context.config.stick_dead_zone > 0) {
+        stick_dead_zone(&stick[0], &stick[1], context.config.stick_dead_zone);
+        stick_dead_zone(&stick[2], &stick[3], context.config.stick_dead_zone);
+      }
+      write_stick_sample(&stream->controller_state.left_x, (int16_t)(stick[0] * 2 * 0x7F),
                          STICK_DEADBAND);
-      write_stick_sample(&stream->controller_state.left_y, (ctrl.ly - 128) * 2 * 0x7F,
+      write_stick_sample(&stream->controller_state.left_y, (int16_t)(stick[1] * 2 * 0x7F),
                          STICK_DEADBAND);
-      write_stick_sample(&stream->controller_state.right_x, (ctrl.rx - 128) * 2 * 0x7F,
+      write_stick_sample(&stream->controller_state.right_x, (int16_t)(stick[2] * 2 * 0x7F),
                          STICK_DEADBAND);
-      write_stick_sample(&stream->controller_state.right_y, (ctrl.ry - 128) * 2 * 0x7F,
+      write_stick_sample(&stream->controller_state.right_y, (int16_t)(stick[3] * 2 * 0x7F),
                          STICK_DEADBAND);
 
       stream->controller_state.buttons = 0x00;
@@ -1112,10 +1158,10 @@ void *host_input_thread_func(void *user) {
       }
 
       uint64_t diff_time_us = sceKernelGetProcessTimeWide() - start_time_us;
-      uint64_t loop_budget_us = (uint64_t)ms_per_loop * 1000ULL;
-      ctrl_wake_use(context.config.fast_display);
+      uint64_t loop_budget_us = paced ? PACED_LOOK_US : (uint64_t)ms_per_loop * 1000ULL;
+      ctrl_wake_use(context.config.fast_display || context.config.paced_input);
       if (diff_time_us < loop_budget_us)
-        ctrl_wake_sleep((uint32_t)(loop_budget_us - diff_time_us));
+        woken = ctrl_wake_sleep((uint32_t)(loop_budget_us - diff_time_us));
 
     } else {
       usleep(1000);

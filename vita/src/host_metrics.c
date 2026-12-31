@@ -8,6 +8,7 @@
 #include "sps_probe.h"
 #include "auto_relaunch.h"
 #include "auto_test_run.h"
+#include "console_trial.h"
 #include "vita_clocks.h"
 #include "host_input.h"
 #include "app_paths.h"
@@ -15,6 +16,7 @@
 #include "latency_policy.h"
 #include "net_rtt.h"
 #include "session_history.h"
+#include "stream_watch.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -241,6 +243,9 @@ static void auto_relaunch_stream_reset(void) {
 static LateLink s_late_link;
 static uint64_t s_upstream_bad_us = 0;
 static uint64_t s_upstream_from_us = 0;
+/* VitaPlay 0.1.37 (stream_watch.h). _begin: a new stream. */
+static PictureWatch s_picture_watch;
+static volatile bool s_picture_watch_begin = true;
 
 bool host_metrics_link_in_trouble(uint64_t within_us) {
   const uint64_t now_us = sceKernelGetProcessTimeWide();
@@ -261,6 +266,7 @@ bool host_metrics_hold_lower(void) {
 
 void host_metrics_reset_stream(bool preserve_recovery_state) {
   late_link_reset(&s_late_link);
+  s_picture_watch_begin = true;
   s_upstream_bad_us = 0;
   context.stream.late_ms = 0;
   context.stream.measured_bitrate_mbps = 0.0f;
@@ -592,7 +598,7 @@ static void host_metrics_report_console(ChiakiStreamConnection *stream_connectio
                      cur.target_bitrate);
   /* VitaPlay beta 1: kept for the stats panel and the auto relaunch. */
   if (cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE)
-    context.stream.console_target_kbps = (uint32_t)(cur.target_bitrate / 1000);
+    context.stream.console_target_kbps = console_trial_kbps((uint32_t)(cur.target_bitrate / 1000));
   console_format_u64(upstream_s, sizeof(upstream_s),
                      cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_UPSTREAM_BITRATE,
                      cur.upstream_bitrate);
@@ -913,7 +919,8 @@ static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connecti
     __sync_synchronize();
     if (stream_connection->console_info_lock != lock_before)
       continue;
-    return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? target / 1000u : 0;
+    return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? console_trial_kbps(target / 1000u)
+                                                            : 0;
   }
   return context.stream.console_target_kbps; /* no consistent copy: the last one */
 }
@@ -1068,6 +1075,36 @@ static void auto_relaunch_tick(ChiakiStreamConnection *stream_connection, uint64
   }
 }
 
+/* VitaPlay 0.1.37. Once a second (UI thread): the pictures given to the decoder, for the trials
+ * with the PS5 (streaming.md 22.4) and, with Reconnect without picture on, a new connection when
+ * none has come for some seconds (22.7). */
+static void picture_watch_tick(ChiakiStreamConnection *link, uint64_t now_us) {
+  static uint32_t before = 0;
+  static uint64_t before_us = 0;
+  const uint32_t pictures = vita_video_pictures_in();
+  const uint64_t span_us = now_us - before_us;
+  if (before_us != 0 && pictures >= before && span_us >= 500000 && span_us <= 3000000)
+    console_trial_tick((uint32_t)((uint64_t)(pictures - before) * 1000000u / span_us));
+  before = pictures;
+  before_us = now_us;
+
+  const uint32_t packets = link->congestion_control.total_received;
+  if (s_picture_watch_begin) {
+    s_picture_watch_begin = false;
+    picture_watch_begin(&s_picture_watch, pictures, packets);
+    return;
+  }
+  const bool dead = picture_watch_second(&s_picture_watch, pictures, packets,
+                                         context.stream.wifi_rssi > 0, now_us);
+  if (!dead || !context.config.picture_watch || context.stream.stop_requested ||
+      context.stream.fast_restart_active)
+    return;
+  LOGW("WATCH/PICTURE none for %u s, rssi=%d: reconnecting", (unsigned)PICTURE_WATCH_SECONDS,
+       (int)context.stream.wifi_rssi);
+  if (!host_request_stream_resync_for(HOST_START_NO_PICTURE))
+    LOGW("WATCH/PICTURE reconnect refused (a stop is already under way)");
+}
+
 void host_metrics_update_latency(void) {
   static const uint64_t RTT_REFRESH_INTERVAL_US = 1000000ULL;
 
@@ -1152,6 +1189,7 @@ void host_metrics_update_latency(void) {
       if (n > 0)
         vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
       late_link_reset(&s_late_link);
+      picture_watch_resume(&s_picture_watch);
       s_upstream_from_us = now_us + UPSTREAM_AFTER_PAUSE_US;
       context.stream.suspend_resync_next_us = now_us + SUSPEND_RESYNC_FIRST_DELAY_US;
       context.stream.suspend_resync_shots_left = SUSPEND_RESYNC_SHOTS;
@@ -1318,6 +1356,7 @@ void host_metrics_update_latency(void) {
     host_known_network_tick();
     late_link_tick(stream_connection, now_us);
     auto_relaunch_tick(stream_connection, now_us);
+    picture_watch_tick(stream_connection, now_us);
     host_metrics_net_rtt_tick(stream_connection);
     if (metrics_log_on())
       host_metrics_report_heartbeat(stream_connection);

@@ -18,9 +18,11 @@
 #include <psp2/net/netctl.h>
 
 #include "context.h"
+#include "console_trial.h"
 #include "test_options.h"
 #include "vita_clocks.h"
 #include "host.h"
+#include "host_route.h"
 #include "latency_policy.h"
 #include "logging.h"
 #include "psn_auth.h"
@@ -532,6 +534,85 @@ static void circle_confirm_change(int step) {
   ui_settings_apply_circle_confirm();
 }
 
+/* VitaPlay 0.1.37 */
+static const char *const DEAD_ZONE_LABELS[] = {"Off", "5 %", "10 %", "15 %"};
+static const char *const DEAD_ZONE_DETAILS[] = {"Every movement is sent", "A stick a little loose",
+                                                "A stick that drifts", "A stick that drifts a lot"};
+#define DEAD_ZONE_COUNT (STICK_DEAD_ZONE_MAX / STICK_DEAD_ZONE_STEP + 1)
+static int dead_zone_current(void) {
+  return context.config.stick_dead_zone / STICK_DEAD_ZONE_STEP;
+}
+static const char *dead_zone_label(int i) {
+  return DEAD_ZONE_LABELS[i];
+}
+static const char *dead_zone_text(void) {
+  return DEAD_ZONE_LABELS[dead_zone_current()];
+}
+static void dead_zone_change(int step) {
+  context.config.stick_dead_zone =
+      wrap_index(dead_zone_current(), step, DEAD_ZONE_COUNT) * STICK_DEAD_ZONE_STEP;
+  ui_settings_persist_config();
+}
+static const SettingPicker DEAD_ZONE_PICKER = {
+    DEAD_ZONE_COUNT, dead_zone_current, dead_zone_label, DEAD_ZONE_DETAILS, NULL, NOTE_AT_ONCE};
+
+static const char *const VOLUME_LABELS[] = {"100 %", "125 %", "150 %"};
+static const char *const VOLUME_DETAILS[] = {"The console's own", "A little louder", "Louder"};
+static int volume_current(void) {
+  return (context.config.sound_volume - 100) / 25;
+}
+static const char *volume_label(int i) {
+  return VOLUME_LABELS[i];
+}
+static const char *volume_text(void) {
+  return VOLUME_LABELS[volume_current()];
+}
+static void volume_change(int step) {
+  context.config.sound_volume = 100 + 25 * wrap_index(volume_current(), step, 3);
+  ui_settings_persist_config();
+}
+static const SettingPicker VOLUME_PICKER = {3,    volume_current, volume_label, VOLUME_DETAILS,
+                                            NULL, NOTE_AT_ONCE};
+
+static bool wifi_bitrates_is_on(void) {
+  return context.config.wifi_bitrates;
+}
+static void wifi_bitrates_change(int step) {
+  (void)step;
+  VitaChiakiConfig *cfg = &context.config;
+  cfg->wifi_bitrates = !cfg->wifi_bitrates;
+  if (cfg->wifi_bitrates)
+    wifi_bitrates_begin(&cfg->wifi_bitrate_table, host_route_network(), (int)cfg->latency_mode,
+                        cfg->away_bitrate);
+  ui_settings_persist_config();
+}
+
+void ui_settings_wifi_bitrates_tick(void) {
+  VitaChiakiConfig *cfg = &context.config;
+  if (!cfg->wifi_bitrates)
+    return;
+  int home = (int)cfg->latency_mode, away = cfg->away_bitrate;
+  switch (wifi_bitrates_step(&cfg->wifi_bitrate_table, host_route_network(), &home, &away)) {
+    case WIFI_BITRATE_KEPT:
+      ui_settings_persist_config();
+      break;
+    case WIFI_BITRATE_BROUGHT: {
+      cfg->latency_mode = (VitaChiakiLatencyMode)home;
+      cfg->away_bitrate = away;
+      config_offered_bitrates(cfg);
+      keep_custom_profile();
+      char text[64];
+      snprintf(text, sizeof(text), "Bitrates of this Wi-Fi: %s at home",
+               ui_label_latency_mode(cfg->latency_mode));
+      ui_toast_show(text, UI_TOAST_PLAIN);
+      break;
+    }
+    case WIFI_BITRATE_SAME:
+    default:
+      break;
+  }
+}
+
 static bool motion_deadband_is_on(void) {
   return context.config.motion_deadband;
 }
@@ -902,6 +983,36 @@ TEST_SWITCH(keep_pieces)
 TEST_SWITCH(sound_reserve)
 TEST_SWITCH(known_network)
 
+/* VitaPlay 0.1.37 (streaming.md 22). */
+TEST_SWITCH(light_wait)
+TEST_SWITCH(foretold_decode)
+TEST_SWITCH(paced_input)
+TEST_SWITCH(light_statistics)
+TEST_SWITCH(split_picture)
+TEST_SWITCH(picture_watch)
+
+static const char *const CONSOLE_TRIAL_DETAILS[CHIAKI_CONSOLE_TRIAL_COUNT] = {
+    "What VitaPlay has always asked", "Each picture sent twice as fast, at 60 fps",
+    "The bitrate also said in the answer", "The rate control of Sony's app",
+    "The Vita says it is a DualSense"};
+static int console_trial_current(void) {
+  return context.config.console_trial;
+}
+static const char *console_trial_text(void) {
+  return console_trial_label(context.config.console_trial);
+}
+static void console_trial_change(int step) {
+  context.config.console_trial =
+      wrap_index(context.config.console_trial, step, CHIAKI_CONSOLE_TRIAL_COUNT);
+  ui_settings_persist_config();
+}
+static const SettingPicker CONSOLE_TRIAL_PICKER = {CHIAKI_CONSOLE_TRIAL_COUNT,
+                                                   console_trial_current,
+                                                   console_trial_label,
+                                                   CONSOLE_TRIAL_DETAILS,
+                                                   NULL,
+                                                   "From the next stream"};
+
 static bool bitrate_25_is_on(void) {
   return context.config.bitrate_25;
 }
@@ -1170,8 +1281,9 @@ static const char *psn_description(void) {
     return context.config.psn_remoteplay_enabled
                ? "Signed in. Your consoles can be reached over the Internet. Cross refreshes them."
                : "Signed in. Turn Play over the Internet on to reach your consoles from afar.";
-  return "Sign in once with your phone to play away from home. Your password never goes "
-         "through the Vita.";
+  return "Sign in once to play away from home. A code appears: scan it with your phone's camera, "
+         "not with the PS App, and sign in in the browser. Your password never goes through the "
+         "Vita.";
 }
 
 static void psn_phone_login(void) {
@@ -1285,8 +1397,16 @@ static const SettingDef STREAM_ROWS[] = {
      "How pictures reach the screen. Smooth: every picture, one per refresh. Lowest latency: the "
      "newest picture at once. Also in the stream menu.",
      NULL, display_mode_text, display_mode_change, .picker = &DISPLAY_MODE_PICKER},
+    {"Bitrate for each Wi-Fi", UI_SETTING_TOGGLE,
+     "Keep Bitrate at home and Bitrate away for each Wi-Fi, and bring them back when the Vita is "
+     "on it again. The Wi-Fi's name is not kept.",
+     wifi_bitrates_is_on, NULL, wifi_bitrates_change},
     {"Fill screen", UI_SETTING_TOGGLE, "Stretch the picture to fill the whole screen.",
      fill_screen_is_on, NULL, fill_screen_change},
+    {"Sound volume", UI_SETTING_CHOICE,
+     "Raise a game that stays too quiet with the Vita's volume at its highest. The loudest sounds "
+     "are held back, so they do not crackle.",
+     NULL, volume_text, volume_change, .picker = &VOLUME_PICKER},
     {"Connect at launch", UI_SETTING_TOGGLE,
      "Go straight to the console you played last when VitaPlay opens. Any button stays on Home. "
      "The LiveArea's Connect button does the same once.",
@@ -1327,6 +1447,10 @@ static const SettingDef CONTROLLER_ROWS[] = {
     {"Steady motion sensor", UI_SETTING_TOGGLE,
      "Ignore the smallest movements of the motion sensor. Applies from the next stream.",
      motion_deadband_is_on, NULL, motion_deadband_change},
+    {"Stick dead zone", UI_SETTING_CHOICE,
+     "Ignore the sticks near their middle, for one that drifts: the character walks alone. The "
+     "rest of the movement stays even.",
+     NULL, dead_zone_text, dead_zone_change, .picker = &DEAD_ZONE_PICKER},
     {"Circle confirms", UI_SETTING_TOGGLE,
      "Use Circle to confirm and Cross to go back, on every screen.", circle_confirm_is_on, NULL,
      circle_confirm_change},
@@ -1454,6 +1578,34 @@ static const SettingDef TEST_ROWS[] = {
     {"25 Mbit/s", UI_SETTING_TOGGLE,
      "Add 25 Mbit/s to the bitrates, to see whether the PS5 accepts it. Turn Light reception on.",
      bitrate_25_is_on, NULL, bitrate_25_change},
+    {"Reconnect without picture", UI_SETTING_TOGGLE,
+     "When no picture has come for 5 s and the sound goes on, or nothing at all for 10 s, connect "
+     "again. At most once a minute.",
+     picture_watch_is_on, NULL, picture_watch_change},
+    {"Lighter network wait", UI_SETTING_TOGGLE,
+     "Wait for the network's packets with one call kept open instead of a new one each time. Less "
+     "work for the processor. From the next stream.",
+     light_wait_is_on, NULL, light_wait_change},
+    {"Foretold decoder wait", UI_SETTING_TOGGLE,
+     "Ask the decoder for a picture when it can be ready, from its size, instead of twenty times "
+     "from the start. With the two-step decoder.",
+     foretold_decode_is_on, NULL, foretold_decode_change},
+    {"Paced buttons", UI_SETTING_TOGGLE,
+     "Read the buttons just after the Vita has, and do nothing when nothing moved, instead of "
+     "reading them 440 times a second.",
+     paced_input_is_on, NULL, paced_input_change},
+    {"Lighter statistics", UI_SETTING_TOGGLE,
+     "With Smooth late draw on Direct, let the graphics chip put Statistics over the picture "
+     "instead of the processor.",
+     light_statistics_is_on, NULL, light_statistics_change},
+    {"PS5 request", UI_SETTING_CHOICE,
+     "Ask the PS5 for the stream in another way, one at a time, to see if it answers sooner. If it "
+     "refuses, the game goes on as usual. From the next stream.",
+     NULL, console_trial_text, console_trial_change, .picker = &CONSOLE_TRIAL_PICKER},
+    {"Split picture", UI_SETTING_TOGGLE,
+     "A trial of one minute: each picture is given to the decoder in two parts, to learn if it can "
+     "start before the end. The picture may break up. Not in a game: in the PS5's menus.",
+     split_picture_is_on, NULL, split_picture_change},
     {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",

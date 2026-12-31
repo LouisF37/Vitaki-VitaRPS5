@@ -1,6 +1,7 @@
 #include "context.h"
 #include "stream_marker.h"
 #include "config.h"
+#include "console_trial.h"
 #include "controller.h"
 #include "host.h"
 #include "host_input.h"
@@ -108,6 +109,8 @@ void host_apply_live_tests(void) {
   /* VitaPlay 0.1.35 (streaming.md 20.2). */
   session->keep_pieces = context.config.keep_pieces;
   session->fast_message_resend = context.config.fast_message_resend;
+  /* VitaPlay 0.1.37 (streaming.md 22.1), read when the stream connects. */
+  session->light_wait = context.config.light_wait;
   session->fast_connect = context.config.fast_connect &&
                           (context.stream.last_route == HOST_ROUTE_PSN || !s_early_start_refused);
 }
@@ -268,6 +271,10 @@ const char *host_start_cause_name(uint8_t cause) {
       return "late_link";
     case HOST_START_BITRATE:
       return "bitrate";
+    case HOST_START_NO_PICTURE:
+      return "no_picture";
+    case HOST_START_TRIAL:
+      return "trial";
     case HOST_START_CONNECT:
     default:
       return "connect";
@@ -489,6 +496,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
   chiaki_connect_info.send_actual_start_bitrate = context.config.send_actual_start_bitrate;
   chiaki_connect_info.submit_on_missing_ref = context.config.submit_on_missing_ref;
   chiaki_connect_info.ps5 = chiaki_target_is_ps5(host->target);
+  /* VitaPlay 0.1.37 (streaming.md 22.4) */
+  const int trial = console_trial_for_stream(chiaki_connect_info.ps5, profile.max_fps);
+  chiaki_connect_info.enable_dualsense = trial == CHIAKI_CONSOLE_TRIAL_DUALSENSE;
   /* VitaPlay 0.1.31 (chiaki-ng 64f3baa): the PS5 closes a session that comes through PlayStation
    * when it is told that a keyboard is there. */
   chiaki_connect_info.enable_keyboard = context.config.console_keyboard && !psn_remote;
@@ -547,6 +557,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
     goto cleanup;
   }
   host_apply_live_tests();
+  context.stream.session.console_trial = trial;
   known_network_apply(route, connect_addr);
   if (resume_inputs && err == CHIAKI_ERR_SUCCESS) {
     context.stream.inputs_ready = true;
@@ -637,7 +648,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "auto_test=%d|light_receive=%d|fast_display=%d|draw_margin_us=%u|auto_margin=%d|direct=%d|"
         "picture_thread=%d|low_delay=%d|exact_loss=%d|quiet_heartbeat=%d|patient_request=%d|"
         "early_damage=%d|report_only=%d|fast_resend=%d|late_guard=%d|keep_pieces=%d|"
-        "sound_reserve=%d|known_network=%d|held_kbps=%u|game=%s\n",
+        "sound_reserve=%d|known_network=%d|held_kbps=%u|light_wait=%d|foretold=%d|paced_input=%d|"
+        "light_stats=%d|split=%d|trial=%s|picture_watch=%d|wifi_bitrates=%d|dead_zone=%d|"
+        "volume=%d|game=%s\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
         profile.max_fps, profile.bitrate, serialize_latency_mode(context.config.latency_mode),
@@ -666,7 +679,12 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.damage_report_only ? 1 : 0, context.config.fast_message_resend ? 1 : 0,
         context.config.late_guard ? 1 : 0, context.config.keep_pieces ? 1 : 0,
         context.config.sound_reserve ? 1 : 0, context.config.known_network ? 1 : 0,
-        (unsigned)context.stream.held_kbps, context.config.log_game);
+        (unsigned)context.stream.held_kbps, context.config.light_wait ? 1 : 0,
+        context.config.foretold_decode ? 1 : 0, context.config.paced_input ? 1 : 0,
+        context.config.light_statistics ? 1 : 0, context.config.split_picture ? 1 : 0,
+        console_trial_name(trial), context.config.picture_watch ? 1 : 0,
+        context.config.wifi_bitrates ? 1 : 0, context.config.stick_dead_zone,
+        context.config.sound_volume, context.config.log_game);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

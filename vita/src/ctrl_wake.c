@@ -79,12 +79,18 @@ void ctrl_wake_use(bool on) {
   }
 }
 
-void ctrl_wake_sleep(uint32_t us) {
+bool ctrl_wake_on(void) {
+  return thread_id >= 0;
+}
+
+bool ctrl_wake_sleep(uint32_t us) {
   if (thread_id < 0) {
     sceKernelDelayThread(us);
-    return;
+    return false;
   }
   SceUInt timeout = us;
-  if (sceKernelWaitSema(sema, 1, &timeout) >= 0)
-    wakes++;
+  if (sceKernelWaitSema(sema, 1, &timeout) < 0)
+    return false;
+  wakes++;
+  return true;
 }

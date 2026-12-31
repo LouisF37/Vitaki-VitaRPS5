@@ -645,6 +645,23 @@ void ui_menu_wake(void) {
   s_menu_awake_us = sceKernelGetProcessTimeWide();
 }
 
+/** keep_awake_while() - VitaPlay 0.1.37: a connection through PlayStation or that wakes the PS5
+ * lasts up to a minute without a button pressed. The Vita does not dim or sleep during it, as
+ * during a game (host_metrics.c); every 10 s is enough. */
+static void keep_awake_while(bool connecting) {
+  static uint64_t told_us = 0;
+  const uint64_t now = sceKernelGetProcessTimeWide();
+  if (!connecting) {
+    told_us = 0;
+    return;
+  }
+  if (told_us != 0 && now - told_us < 10000000ULL)
+    return;
+  told_us = now;
+  sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+  sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
+}
+
 /** menu_repeats() - This picture of the menus would be the one on the screen. */
 static bool menu_repeats(UIScreenType screen) {
   const VitaChiakiUIState *ui = &context.ui_state;
@@ -733,6 +750,10 @@ void draw_ui() {
         !context.stream.session_finalize_pending && !ui_state_connection_thread_active())
       stream_marker_clear();
     host_route_ui_tick();
+    const bool connecting = !context.stream.is_streaming && host_in_active_use(context.active_host);
+    keep_awake_while(connecting);
+    if (!context.stream.is_streaming && !connecting)
+      ui_settings_wifi_bitrates_tick();
     ui_passcode_tick();
     ui_keyboard_tick();
     static bool was_streaming = false;

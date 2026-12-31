@@ -14,6 +14,7 @@
 #include "psn_account_id.h"
 #include "room_icons.h"
 #include "stream_profile.h"
+#include "wifi_bitrate.h"
 
 #ifndef CFG_VERSION
 #define CFG_VERSION 1
@@ -34,6 +35,9 @@
 
 /* VitaPlay 0.1.35: the longest name of a game in the session log, with its final zero. */
 #define LOG_GAME_LEN 40
+/** VitaPlay 0.1.37: the dead zone of the sticks, percent of their travel. */
+#define STICK_DEAD_ZONE_MAX 15
+#define STICK_DEAD_ZONE_STEP 5
 
 /// Colour theme of the XMB UI (issue #348). The integer is what is saved under settings.theme, so
 /// presets may only be appended before THEME_COUNT; reordering or inserting would recolour every
@@ -165,6 +169,18 @@ typedef struct vita_chiaki_config_t {
   bool sound_reserve;  // 20.3: VitaMoon's sound output, a reserve that follows the network
   bool known_network;  // 20.4: no network test for a console and a route already measured
   bool bitrate_25;     // 20.5: 25 Mbit/s is offered with the other bitrates
+  /* VitaPlay 0.1.37 (streaming.md 22), all off until the A-B-A tests. */
+  bool light_wait;        // 22.1: one wait for the network kept open, from the next stream
+  bool foretold_decode;   // 22.2: the decoder is asked when its picture can be there
+  bool paced_input;       // 22.3: the buttons are read when the system has read them
+  int console_trial;      // 22.4: ChiakiConsoleTrial, what is asked of the PS5 (none)
+  bool split_picture;     // 22.5: a minute of pictures given to the decoder in two parts
+  bool light_statistics;  // 22.6: the copy engine puts the panels on the pictures of Direct
+  bool picture_watch;     // 22.7: reconnect when no picture has come for some seconds
+  bool wifi_bitrates;     // 22.8: the bitrates are kept for each Wi-Fi
+  WifiBitrates wifi_bitrate_table;
+  int stick_dead_zone;          // percent of a stick's travel, 0 (default), 5, 10 or 15
+  int sound_volume;             // percent, 100 (default), 125 or 150
   char log_game[LOG_GAME_LEN];  // 20.6: the game played, written in the session log ("" for none)
   bool connect_at_launch;       // go straight to the console played last when VitaPlay opens (off)
   uint8_t last_console_mac[6];  // the console of the last stream, zero before the first one

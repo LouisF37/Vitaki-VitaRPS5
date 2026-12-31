@@ -18,6 +18,7 @@ set(VITARPS5_CONFIG_SUPPORT_TESTS
 set(VITARPS5_CONFIG_SOURCES
     ../vita/src/config.c
     ../vita/src/config_writer.c
+    ../vita/src/wifi_bitrate.c
     ../vita/src/config_migration.c
     ../vita/src/config_values.c
     ../vita/src/latency_policy.c
@@ -872,6 +873,33 @@ add_executable(thread_times_tests thread_times_tests.c ../vita/src/thread_times.
 target_include_directories(thread_times_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 target_link_libraries(thread_times_tests PRIVATE Threads::Threads)
 add_test(NAME vitaplay_thread_times_tests COMMAND thread_times_tests)
+
+# VitaPlay 0.1.37 (docs/design/streaming.md 22).
+add_executable(decode_foretell_tests decode_foretell_tests.c ../vita/src/decode_foretell.c)
+target_include_directories(decode_foretell_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_decode_foretell_tests COMMAND decode_foretell_tests)
+
+add_executable(wifi_bitrate_tests wifi_bitrate_tests.c ../vita/src/wifi_bitrate.c)
+target_include_directories(wifi_bitrate_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_wifi_bitrate_tests COMMAND wifi_bitrate_tests)
+
+add_executable(stream_watch_tests stream_watch_tests.c ../vita/src/stream_watch.c)
+target_include_directories(stream_watch_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_stream_watch_tests COMMAND stream_watch_tests)
+
+add_executable(stick_zone_tests stick_zone_tests.c)
+target_include_directories(stick_zone_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+target_link_libraries(stick_zone_tests PRIVATE m)
+add_test(NAME vitaplay_stick_zone_tests COMMAND stick_zone_tests)
+
+add_executable(launchspec_tests launchspec_tests.c ../lib/src/launchspec.c ../lib/src/base64.c)
+target_include_directories(launchspec_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/stubs ${VITARPS5_ROOT}/lib/include)
+target_link_libraries(launchspec_tests PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME vitaplay_launchspec_tests COMMAND launchspec_tests)
+
+add_executable(split_picture_tests split_picture_tests.c ../vita/src/split_picture.c)
+target_include_directories(split_picture_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_split_picture_tests COMMAND split_picture_tests)
 
 add_executable(known_network_tests
     known_network_tests.c

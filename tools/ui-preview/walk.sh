@@ -20,7 +20,7 @@ walk() { # scenario, consoles
     grep -E "PNG not found" walk.log && failed=1
 }
 for s in all tabs helps controller connecting fail failcard pin add options picker signin signed logs update \
-    passcode streammenu stopped autotest tests weakwifi; do
+    passcode streammenu stopped autotest tests weakwifi sessions comfort; do
     walk "$s" 1
 done
 walk empty 0

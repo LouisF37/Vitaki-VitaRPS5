@@ -5,6 +5,7 @@
 
 #include "common.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -23,6 +24,7 @@ typedef struct chiaki_launch_spec_t
 	unsigned int max_fps;
 	ChiakiCodec codec;
 	unsigned int bw_kbps_sent;
+	bool official_settings; // VitaPlay 0.1.37: CHIAKI_CONSOLE_TRIAL_OFFICIAL_SETTINGS
 } ChiakiLaunchSpec;
 
 CHIAKI_EXPORT int chiaki_launchspec_format(char *buf, size_t buf_size, ChiakiLaunchSpec *launch_spec);

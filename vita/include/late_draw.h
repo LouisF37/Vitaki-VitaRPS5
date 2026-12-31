@@ -30,3 +30,9 @@ void late_draw_swapped(LateDraw *ld, uint64_t claim_us, uint64_t swap_us);
 /** late_draw_auto_margin_us() - The margin that suits the drawings measured: 7 ms at 444 / 222 MHz,
  * 9 at 333 / 111. 7 ms while nothing is measured. */
 uint32_t late_draw_auto_margin_us(const LateDraw *ld);
+
+/** late_draw_whole_last_call_us() - For drawings too long for any margin (the stream menu with its
+ * edges smoothed: 11 ms at 111 MHz). They begin with the refresh, whichever picture is there; this
+ * is how long before the next refresh the last one may begin. A picture that comes later waits for
+ * the next pass, so each is shown one refresh after the other instead of two and none in turn. */
+uint32_t late_draw_whole_last_call_us(const LateDraw *ld);

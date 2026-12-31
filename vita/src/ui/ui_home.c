@@ -153,6 +153,7 @@ static const char HINT_OPTIONS[] = "Options";
 static const char HINT_PAIR[] = "Pair";
 static const char HINT_OPEN[] = "Open";
 static const char HINT_DETAILS[] = "Details";
+static const char HINT_DELETE[] = "Delete";
 static const char HINT_ADD[] = "Add console";
 static const char HINT_QUIT[] = "Quit";
 static const char HINT_SIGN_IN[] = "Sign in to PSN";
@@ -636,11 +637,23 @@ static void open_console_options(void) {
   ui_home_options_open(&t);
 }
 
+static bool in_content(void);
+static void when_text(char *out, size_t size, int date, int hhmm);
+
 static UIScreenType buttons_input(const UiInput *in) {
   static const uint32_t ORDER[] = {UI_BTN_UP,    UI_BTN_DOWN,    UI_BTN_LEFT,
                                    UI_BTN_RIGHT, UI_BTN_CONFIRM, UI_BTN_CANCEL,
                                    UI_BTN_L,     UI_BTN_R,       UI_BTN_OPTIONS};
-  /* Square: the console's options, from anywhere in Consoles. */
+  /* Square: deletes a session (0.1.37); the console's options, from anywhere in Consoles. */
+  if ((in->pressed & UI_BTN_CLEAR) && s_nav.section == HOME_SEC_SESSIONS && in_content() &&
+      home_nav_focus(&s_nav).row < s_session_count) {
+    const SessionRecord *s = &s_sessions[home_nav_focus(&s_nav).row];
+    char when[32];
+    when_text(when, sizeof(when), s->date, s->hhmm);
+    ui_sound_play(UI_SOUND_OPEN);
+    ui_home_notice_delete_session(s, when);
+    return UI_SCREEN_TYPE_MAIN;
+  }
   if ((in->pressed & UI_BTN_CLEAR) && s_nav.section == HOME_SEC_CONSOLES && s_console_count > 0) {
     ui_sound_play(UI_SOUND_OPEN);
     open_console_options();
@@ -1237,6 +1250,10 @@ static const char *cause_text(int cause) {
       return "Lower bitrate, weak Wi-Fi";
     case HOST_START_BITRATE:
       return "Bitrate changed";
+    case HOST_START_NO_PICTURE:
+      return "No picture any more";
+    case HOST_START_TRIAL:
+      return "PS5 request given up";
     default:
       return "Connect";
   }
@@ -1491,6 +1508,7 @@ static int build_hints(UiHintItem out[UI_HINT_MAX_ITEMS]) {
     }
     case HOME_SEC_SESSIONS:
       out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_DETAILS};
+      out[n++] = (UiHintItem){.action = UI_BTN_CLEAR, .label = HINT_DELETE};
       break;
     case HOME_SEC_HELP:
       out[n++] = (UiHintItem){.action = UI_BTN_UP | UI_BTN_DOWN, .label = HINT_MOVE};

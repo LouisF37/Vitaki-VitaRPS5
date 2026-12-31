@@ -74,6 +74,26 @@ CHIAKI_EXPORT void chiaki_connect_video_profile_preset(ChiakiConnectVideoProfile
 
 #define CHIAKI_SESSION_AUTH_SIZE 0x10
 
+/**
+ * VitaPlay 0.1.37 (docs/design/streaming.md 22.4): one thing asked of a PS5 in another way, to see what it
+ * does. What it answers is not known, so only one at a time.
+ */
+typedef enum chiaki_console_trial_t
+{
+	CHIAKI_CONSOLE_TRIAL_NONE = 0,
+	/* A PS5 gives each picture a share of the bitrate, bitrate / maxFps, and sends it at the bitrate's pace:
+	 * twice the pictures and twice the bitrate leave the share as it is and send it twice as fast. Its games
+	 * still make 60 pictures. Only with 60 pictures asked. */
+	CHIAKI_CONSOLE_TRIAL_FAST_SENDING,
+	/* The answer to the stream info says the bitrate, instead of nothing. */
+	CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE,
+	/* The official client's rate control and pictures sent slice by slice. */
+	CHIAKI_CONSOLE_TRIAL_OFFICIAL_SETTINGS,
+	/* The controller is said to be a DualSense (ChiakiConnectInfo.enable_dualsense). */
+	CHIAKI_CONSOLE_TRIAL_DUALSENSE,
+	CHIAKI_CONSOLE_TRIAL_COUNT
+} ChiakiConsoleTrial;
+
 typedef struct chiaki_connect_info_t
 {
 	bool ps5;
@@ -310,6 +330,9 @@ typedef struct chiaki_session_t
 	bool network_test_skipped;           // the values above were used
 	bool network_measured;               // the test ran and succeeded: mtu_in, mtu_out and rtt_us are its own
 	volatile bool fast_message_resend;   // 19.10: read when the stream connects, see ChiakiTakion.fast_resend
+	/* VitaPlay 0.1.37 (docs/design/streaming.md 22). */
+	volatile bool light_wait;            // 22.1: read when the stream connects, see ChiakiTakion.light_wait
+	int console_trial;                   // 22.4: ChiakiConsoleTrial, set between chiaki_session_init() and chiaki_session_start()
 	bool started_early;                  // VitaPlay 0.1.31: this session went on without waiting for the id
 } ChiakiSession;
 
@@ -324,6 +347,9 @@ CHIAKI_EXPORT void chiaki_session_fini(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiHolepunchSession chiaki_session_take_holepunch(ChiakiSession *session);
 #endif
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_start(ChiakiSession *session);
+/** What the console is asked for, with the trial: pictures a second, and kbps. */
+CHIAKI_EXPORT unsigned int chiaki_session_asked_fps(const ChiakiSession *session);
+CHIAKI_EXPORT unsigned int chiaki_session_asked_kbps(const ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_stop(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_join(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_set_controller_state(ChiakiSession *session, ChiakiControllerState *state);

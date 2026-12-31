@@ -551,7 +551,7 @@ static void run_scenario(const char *name) {
     press(SCE_CTRL_CROSS);
     shot("p0-profile");
     press(SCE_CTRL_CIRCLE);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 2; i++)
       press(SCE_CTRL_DOWN);
     press(SCE_CTRL_CROSS);
     shot("p1-bitrate");
@@ -668,12 +668,45 @@ static void run_scenario(const char *name) {
     shot("n4-pick-test");
     press(SCE_CTRL_CIRCLE);
     /* Every row down to the last, one picture each: a row that is not reached is missed here. */
-    for (int i = 0; i < 33; i++) {
+    for (int i = 0; i < 41; i++) {
       char shot_name[32];
       snprintf(shot_name, sizeof(shot_name), "n7-%02d", i + 1);
       press(SCE_CTRL_DOWN);
       shot(shot_name);
     }
+  } else if (strcmp(name, "sessions") == 0) {
+    /* VitaPlay 0.1.37: a session deleted, and one kept */
+    press(SCE_CTRL_CIRCLE);
+    press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    press(SCE_CTRL_DOWN);
+    shot("9a-sessions-row");
+    press(SCE_CTRL_SQUARE);
+    shot("9b-delete");
+    press(SCE_CTRL_CIRCLE);
+    press(SCE_CTRL_SQUARE);
+    press(SCE_CTRL_RIGHT);
+    press(SCE_CTRL_CROSS);
+    shot("9c-deleted");
+  } else if (strcmp(name, "comfort") == 0) {
+    /* VitaPlay 0.1.37: the new rows of Stream and of Controller, and the PS5's requests */
+    goto_settings();
+    for (int i = 0; i < 6; i++)
+      press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    shot("p0-wifi-bitrates");
+    for (int i = 0; i < 2; i++)
+      press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    shot("p1-volume");
+    press(SCE_CTRL_CIRCLE);
+    press(SCE_CTRL_CIRCLE);
+    press(SCE_CTRL_UP);
+    press(SCE_CTRL_CROSS);
+    for (int i = 0; i < 5; i++)
+      press(SCE_CTRL_DOWN);
+    press(SCE_CTRL_CROSS);
+    shot("p2-dead-zone");
   } else if (strcmp(name, "weakwifi") == 0) {
     shim_wifi_percent = 32;
     press(SCE_CTRL_CROSS);

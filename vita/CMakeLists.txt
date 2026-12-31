@@ -88,6 +88,9 @@ add_executable(${VITA_APP_NAME}.elf
     src/thread_times.c
     src/thread_watch.c
     src/known_network.c
+    src/wifi_bitrate.c
+    src/stream_watch.c
+    src/console_trial.c
     src/sound_reserve.c
     src/direct_panels.c
     src/low_delay_stub.c
@@ -96,6 +99,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/press_measure.c
     src/session_history.c
     src/recv_probe.c
+    src/split_picture.c
     src/sps_probe.c
     src/sps_rewrite.c
     src/video_overlay.c
@@ -106,6 +110,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/logging.c
     src/slog.c
     src/legacy_import.c
+    src/decode_foretell.c
     src/decode_ring.c
 
     # UI modules (Phase 2, 3, 4, 5, 6 & 7 refactoring)

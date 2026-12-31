@@ -70,6 +70,14 @@ message TakionMessage {
     optional MicConnectionPayload mic_connection_payload = 30;
     optional TakionProtocolRequestPayload takion_protocol_request = 31;
     optional TakionProtocolRequestAckPayload takion_protocol_request_ack = 32;
+    optional StreamInfoAckPayload stream_info_ack_payload = 35;
+}
+
+// VitaPlay 0.1.37 (docs/design/streaming.md 22.4), found by the P5M-mac project in the official
+// client: its answer to the stream info can carry the measured bandwidth (kbps) and loss.
+message StreamInfoAckPayload {
+    optional uint32 bandwidth = 1;
+    optional double loss = 2;
 }
 
 message EventCode {

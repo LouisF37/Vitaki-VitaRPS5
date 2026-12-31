@@ -106,6 +106,8 @@ typedef struct {
  * thread as vita_video_render_latest_frame(), so no lock). */
 void vita_video_present_take(PresentWindow *out);
 uint32_t vita_video_decode_queue_drops(void);
+/** VitaPlay 0.1.37: the pictures that came in, all streams together; it only grows. */
+uint32_t vita_video_pictures_in(void);
 /* PIPE/PRESS (#413): fills *counters with the press meter's running totals (expired, refused,
  * in-burst, unseen and unmatched, plus jumps dropped before being shown). Cheap, lock-free, any
  * thread. */

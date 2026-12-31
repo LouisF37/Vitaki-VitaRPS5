@@ -106,6 +106,56 @@ bool session_history_append(const char *path, const SessionRecord *r) {
   return ok;
 }
 
+static bool same_record(const SessionRecord *a, const SessionRecord *b) {
+  return a->date == b->date && a->hhmm == b->hhmm && a->minutes == b->minutes &&
+         a->delay_ms == b->delay_ms && a->shown_x10 == b->shown_x10 && a->freezes == b->freezes &&
+         a->height == b->height && a->fps == b->fps && a->rtt_ms == b->rtt_ms &&
+         a->start_kbps == b->start_kbps && a->end_kbps == b->end_kbps && a->cause == b->cause &&
+         a->internet == b->internet && strcmp(a->console, b->console) == 0;
+}
+
+bool session_history_remove(const char *path, const SessionRecord *r) {
+  /* The file never holds more lines than this: session_history_append() shortens it. */
+  static char lines[TRIM_AT][LINE_MAX_LEN];
+  int total = 0;
+  const int n = read_lines(path, lines, TRIM_AT, &total);
+  int at = -1;
+  for (int i = 0; i < n && at < 0; i++) {
+    SessionRecord line;
+    memset(&line, 0, sizeof(line));
+    if (parse_line(lines[i], &line) && same_record(&line, r))
+      at = i;
+  }
+  if (at < 0)
+    return false;
+  /* Whole in another file first: a write that fails leaves the history as it was. */
+  char draft[256];
+  snprintf(draft, sizeof(draft), "%s.tmp", path);
+  FILE *f = fopen(draft, "w");
+  if (!f)
+    return false;
+  bool ok = true;
+  for (int i = 0; i < n; i++)
+    if (i != at)
+      ok = fputs(lines[i], f) >= 0 && ok;
+  ok = fclose(f) == 0 && ok;
+  /* The Vita does not rename over a file: the old one steps aside, and comes back if need be. */
+  char old[256];
+  snprintf(old, sizeof(old), "%s.old", path);
+  if (ok) {
+    remove(old);
+    ok = rename(path, old) == 0;
+    if (ok && rename(draft, path) != 0) {
+      rename(old, path);
+      ok = false;
+    }
+  }
+  remove(ok ? old : draft);
+  if (ok)
+    s_changes++;
+  return ok;
+}
+
 int session_history_load(const char *path, SessionRecord *out, int max) {
   static char lines[SESSION_HISTORY_KEEP * 2][LINE_MAX_LEN];
   int total = 0;

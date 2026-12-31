@@ -116,6 +116,7 @@ typedef struct chiaki_takion_connect_info_t
 	uint8_t protocol_version;
 	bool close_socket; // close socket when finishing takion
 	bool light_receive; // VitaPlay 0.1.32: see ChiakiTakion.light_receive
+	bool light_wait; // VitaPlay 0.1.37: see ChiakiTakion.light_wait
 	bool fast_resend; // VitaPlay 0.1.33: see ChiakiTakion.fast_resend
 } ChiakiTakionConnectInfo;
 
@@ -233,6 +234,14 @@ typedef struct chiaki_takion_t
 
 	/** Packets that already wait are read with one non-blocking recv() instead of select() and recv(). */
 	bool light_receive;
+
+	/**
+	 * VitaPlay 0.1.37 (docs/design/streaming.md 22.1): the receive thread waits on one wait kept open for the
+	 * whole connection. wait is that thread's own. When it cannot be opened, or breaks (coming back from sleep),
+	 * it is closed and select() is used again until the end.
+	 */
+	bool light_wait;
+	ChiakiStopPipeWait wait;
 
 	/**
 	 * VitaPlay 0.1.33 (docs/design/streaming.md 19.10): a message sent while others wait for their ack

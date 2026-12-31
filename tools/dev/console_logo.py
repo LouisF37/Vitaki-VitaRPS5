@@ -54,6 +54,9 @@ def draw(figure, path):
         x += (right - left) * scale
     width, height = int(np.ceil(x)) + MARGIN, CAP_PX + 2 * MARGIN
     width += width % 2
+    # In the middle of the picture, to the pixel: the edge of the P stays sharp.
+    shift = round((width - (x - MARGIN)) / 2) - MARGIN
+    items = [(glyph, at + shift, *rest) for glyph, at, *rest in items]
     surface = cairo.ImageSurface(cairo.FORMAT_A8, width * OVER, height * OVER)
     ctx = cairo.Context(surface)
     ctx.scale(OVER, OVER)

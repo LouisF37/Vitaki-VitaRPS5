@@ -22,6 +22,7 @@ static const char launchspec_fmt[] =
 		"],"
 		"\"network\":{"
 			"\"bwKbpsSent\":%u," // 3
+			"%s"
 			"\"bwLoss\":0.001000,"
 			"\"mtu\":%u," // 4
 			"\"rtt\":%u," // 5
@@ -51,6 +52,7 @@ static const char launchspec_fmt[] =
 			"\"yuvCoefficient\":\"bt601\","
 			"\"videoEncoderProfile\":\"hw4.1\","
 			"\"audioEncoderProfile\":\"audio1\"" // 6
+			"%s"
 			"%s"
 		"},"
 		"\"userProfile\":{"
@@ -85,11 +87,44 @@ CHIAKI_EXPORT int chiaki_launchspec_format(char *buf, size_t buf_size, ChiakiLau
 	else
 		extras[0] = extras[1] = extras[2] = "";
 
+	// VitaPlay 0.1.37 (docs/design/streaming.md 22.4): what the official client 9.5.0 adds, as read by the
+	// P5M-mac project. Its result has not been published.
+	char rate_control[64] = "";
+	const char *slices = "";
+	if(launch_spec->official_settings)
+	{
+		snprintf(rate_control, sizeof(rate_control), "\"bwKbpsStart\":%u,\"ccVersion\":3,", launch_spec->bw_kbps_sent);
+		slices = ",\"sliceEncodeEnabled\":1";
+	}
+
 	int written = snprintf(buf, buf_size, launchspec_fmt,
 			launch_spec->width, launch_spec->height, launch_spec->max_fps,
-			launch_spec->bw_kbps_sent, launch_spec->mtu, launch_spec->rtt,
-			extras[0], extras[1], extras[2], handshake_key_b64);
+			launch_spec->bw_kbps_sent, rate_control, launch_spec->mtu, launch_spec->rtt,
+			slices, extras[0], extras[1], extras[2], handshake_key_b64);
 	if(written < 0 || written >= buf_size)
 		return -1;
 	return written;
+}
+
+/* Fast sending: a Vita at 333 MHz does not follow more than this if the pictures grow with it. */
+#define FAST_SENDING_FPS 120
+#define FAST_SENDING_MAX_KBPS 30000
+
+static bool fast_sending(const ChiakiSession *session)
+{
+	return session->console_trial == CHIAKI_CONSOLE_TRIAL_FAST_SENDING && chiaki_target_is_ps5(session->target)
+		&& session->connect_info.video_profile.max_fps == 60;
+}
+
+CHIAKI_EXPORT unsigned int chiaki_session_asked_fps(const ChiakiSession *session)
+{
+	return fast_sending(session) ? FAST_SENDING_FPS : session->connect_info.video_profile.max_fps;
+}
+
+CHIAKI_EXPORT unsigned int chiaki_session_asked_kbps(const ChiakiSession *session)
+{
+	unsigned int kbps = session->connect_info.video_profile.bitrate;
+	if(!fast_sending(session) || kbps >= FAST_SENDING_MAX_KBPS)
+		return kbps;
+	return kbps * 2 > FAST_SENDING_MAX_KBPS ? FAST_SENDING_MAX_KBPS : kbps * 2;
 }

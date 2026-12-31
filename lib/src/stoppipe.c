@@ -9,11 +9,14 @@
 #ifdef _WIN32
 #include <ws2tcpip.h>
 #elif defined(__PSVITA__)
-// #include <psp2/net/net.h>
+#include <psp2/net/net.h>
 #else
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/select.h>
+#ifdef __linux__
+#include <sys/epoll.h>
+#endif
 #endif
 
 CHIAKI_EXPORT ChiakiErrorCode chiaki_stop_pipe_init(ChiakiStopPipe *stop_pipe)
@@ -415,4 +418,139 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stop_pipe_reset(ChiakiStopPipe *stop_pipe)
 	while((r = read(stop_pipe->fds[0], &v, sizeof(v))) > 0);
 	return r < 0 ? CHIAKI_ERR_UNKNOWN : CHIAKI_ERR_SUCCESS;
 #endif
+}
+
+/* ---- VitaPlay 0.1.37 (docs/design/streaming.md 22.1): the wait that stays open ---- */
+
+#define WAIT_FD 1
+#define WAIT_STOP 2
+/* Without a time limit: long enough to cost nothing, short enough that the sum fits an int. */
+#define WAIT_SLICE_MS 60000
+
+#if defined(__PSVITA__)
+
+/* newlib's own table: the system's number of a socket, which select() looks up the same way
+ * (libc/sys/vita/select.c). Only the first field is read, while the entry is held. */
+typedef struct { int sce_uid; } VitaDescriptor;
+extern VitaDescriptor *__vita_fd_grab(int fd);
+extern int __vita_fd_drop(VitaDescriptor *descriptor);
+
+static bool wait_add(int epoll_fd, int fd, uint32_t what)
+{
+	VitaDescriptor *descriptor = __vita_fd_grab(fd);
+	if(!descriptor)
+		return false;
+	SceNetEpollEvent event = { 0 };
+	event.events = SCE_NET_EPOLLIN;
+	event.data.u32 = what;
+	int r = sceNetEpollControl(epoll_fd, SCE_NET_EPOLL_CTL_ADD, descriptor->sce_uid, &event);
+	__vita_fd_drop(descriptor);
+	return r >= 0;
+}
+
+/* The events that came as WAIT_FD | WAIT_STOP, 0 after timeout_ms, negative: the wait is broken. */
+static int wait_once(int epoll_fd, int timeout_ms)
+{
+	SceNetEpollEvent events[2] = { 0 };
+	int n = sceNetEpollWait(epoll_fd, events, 2, timeout_ms * 1000);
+	if(n == (int)SCE_NET_ERROR_EINTR)
+		return 0;
+	int came = n < 0 ? -1 : 0;
+	for(int i = 0; i < n; i++)
+		came |= (int)events[i].data.u32;
+	return came;
+}
+
+#define WAIT_CREATE() sceNetEpollCreate("chiaki", 0)
+#define WAIT_DESTROY(epoll_fd) sceNetEpollDestroy(epoll_fd)
+#define WAIT_STOP_FD(stop_pipe) (stop_pipe)->fd
+
+#elif defined(__linux__)
+
+/* For the tests: the same events, the same answers. */
+static bool wait_add(int epoll_fd, int fd, uint32_t what)
+{
+	struct epoll_event event = { 0 };
+	event.events = EPOLLIN;
+	event.data.u32 = what;
+	return epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &event) == 0;
+}
+
+static int wait_once(int epoll_fd, int timeout_ms)
+{
+	struct epoll_event events[2];
+	int n = epoll_wait(epoll_fd, events, 2, timeout_ms);
+	if(n < 0 && errno == EINTR)
+		return 0;
+	int came = n < 0 ? -1 : 0;
+	for(int i = 0; i < n; i++)
+		came |= (int)events[i].data.u32;
+	return came;
+}
+
+#define WAIT_CREATE() epoll_create1(0)
+#define WAIT_DESTROY(epoll_fd) close(epoll_fd)
+#define WAIT_STOP_FD(stop_pipe) (stop_pipe)->fds[0]
+
+#endif
+
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stop_pipe_wait_open(ChiakiStopPipeWait *wait, ChiakiStopPipe *stop_pipe, chiaki_socket_t fd)
+{
+	wait->epoll_fd = -1;
+#ifdef WAIT_CREATE
+	if(CHIAKI_SOCKET_IS_INVALID(fd))
+		return CHIAKI_ERR_INVALID_DATA;
+	int epoll_fd = WAIT_CREATE();
+	if(epoll_fd < 0)
+		return CHIAKI_ERR_UNKNOWN;
+	if(!wait_add(epoll_fd, WAIT_STOP_FD(stop_pipe), WAIT_STOP) || !wait_add(epoll_fd, fd, WAIT_FD))
+	{
+		WAIT_DESTROY(epoll_fd);
+		return CHIAKI_ERR_UNKNOWN;
+	}
+	wait->epoll_fd = epoll_fd;
+	return CHIAKI_ERR_SUCCESS;
+#else
+	(void)stop_pipe;
+	(void)fd;
+	return CHIAKI_ERR_UNKNOWN;
+#endif
+}
+
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stop_pipe_wait(ChiakiStopPipeWait *wait, uint64_t timeout_ms)
+{
+#ifdef WAIT_CREATE
+	if(wait->epoll_fd < 0)
+		return CHIAKI_ERR_UNINITIALIZED;
+	while(true)
+	{
+		int slice_ms = timeout_ms < WAIT_SLICE_MS ? (int)timeout_ms : WAIT_SLICE_MS;
+		int came = wait_once(wait->epoll_fd, slice_ms);
+		if(came < 0)
+			return CHIAKI_ERR_UNKNOWN;
+		if(came & WAIT_STOP)
+			return CHIAKI_ERR_CANCELED;
+		if(came & WAIT_FD)
+			return CHIAKI_ERR_SUCCESS;
+		if(timeout_ms != UINT64_MAX)
+		{
+			timeout_ms -= (uint64_t)slice_ms;
+			if(timeout_ms == 0)
+				return CHIAKI_ERR_TIMEOUT;
+		}
+	}
+#else
+	(void)wait;
+	(void)timeout_ms;
+	return CHIAKI_ERR_UNINITIALIZED;
+#endif
+}
+
+CHIAKI_EXPORT void chiaki_stop_pipe_wait_close(ChiakiStopPipeWait *wait)
+{
+#ifdef WAIT_CREATE
+	if(wait->epoll_fd >= 0)
+		WAIT_DESTROY(wait->epoll_fd);
+#endif
+	wait->epoll_fd = -1;
 }

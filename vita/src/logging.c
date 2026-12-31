@@ -88,11 +88,14 @@
  * VitaPlay session log: one text file per launch in VITAPLAY_LOG_DIR, split into parts of
  * LOG_PART_LIMIT_BYTES so each part can be sent as it is (.txt). Every thread appends whole lines
  * to a memory ring (slog.h) under a short lock: a copy, no allocation, no card access. One
- * low-priority writer thread wakes every LOG_WRITER_PERIOD_US, takes what is waiting, replaces
- * public IP addresses with labels (slog_mask_line) and writes it in one call. A line that does
- * not fit in the ring is counted (lines_dropped, printed every second in the S record) and never
- * blocks the thread that logs. Writing stops for the launch when ux0: has less than
- * LOG_SPACE_FLOOR_BYTES free. Design: docs/design/architecture.md, "Session log".
+ * low-priority writer thread wakes every LOG_WRITER_PERIOD_US, or at once for an error, takes what
+ * is waiting, replaces public IP addresses with labels (slog_mask_line) and writes it in one call.
+ * What is logged meanwhile waits for the next pass: until 0.1.36 the thread went on as long as a
+ * line was waiting, and in a stream one always is; it wrote a few lines at a time without ever
+ * sleeping, 6 % of a core. A line that does not fit in the ring is counted (lines_dropped, printed
+ * every second in the S record) and never blocks the thread that logs. Writing stops for the launch
+ * when ux0: has less than LOG_SPACE_FLOOR_BYTES free. Design: docs/design/architecture.md, "Session
+ * log".
  */
 
 #include "app_paths.h"
@@ -105,7 +108,9 @@
 #define LOG_CHUNK_BYTES (256u * 1024u)
 #define LOG_OUT_BYTES (2u * LOG_CHUNK_BYTES + 64u)
 #define LOG_LINE_MAX 4096u
-#define LOG_WRITER_PERIOD_US 100000
+#define LOG_WRITER_PERIOD_US 250000
+/* After an error was written at once: several in a row share the next pass. */
+#define LOG_WRITER_REST_US 50000
 #define LOG_WRITER_PRIORITY 0xB0 /* below the UI thread and every stream thread */
 #define LOG_WRITER_STACK 0x4000
 #define LOG_PART_LIMIT_BYTES (25ull * 1024ull * 1024ull)
@@ -131,6 +136,7 @@ static uint8_t *ring_buf = NULL;
 static uint8_t *chunk_buf = NULL; /* writer thread only */
 static char *out_buf = NULL;      /* writer thread only */
 static SceUID writer_thread = -1;
+static SceUID writer_wake = -1; /* signalled for an error, and to end the thread */
 static volatile bool writer_exit = false;
 
 /* Writer thread only. */
@@ -281,10 +287,11 @@ static void log_write_out(const char *data, size_t len) {
   sceKernelUnlockLwMutex(&log_mutex, 1);
 }
 
-/* Writer thread: moves everything waiting in the ring to the card. */
+/* Writer thread: moves what waits in the ring to the card, in one write; more than one only for a
+ * backlog larger than the buffer. */
 static void log_drain(void) {
-  bool first = true;
-  while (true) {
+  bool first = true, more = true;
+  while (more) {
     sceKernelLockLwMutex(&log_mutex, 1, NULL);
     uint32_t tail = ring.tail;
     uint32_t avail = ring.head - ring.tail;
@@ -296,6 +303,7 @@ static void log_drain(void) {
     uint32_t take = slog_cut_at_line_end(chunk_buf, n);
     if (take == 0)
       take = n; /* cannot happen: every line ends with '\n' and is shorter than the chunk */
+    more = avail > LOG_CHUNK_BYTES;
 
     if (log_space_allows_writing(first && log_fd < 0)) {
       size_t out_len =
@@ -343,12 +351,15 @@ static int log_writer_func(SceSize args, void *argp) {
   (void)argp;
   thread_watch_add(sceKernelGetThreadId(), "VitaLogWriter");
   while (!writer_exit) {
-    sceKernelDelayThread(LOG_WRITER_PERIOD_US);
+    SceUInt period = LOG_WRITER_PERIOD_US;
+    const bool error = sceKernelWaitSema(writer_wake, 1, &period) >= 0;
     log_note_stopped();
     vita_radio_watch(vita_log_full_active() && context.stream.is_streaming);
     if (vita_log_full_active())
       thread_watch_tick(context.stream.is_streaming);
     log_drain();
+    if (error && !writer_exit)
+      sceKernelDelayThread(LOG_WRITER_REST_US);
   }
   log_drain();
   log_close_part();
@@ -395,10 +406,16 @@ static void log_backend_init(void) {
 
   if (sceKernelCreateLwMutex(&log_mutex, "VitaLogMutex", 0, 0, NULL) < 0)
     goto fail;
+  writer_wake = sceKernelCreateSema("VitaLogWake", 0, 0, 1, NULL);
+  if (writer_wake < 0) {
+    sceKernelDeleteLwMutex(&log_mutex);
+    goto fail;
+  }
   writer_exit = false;
   writer_thread = sceKernelCreateThread("VitaLogWriter", log_writer_func, LOG_WRITER_PRIORITY,
                                         LOG_WRITER_STACK, 0, 0, NULL);
   if (writer_thread < 0) {
+    sceKernelDeleteSema(writer_wake);
     sceKernelDeleteLwMutex(&log_mutex);
     goto fail;
   }
@@ -413,7 +430,7 @@ fail:
   ring_buf = NULL;
   chunk_buf = NULL;
   out_buf = NULL;
-  writer_thread = -1;
+  writer_thread = writer_wake = -1;
 }
 
 void vita_logging_config_set_defaults(VitaLoggingConfig *cfg) {
@@ -508,6 +525,7 @@ void vita_log_module_shutdown(void) {
   if (!log_ready)
     return;
   writer_exit = true;
+  sceKernelSignalSema(writer_wake, 1);
   SceUInt timeout = LOG_SHUTDOWN_WAIT_US;
   sceKernelWaitThreadEnd(writer_thread, NULL, &timeout);
   sceKernelDeleteThread(writer_thread);
@@ -530,6 +548,9 @@ void vita_log_submit_line(ChiakiLogLevel level, const char *line) {
   if (!vita_log_should_write_level(level))
     return;
   log_push_line(line, strlen(line));
+  /* On the card before whatever comes next. Fails when it was already asked: fine. */
+  if (level == CHIAKI_LOG_ERROR && log_ready)
+    sceKernelSignalSema(writer_wake, 1);
 }
 
 bool vita_log_full_active(void) {

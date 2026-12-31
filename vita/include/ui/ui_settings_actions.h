@@ -13,6 +13,10 @@
 /** ui_settings_persist_config() - Queue a config save; the writer thread logs a failed write. */
 void ui_settings_persist_config(void);
 
+/** ui_settings_wifi_bitrates_tick() - Every frame outside a stream: with "Bitrate for each Wi-Fi",
+ * keeps the bitrates chosen on this network, or brings them back (wifi_bitrate.h). */
+void ui_settings_wifi_bitrates_tick(void);
+
 /**
  * ui_settings_next_resolution() - The quality preset one press of Quality Preset leads to.
  * @current: The stored preset.

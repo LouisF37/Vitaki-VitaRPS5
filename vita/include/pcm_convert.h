@@ -15,3 +15,10 @@
  * the ends of the range as Opus does. Returns the largest absolute value met in @in.
  */
 float pcm_from_float(const float *in, int16_t *out, size_t n);
+
+/**
+ * pcm_louder() - Raise @n samples in place to @percent of their level, 100 to 200 (VitaPlay
+ * 0.1.37). A quiet sound is raised by all of it; from the level (200 - @percent) % up, less and
+ * less, so that the loudest one ends at full scale instead of being cut.
+ */
+void pcm_louder(int16_t *pcm, size_t n, int percent);

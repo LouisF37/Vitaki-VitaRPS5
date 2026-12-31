@@ -9,6 +9,7 @@
 
 #include <psp2/net/netctl.h>
 
+#include "app_paths.h"
 #include "auto_test_run.h"
 #include "context.h"
 #include "latency_policy.h"
@@ -21,7 +22,13 @@
 #include "ui/ui_theme.h"
 #include "ui/ui_toast.h"
 
-typedef enum { NOTICE_NONE = 0, NOTICE_STOPPED, NOTICE_TEST, NOTICE_WEAK_WIFI } Notice;
+typedef enum {
+  NOTICE_NONE = 0,
+  NOTICE_STOPPED,
+  NOTICE_TEST,
+  NOTICE_WEAK_WIFI,
+  NOTICE_DELETE
+} Notice;
 
 static UiPopup s_popup;
 static Notice s_which = NOTICE_NONE;
@@ -42,6 +49,8 @@ static char s_keep_label[24], s_lower_label[24];
 static uint32_t s_lower_kbps = 0;
 static bool s_weak_kept = false; /* the player kept his bitrate once: not asked again */
 static bool s_weak_answered = false;
+
+static SessionRecord s_to_delete;
 
 static void open_stopped(void) {
   char names[140], body[320];
@@ -193,6 +202,25 @@ bool ui_home_notice_take_connect(void) {
   return answered;
 }
 
+void ui_home_notice_delete_session(const SessionRecord *s, const char *when) {
+  s_to_delete = *s;
+  char body[160];
+  snprintf(body, sizeof(body),
+           "%s, %d min. It leaves this page and its averages. Its log file stays.", when,
+           s->minutes);
+  ui_popup_open(&s_popup, &(UiPopupSpec){
+                              .size = UI_POPUP_SIZE_FIT,
+                              .title = "Delete this session?",
+                              .body = body,
+                              .long_body = true,
+                              .buttons = {"Keep", "Delete"},
+                              .button_count = 2,
+                              .default_focus = 0,
+                              .cancel_button = 0,
+                          });
+  s_which = NOTICE_DELETE;
+}
+
 bool ui_home_notice_open(void) {
   return ui_popup_is_open(&s_popup);
 }
@@ -213,6 +241,10 @@ void ui_home_notice_input(const UiInput *in) {
     if (!s_weak_kept)
       context.stream.held_kbps = s_lower_kbps;
     s_weak_answered = true;
+  } else if (s_which == NOTICE_DELETE && !cancel && s_popup.activated == 1) {
+    const bool gone = session_history_remove(VITAPLAY_SESSIONS_FILE, &s_to_delete);
+    ui_toast_show(gone ? "Session deleted" : "The session could not be deleted",
+                  gone ? UI_TOAST_OK : UI_TOAST_PLAIN);
   } else if (s_which == NOTICE_TEST && !cancel) {
     const bool on = s_popup.activated == 1;
     auto_test_option_set(s_option, on);

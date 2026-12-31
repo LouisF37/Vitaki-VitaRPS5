@@ -158,6 +158,7 @@
  * resets to 0 on every successful recv, so isolated errors minutes apart
  * still can't accumulate toward either threshold. */
 #define TAKION_RECV_TRANSIENT_RETRY_DELAY_MS 5
+#define TAKION_WAIT_REMAKE_MS 1000 // light_wait: the wait is made again after this long without a packet
 #define TAKION_RECV_TRANSIENT_MAX_CONSECUTIVE 400
 #define TAKION_RECV_TRANSIENT_MIN_PERSIST_MS 1500
 #define TAKION_RECV_TRANSIENT_LOG_INTERVAL_MS 1000
@@ -378,6 +379,8 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_connect(ChiakiTakion *takion, Chiaki
 	takion->postponed_packets_count = 0;
 	takion->enable_dualsense = info->enable_dualsense;
 	takion->light_receive = info->light_receive;
+	takion->light_wait = info->light_wait;
+	takion->wait = (ChiakiStopPipeWait)CHIAKI_STOP_PIPE_WAIT_CLOSED;
 	takion->fast_resend = info->fast_resend;
 	takion->repeats_acked = 0;
 
@@ -1759,6 +1762,12 @@ static void *takion_thread_func(void *user)
 		takion->cb(&event, takion->cb_user);
 	}
 
+	if(takion->light_wait)
+	{
+		ChiakiErrorCode wait_err = chiaki_stop_pipe_wait_open(&takion->wait, &takion->stop_pipe, takion->sock);
+		CHIAKI_LOGI(takion->log, "PIPE/WAIT kept open: %s", chiaki_error_string(wait_err));
+	}
+
 	bool crypt_available = takion->gkcrypt_remote ? true : false;
 	uint8_t recvbuf[TAKION_RECV_BUF_SIZE];
 	ChiakiErrorCode err;
@@ -1992,6 +2001,7 @@ beach:
 	// a closed/recycled one. This also covers callers that don't own the fd
 	// (close_socket == false, e.g. Senkusha's MTU probe -- see senkusha.c) by
 	// stopping their sends without touching a socket this instance doesn't own.
+	chiaki_stop_pipe_wait_close(&takion->wait);
 	chiaki_socket_t sock = takion->sock;
 	takion->sock = CHIAKI_INVALID_SOCKET;
 	if(takion->close_socket && !CHIAKI_SOCKET_IS_INVALID(sock))
@@ -2081,11 +2091,42 @@ static ChiakiErrorCode takion_recv_transient_backoff(ChiakiStopPipe *stop_pipe, 
 	return CHIAKI_ERR_SUCCESS;
 }
 
+/**
+ * Waits for a packet or a stop: on the wait that is open, or with select().
+ *
+ * After a second without anything the wait is made again, as select() makes its own at each call: whatever
+ * happened to it meanwhile (the console slept) lasts a second at most. One that cannot be made, or that
+ * answers with an error, is given up for the rest of the connection.
+ */
+static ChiakiErrorCode takion_wait(ChiakiTakion *takion, uint64_t timeout_ms)
+{
+	while(chiaki_stop_pipe_wait_is_open(&takion->wait))
+	{
+		uint64_t slice_ms = timeout_ms < TAKION_WAIT_REMAKE_MS ? timeout_ms : TAKION_WAIT_REMAKE_MS;
+		ChiakiErrorCode err = chiaki_stop_pipe_wait(&takion->wait, slice_ms);
+		if(err == CHIAKI_ERR_SUCCESS || err == CHIAKI_ERR_CANCELED)
+			return err;
+		if(err == CHIAKI_ERR_TIMEOUT)
+		{
+			if(timeout_ms != UINT64_MAX)
+				timeout_ms -= slice_ms;
+			if(timeout_ms == 0)
+				return CHIAKI_ERR_TIMEOUT;
+		}
+		chiaki_stop_pipe_wait_close(&takion->wait);
+		if(err == CHIAKI_ERR_TIMEOUT)
+			err = chiaki_stop_pipe_wait_open(&takion->wait, &takion->stop_pipe, takion->sock);
+		if(err != CHIAKI_ERR_SUCCESS)
+			CHIAKI_LOGW(takion->log, "PIPE/WAIT given up (%s): back to select()", chiaki_error_string(err));
+	}
+	return chiaki_stop_pipe_select_single(&takion->stop_pipe, takion->sock, false, timeout_ms);
+}
+
 static ChiakiErrorCode takion_recv(ChiakiTakion *takion, uint8_t *buf, size_t *buf_size, uint64_t timeout_ms)
 {
 	while(true)
 	{
-		ChiakiErrorCode err = chiaki_stop_pipe_select_single(&takion->stop_pipe, takion->sock, false, timeout_ms);
+		ChiakiErrorCode err = takion_wait(takion, timeout_ms);
 		if(err == CHIAKI_ERR_TIMEOUT || err == CHIAKI_ERR_CANCELED)
 			return err;
 		if(err == CHIAKI_ERR_NETWORK_TRANSIENT)

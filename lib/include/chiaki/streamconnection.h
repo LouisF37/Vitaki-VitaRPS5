@@ -278,6 +278,11 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_prepare_restart(ChiakiStr
  */
 CHIAKI_EXPORT ChiakiStreamConnectionDisconnectDelivery chiaki_stream_connection_disconnect_delivery(ChiakiStreamConnection *stream_connection);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_request_idr(ChiakiStreamConnection *stream_connection);
+/**
+ * VitaPlay 0.1.37, CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE: the answer to the stream info once more, in the
+ * middle of a stream. Nobody is known to have tried it. Any thread.
+ */
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_declare_again(ChiakiStreamConnection *stream_connection);
 
 CHIAKI_EXPORT ChiakiErrorCode stream_connection_send_corrupt_frame(ChiakiStreamConnection *stream_connection, ChiakiSeqNum16 start, ChiakiSeqNum16 end);
 CHIAKI_EXPORT void chiaki_stream_connection_report_drop(ChiakiStreamConnection *stream_connection, uint32_t dropped_packets);

@@ -35,6 +35,8 @@ enum {
   HOST_START_RECONNECT,     /* recovery or another resync */
   HOST_START_LATE_LINK,     /* 0.1.35: the picture was too late, at a lower bitrate */
   HOST_START_BITRATE,       /* 0.1.35: the player chose a bitrate in the stream menu */
+  HOST_START_NO_PICTURE,    /* 0.1.37: no picture came any more (stream_watch.h) */
+  HOST_START_TRIAL,         /* 0.1.37: a trial with the PS5 was given up (console_trial.h) */
 };
 
 /* host_request_stream_resync() with the cause the next stream records (HOST_START_*). */

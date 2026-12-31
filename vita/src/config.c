@@ -114,6 +114,18 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->sound_reserve = false;
   cfg->known_network = false;
   cfg->bitrate_25 = false;
+  /* VitaPlay 0.1.37 (streaming.md 22). */
+  cfg->light_wait = false;
+  cfg->foretold_decode = false;
+  cfg->paced_input = false;
+  cfg->console_trial = CHIAKI_CONSOLE_TRIAL_NONE;
+  cfg->split_picture = false;
+  cfg->light_statistics = false;
+  cfg->picture_watch = false;
+  cfg->wifi_bitrates = false;
+  memset(&cfg->wifi_bitrate_table, 0, sizeof(cfg->wifi_bitrate_table));
+  cfg->stick_dead_zone = 0;
+  cfg->sound_volume = 100;
   cfg->log_game[0] = '\0';
   cfg->connect_at_launch = false;
   memset(cfg->last_console_mac, 0, sizeof(cfg->last_console_mac));
@@ -599,6 +611,20 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
   datum = toml_int_in(settings, "auto_test");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < AUTO_TEST_OPTION_COUNT)
     cfg->auto_test = (int)datum.u.i;
+  datum = toml_int_in(settings, "console_trial");
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < CHIAKI_CONSOLE_TRIAL_COUNT)
+    cfg->console_trial = (int)datum.u.i;
+  datum = toml_int_in(settings, "stick_dead_zone");
+  if (datum.ok && datum.u.i > 0 && datum.u.i <= STICK_DEAD_ZONE_MAX)
+    cfg->stick_dead_zone = (int)(datum.u.i / STICK_DEAD_ZONE_STEP * STICK_DEAD_ZONE_STEP);
+  datum = toml_int_in(settings, "sound_volume");
+  if (datum.ok && (datum.u.i == 125 || datum.u.i == 150))
+    cfg->sound_volume = (int)datum.u.i;
+  datum = toml_string_in(settings, "wifi_bitrate_table");
+  if (datum.ok) {
+    wifi_bitrates_parse(&cfg->wifi_bitrate_table, datum.u.s);
+    free(datum.u.s);
+  }
   datum = toml_string_in(settings, "log_game");
   if (datum.ok) {
     config_set_log_game(cfg, datum.u.s);
@@ -730,6 +756,13 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"sound_reserve", false, &cfg->sound_reserve},
       {"known_network", false, &cfg->known_network},
       {"bitrate_25", false, &cfg->bitrate_25},
+      {"foretold_decode", false, &cfg->foretold_decode},
+      {"light_wait", false, &cfg->light_wait},
+      {"paced_input", false, &cfg->paced_input},
+      {"light_statistics", false, &cfg->light_statistics},
+      {"split_picture", false, &cfg->split_picture},
+      {"picture_watch", false, &cfg->picture_watch},
+      {"wifi_bitrates", false, &cfg->wifi_bitrates},
       {"connect_at_launch", false, &cfg->connect_at_launch},
       {"show_button_hints", true, &cfg->show_button_hints},
       {"background_animation", true, &cfg->background_animation},
@@ -1152,6 +1185,13 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"sound_reserve", cfg->sound_reserve},
       {"known_network", cfg->known_network},
       {"bitrate_25", cfg->bitrate_25},
+      {"foretold_decode", cfg->foretold_decode},
+      {"light_wait", cfg->light_wait},
+      {"paced_input", cfg->paced_input},
+      {"light_statistics", cfg->light_statistics},
+      {"split_picture", cfg->split_picture},
+      {"picture_watch", cfg->picture_watch},
+      {"wifi_bitrates", cfg->wifi_bitrates},
       {"connect_at_launch", cfg->connect_at_launch},
       {"show_button_hints", cfg->show_button_hints},
       {"background_animation", cfg->background_animation},
@@ -1175,6 +1215,15 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       fprintf(fp, "speed = %d\n", cfg->speed);
     if (cfg->auto_test)
       fprintf(fp, "auto_test = %d\n", cfg->auto_test);
+    if (cfg->console_trial)
+      fprintf(fp, "console_trial = %d\n", cfg->console_trial);
+    if (cfg->stick_dead_zone)
+      fprintf(fp, "stick_dead_zone = %d\n", cfg->stick_dead_zone);
+    if (cfg->sound_volume != 100)
+      fprintf(fp, "sound_volume = %d\n", cfg->sound_volume);
+    char table[WIFI_BITRATES_TEXT];
+    if (wifi_bitrates_format(&cfg->wifi_bitrate_table, table, sizeof(table)))
+      fprintf(fp, "wifi_bitrate_table = \"%s\"\n", table);
     if (cfg->log_game[0])
       toml_write_string(fp, "log_game", cfg->log_game);
     if (cfg->update_checked_day > 0)

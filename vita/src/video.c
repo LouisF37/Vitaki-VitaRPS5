@@ -23,10 +23,12 @@
 #include "press_meter.h"
 #include "repeat_detect.h"
 #include "sps_probe.h"
+#include "split_picture.h"
 #include "sps_rewrite.h"
 #include "stream_keyboard.h"
 #include "test_options.h"
 #include "decode_ring.h"
+#include "decode_foretell.h"
 #include "direct_panels.h"
 #include "late_draw.h"
 #include "low_delay_stub.h"
@@ -134,20 +136,27 @@ static uint64_t t12_restep_backoff_until_us = 0;
 #define T12_MAX_AHEAD 3u
 /* VitaPlay 0.1.32, Faster display (docs/design/streaming.md 18.2). decode_unlocked: this decode
  * runs without `mtx`, so the UI thread never waits for the decoder; its texture is then nobody
- * else's (decode_frame_now()). In that case the decoder is also given FEED_WAIT_US to finish the
- * picture while it is fed, and wakes this thread as soon as it is ready, instead of being asked
- * every T12_POLL_US (internal_feed()). fast_waits: feeds that waited; fast_woken: the picture was
- * there right after; fast_early: it was not (the signal was an older picture's, or the time ran
- * out), and the reads went on as without the option. fast_wait_off: the decoder refused, or more
- * than half of the first FEED_TRY feeds brought nothing: no more waits in this stream. Decode
- * thread only. */
-#define FEED_WAIT_US 12500
-#define FEED_TRY 240u
-#define AVCDEC_WAIT_RAN_OUT 0x80028005u
-static bool fast_wait_off = false;
+ * else's (decode_frame_now()). Decode thread only. */
 static bool decode_unlocked = false;
 static uint32_t fast_unlocked = 0, fast_locked = 0; /* decodes without and with `mtx` */
-static uint32_t fast_waits = 0, fast_woken = 0, fast_early = 0;
+/* VitaPlay 0.1.37, Foretold decoder time (docs/design/streaming.md 22.2): when the two-step decoder
+ * is asked first. foretold_waits: pictures whose first question waited for the foretold time.
+ * Decode thread only. */
+static DecodeForetell foretell;
+static uint32_t foretold_waits = 0;
+/* VitaPlay 0.1.37, the "Split picture" trial (docs/design/streaming.md 22.5): each picture made of
+ * several slices goes to the two-step decoder in two calls, cut between two slices, for
+ * SPLIT_TRIAL_US. The question is whether the decoder goes on with a picture it was given a part
+ * of. For the first SPLIT_HALF_TRIES it is asked for a picture between the two calls: one that
+ * comes with half of its slices means that every call closes the picture. Decode thread only. */
+#define SPLIT_TRIAL_US 60000000ull
+#define SPLIT_HALF_TRIES 5u
+#define SPLIT_HALF_WAIT_US 14000u
+#define SPLIT_LOG_MAX 20u
+static uint64_t split_began_us = 0;
+static bool split_over = false;
+static uint32_t split_fed = 0, split_single = 0, split_half_came = 0, split_refused_first = 0,
+                split_refused_second = 0, split_pictures = 0;
 /* Reference count the stream's SPS is rewritten down to, or 0 for "never rewrite" (540p, and any
  * session whose decoder holds as many references as the stream declares). Same threading as
  * decoder_internal. */
@@ -1028,8 +1037,15 @@ static void record_decode_queue_depth_locked(uint32_t new_depth, uint64_t now_us
  * the top of this file) so its window-close block can reference decode_q_mtx /
  * decode_q_occ_* without a forward-declaration. Only caller is decode_frame_now(),
  * further below, so this move is purely a declaration-order fix. */
+static volatile uint32_t pictures_in = 0; /* written by the decode thread only */
+
+uint32_t vita_video_pictures_in(void) {
+  return pictures_in;
+}
+
 static void record_incoming_frame_sample(void) {
   uint64_t now_us = sceKernelGetSystemTimeWide();
+  pictures_in++;
   if (context.stream.fps_window_start_us == 0)
     context.stream.fps_window_start_us = now_us;
 
@@ -1797,7 +1813,7 @@ static void log_internal_call_failed(const char *call, int ret, uint32_t frame_s
 /* Pulls the ready picture out of the Internal decoder into array_picture (the output pointer is
  * already set by the caller). Follows VitaIPTV tsplayer.c decode_internal: the work-picture array
  * is zeroed and passed along. numOfOutput stays 0 while the decoder has nothing ready yet; the
- * answer comes at once, whatever the last argument says (internal_feed()). */
+ * answer comes at once, whatever the last argument says. */
 static int internal_get_picture(uint32_t frame_seq) {
   static SceAvcdecPicture work_pic;
   static SceAvcdecPicture *work_pp[1];
@@ -1845,58 +1861,78 @@ static int internal_collect(uint32_t frame_seq) {
   return 0;
 }
 
-/* T12, one more read while the picture is not there. Under `mtx`: release it, sleep T12_POLL_US so
+/* T12, one more read while the picture is not there. Under `mtx`: release it, sleep @wait_us so
  * that the UI thread can claim and draw, take it back and set the output pointer again, as the UI
  * may have swapped frame_texture meanwhile. With Faster display the lock is not held. */
-static int t12_read_again(uint32_t frame_seq) {
+static int t12_read_again(uint32_t frame_seq, uint32_t wait_us) {
   t12_polls++;
   if (decode_unlocked) {
-    sceKernelDelayThread(T12_POLL_US);
+    sceKernelDelayThread(wait_us);
     return internal_collect(frame_seq);
   }
   chiaki_mutex_unlock(&mtx);
-  sceKernelDelayThread(T12_POLL_US);
+  sceKernelDelayThread(wait_us);
   chiaki_mutex_lock(&mtx);
   picture.frame.pPicture[0] = vita2d_texture_get_datap(frame_texture);
   return internal_collect(frame_seq);
 }
 
-/* The access unit goes in. What every homebrew takes for a state, the last argument, is a time to
- * wait in microseconds: with 0 the call returns at once; with a real one it sleeps until the
- * decoder says that a picture is ready. Only the lock-free decodes of Faster display wait (nobody
- * may be kept out of `mtx` for 10 ms), and never while other frames wait: the decoder then takes
- * the next one while it works. @waited: this call did. VitaPlay 0.1.35; 0.1.32 gave the time to the
- * call that takes the picture out, which ignores it. */
-static int internal_feed(SceAvcdecAu *a, uint32_t frame_seq, bool *waited) {
-  *waited = decode_unlocked && t12_active && !fast_wait_off && decode_q_depth_pub <= 1;
-  if (!*waited)
-    return sceAvcdecDecodeAuInternal(decoder, a, &internal_pic_state);
-  SceInt32 wait = FEED_WAIT_US;
-  const int r = sceAvcdecDecodeAuInternal(decoder, a, &wait);
-  fast_waits++;
-  if ((unsigned int)r == AVCDEC_WAIT_RAN_OUT)
-    return 0; /* the frame is in, its picture not out yet */
-  if (r < 0 && (unsigned int)r != AVCDEC_ERROR_ES_BUFFER_FULL &&
-      (unsigned int)r != AVCDEC_ERROR_INVALID_STREAM) {
-    fast_wait_off = true;
-    LOGW("DECODE/FAST the decoder refused to wait (0x%08x, frame %u): asked again as usual",
-         (unsigned int)r, frame_seq);
-    return sceAvcdecDecodeAuInternal(decoder, a, &internal_pic_state);
-  }
-  return r;
+/* The trial is over, or was stopped: the pictures drawn from the last ones may be damaged. */
+static void split_end(uint32_t frame_seq) {
+  split_over = true;
+  internal_resync_wanted = true;
+  LOGW(
+      "DECODE/SPLIT totals frame=%u split=%u single_slice=%u half_came_alone=%u/%u "
+      "refused_first=%u refused_second=%u pictures=%u",
+      frame_seq, split_fed, split_single, split_half_came,
+      split_fed < SPLIT_HALF_TRIES ? split_fed : SPLIT_HALF_TRIES, split_refused_first,
+      split_refused_second, split_pictures);
 }
 
-/* Whether the picture was there right after a feed that waited for it. */
-static void internal_feed_judge(bool there) {
-  if (there)
-    fast_woken++;
-  else
-    fast_early++;
-  if (fast_waits == FEED_TRY && fast_woken < FEED_TRY / 2) {
-    fast_wait_off = true;
-    LOGW("DECODE/FAST the picture is seldom there after a wait (%u of %u): asked again as usual",
-         fast_woken, fast_waits);
+/* Gives the decoder the first part of the picture @a, when the trial is on and the picture can be
+ * cut; @rest is then what is left to give. */
+static bool split_feed_first(const SceAvcdecAu *a, SceAvcdecAu *rest, uint32_t frame_seq) {
+  if (split_over || !t12_active || (!context.config.split_picture && split_fed == 0))
+    return false;
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  if (split_fed > 0 &&
+      (!context.config.split_picture || now_us - split_began_us > SPLIT_TRIAL_US)) {
+    split_end(frame_seq);
+    /* The switch goes off by itself: the next game is not another trial. */
+    context.config.split_picture = false;
+    context.config_persist_pending = true;
+    return false;
   }
+  uint32_t slices = 0;
+  const size_t cut = split_picture_at(a->es.pBuf, a->es.size, &slices);
+  if (cut == 0) {
+    split_single++;
+    return false;
+  }
+  SceAvcdecAu first = *a;
+  first.es.size = (SceUInt32)cut;
+  const int r = sceAvcdecDecodeAuInternal(decoder, &first, &internal_pic_state);
+  if (r < 0 && (unsigned int)r != AVCDEC_ERROR_INVALID_STREAM) {
+    /* Nothing went in: the whole picture goes in as usual. */
+    split_refused_first++;
+    return false;
+  }
+  if (split_fed == 0)
+    split_began_us = now_us;
+  split_fed++;
+  bool came = false;
+  if (split_fed <= SPLIT_HALF_TRIES) {
+    came = t12_read_again(frame_seq, SPLIT_HALF_WAIT_US) >= 0 && array_picture.numOfOutput == 1;
+    split_half_came += came ? 1 : 0;
+  }
+  if (split_fed <= SPLIT_LOG_MAX)
+    LOGD("DECODE/SPLIT frame=%u bytes=%u+%u slices=%u first=0x%08x asked_between=%d came=%d",
+         frame_seq, (unsigned)cut, (unsigned)(a->es.size - cut), slices, (unsigned)r,
+         split_fed <= SPLIT_HALF_TRIES ? 1 : 0, came ? 1 : 0);
+  *rest = *a;
+  rest->es.pBuf = (void *)((uint8_t *)a->es.pBuf + cut);
+  rest->es.size = (SceUInt32)(a->es.size - cut);
+  return true;
 }
 
 /* The Internal replacement for the single sceAvcdecDecode call: feed the access unit, then take
@@ -1906,9 +1942,18 @@ static void internal_feed_judge(bool there) {
  * output texture). An "invalid stream" answer is counted as fed: it is seen on device for units
  * that decoded fine. */
 static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
-  bool pulled = false, waited = false;
-  const uint64_t feed_us = sceKernelGetProcessTimeWide();
-  int ra = internal_feed(a, frame_seq, &waited);
+  bool pulled = false;
+  const uint32_t bytes = a->es.size;
+  SceAvcdecAu rest;
+  const bool split = split_feed_first(a, &rest, frame_seq);
+  if (split)
+    a = &rest;
+  int ra = sceAvcdecDecodeAuInternal(decoder, a, &internal_pic_state);
+  if (split && ra < 0) {
+    split_refused_second++;
+    if (split_fed <= SPLIT_LOG_MAX)
+      LOGW("DECODE/SPLIT frame=%u second part refused 0x%08x", frame_seq, (unsigned)ra);
+  }
   if ((unsigned int)ra == AVCDEC_ERROR_ES_BUFFER_FULL) {
     SceAvcdecAu empty = *a;
     empty.es.pBuf = NULL;
@@ -1929,8 +1974,6 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
   if (pulled)
     return 0;
   int rc = internal_collect(frame_seq);
-  if (waited)
-    internal_feed_judge(rc >= 0 && array_picture.numOfOutput == 1);
   if (!t12_active || rc < 0)
     return rc;
   if (array_picture.numOfOutput == 1) {
@@ -1951,7 +1994,7 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
       const uint64_t waited_us = sceKernelGetProcessTimeWide() - at_us;
       if (waited_us >= T12_POLL_MAX_US || decode_q_depth_pub > 1)
         break;
-      int rr = t12_read_again(frame_seq);
+      int rr = t12_read_again(frame_seq, T12_POLL_US);
       if (rr < 0)
         return rr;
       if (array_picture.numOfOutput == 1) {
@@ -1977,8 +2020,18 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
   /* VitaPlay beta 1, T12 (VitaMoon 1.7.0-beta.3): the picture is usually ready about 11 ms after
    * the feed; read again (t12_read_again()) until it is, up to T12_POLL_MAX_US after the feed,
    * instead of leaving it inside until the next frame. Stop early when T12_QUEUE_STOP frames wait
-   * and the decoder holds fewer than T12_MAX_AHEAD, so it never runs far ahead after a freeze. */
-  const uint64_t fed_us = waited ? feed_us : sceKernelGetProcessTimeWide();
+   * and the decoder holds fewer than T12_MAX_AHEAD, so it never runs far ahead after a freeze.
+   * VitaPlay 0.1.37, Foretold decoder time: the first read comes a little before the picture can
+   * be there. Not while other frames wait: the rule above must be able to stop early. */
+  const uint64_t fed_us = sceKernelGetProcessTimeWide();
+  uint32_t wait_us = T12_POLL_US;
+  if (context.config.foretold_decode && decode_q_depth_pub <= 1) {
+    const uint32_t first_us = decode_foretell_first_us(&foretell, bytes);
+    if (first_us > T12_POLL_US && first_us < T12_POLL_MAX_US) {
+      wait_us = first_us;
+      foretold_waits++;
+    }
+  }
   for (;;) {
     const uint64_t waited_us = sceKernelGetProcessTimeWide() - fed_us;
     if (waited_us >= T12_POLL_MAX_US) {
@@ -1991,11 +2044,14 @@ static int decode_internal(SceAvcdecAu *a, uint32_t frame_seq) {
       t12_stopped++;
       break;
     }
-    rc = t12_read_again(frame_seq);
+    rc = t12_read_again(frame_seq, wait_us);
+    wait_us = T12_POLL_US;
     if (rc < 0)
       return rc;
     if (array_picture.numOfOutput == 1) {
       t12_polled++;
+      split_pictures += split ? 1 : 0;
+      decode_foretell_note(&foretell, bytes, (uint32_t)(sceKernelGetProcessTimeWide() - fed_us));
       break;
     }
   }
@@ -3631,8 +3687,15 @@ bool vita_video_late_draw_pass(void) {
     if (!direct_pass)
       direct_refused = true; /* a panel that cannot be copied: draw everything, as usual */
   }
-  const uint32_t margin_us = direct_pass ? DIRECT_MARGIN_US : vita_video_draw_margin_us();
-  const uint32_t last_call_us = direct_pass ? DIRECT_LAST_CALL_US : late_last_call_us();
+  /* VitaPlay 0.1.37 (streaming.md 22.6): with the stream menu open a drawing takes most of a
+   * refresh at 111 MHz. */
+  const bool whole = !direct_pass && vitavideo_overlay_menu_open();
+  const uint32_t margin_us = whole         ? VBLANK_P_US
+                             : direct_pass ? DIRECT_MARGIN_US
+                                           : vita_video_draw_margin_us();
+  const uint32_t last_call_us = whole         ? late_draw_whole_last_call_us(&late)
+                                : direct_pass ? DIRECT_LAST_CALL_US
+                                              : late_last_call_us();
   const uint64_t claim_at = late_t0_us + VBLANK_P_US - margin_us;
   const uint64_t last_call = late_t0_us + VBLANK_P_US - last_call_us;
   uint64_t now = sceKernelGetProcessTimeWide();
@@ -3779,8 +3842,13 @@ bool vita_h264_start(void) {
   memset(first_packet_ring_ms, 0, sizeof(first_packet_ring_ms));
   t12_at_once = t12_polled = t12_none = t12_stopped = t12_polls = 0;
   t12_resteps = t12_restep_none = t12_restep_logged = 0;
-  decode_unlocked = fast_wait_off = false;
-  fast_unlocked = fast_locked = fast_waits = fast_woken = fast_early = 0;
+  decode_unlocked = false;
+  fast_unlocked = fast_locked = 0;
+  decode_foretell_reset(&foretell);
+  foretold_waits = 0;
+  split_over = false;
+  split_fed = split_single = split_half_came = split_refused_first = split_refused_second =
+      split_pictures = 0;
   t12_restep_backoff_until_us = 0;
   lowest_vcount = 0;
   lowest_draws = 0;
@@ -3927,13 +3995,13 @@ void vita_h264_stop() {
   if (t12_active)
     LOGD(
         "DECODE/T12 totals at_once=%u polled=%u none=%u stopped=%u polls=%u caught_up=%u "
-        "catchup_none=%u",
-        t12_at_once, t12_polled, t12_none, t12_stopped, t12_polls, t12_resteps, t12_restep_none);
+        "catchup_none=%u foretold=%u",
+        t12_at_once, t12_polled, t12_none, t12_stopped, t12_polls, t12_resteps, t12_restep_none,
+        foretold_waits);
+  if (split_fed > 0 && !split_over)
+    split_end(0);
   if (fast_unlocked > 0)
-    LOGD(
-        "DISPLAY/FAST totals decodes_unlocked=%u decodes_locked=%u waits=%u woken=%u "
-        "woken_early=%u wait_off=%d",
-        fast_unlocked, fast_locked, fast_waits, fast_woken, fast_early, fast_wait_off ? 1 : 0);
+    LOGD("DISPLAY/FAST totals decodes_unlocked=%u decodes_locked=%u", fast_unlocked, fast_locked);
   LOGD(
       "DISPLAY/MODE totals mode=%d smooth_queued=%u smooth_skipped=%u catchup_drops=%u "
       "first_packet_misses=%u late_draw_passes=%u late_draw_empty=%u repeats_skipped=%u "

@@ -239,6 +239,7 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_run(ChiakiStreamConnectio
 	takion_info.enable_dualsense = session->connect_info.enable_dualsense;
 	takion_info.protocol_version = chiaki_target_is_ps5(session->target) ? 12 : 9;
 	takion_info.light_receive = session->light_receive;
+	takion_info.light_wait = session->light_wait;
 	takion_info.fast_resend = session->fast_message_resend;
 
 	takion_info.cb = stream_connection_takion_cb;
@@ -1257,9 +1258,14 @@ static ChiakiErrorCode stream_connection_send_big(ChiakiStreamConnection *stream
 
 	launch_spec.width = session->connect_info.video_profile.width;
 	launch_spec.height = session->connect_info.video_profile.height;
-	launch_spec.max_fps = session->connect_info.video_profile.max_fps;
+	launch_spec.max_fps = chiaki_session_asked_fps(session);
 	launch_spec.codec = session->connect_info.video_profile.codec;
-	launch_spec.bw_kbps_sent = session->connect_info.video_profile.bitrate;
+	launch_spec.bw_kbps_sent = chiaki_session_asked_kbps(session);
+	launch_spec.official_settings = session->console_trial == CHIAKI_CONSOLE_TRIAL_OFFICIAL_SETTINGS
+		&& chiaki_target_is_ps5(session->target);
+	if(session->console_trial != CHIAKI_CONSOLE_TRIAL_NONE)
+		CHIAKI_LOGI(stream_connection->log, "TRIAL/ASK trial=%d fps=%u kbps=%u official=%d", session->console_trial,
+				launch_spec.max_fps, launch_spec.bw_kbps_sent, launch_spec.official_settings ? 1 : 0);
 
 	union
 	{
@@ -1440,8 +1446,16 @@ static ChiakiErrorCode stream_connection_send_streaminfo_ack(ChiakiStreamConnect
 	tkproto_TakionMessage msg;
 	memset(&msg, 0, sizeof(msg));
 	msg.type = tkproto_TakionMessage_PayloadType_STREAMINFOACK;
+	const ChiakiSession *session = stream_connection->session;
+	if(session->console_trial == CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE && chiaki_target_is_ps5(session->target))
+	{
+		msg.has_stream_info_ack_payload = true;
+		msg.stream_info_ack_payload.has_bandwidth = true;
+		msg.stream_info_ack_payload.bandwidth = session->connect_info.video_profile.bitrate;
+		CHIAKI_LOGI(stream_connection->log, "TRIAL/DECLARE kbps=%u", session->connect_info.video_profile.bitrate);
+	}
 
-	uint8_t buf[3];
+	uint8_t buf[32];
 	size_t buf_size;
 
 	pb_ostream_t stream = pb_ostream_from_buffer(buf, sizeof(buf));
@@ -1454,6 +1468,11 @@ static ChiakiErrorCode stream_connection_send_streaminfo_ack(ChiakiStreamConnect
 
 	buf_size = stream.bytes_written;
 	return chiaki_takion_send_message_data(&stream_connection->takion, 1, 9, buf, buf_size, NULL);
+}
+
+CHIAKI_EXPORT ChiakiErrorCode chiaki_stream_connection_declare_again(ChiakiStreamConnection *stream_connection)
+{
+	return stream_connection_send_streaminfo_ack(stream_connection);
 }
 
 static ChiakiErrorCode stream_connection_send_disconnect(ChiakiStreamConnection *stream_connection)

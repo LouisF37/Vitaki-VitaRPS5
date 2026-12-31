@@ -723,6 +723,16 @@ static void test_new_switches_default_off_and_survive_save(void) {
   /* VitaPlay 0.1.35: the same. */
   assert(!cfg.late_guard && !cfg.keep_pieces && !cfg.sound_reserve && !cfg.known_network);
   assert(!cfg.bitrate_25 && cfg.log_game[0] == '\0');
+  /* VitaPlay 0.1.37: the same. */
+  assert(!cfg.light_wait && !cfg.foretold_decode && !cfg.paced_input && !cfg.light_statistics);
+  assert(!cfg.split_picture && !cfg.picture_watch && !cfg.wifi_bitrates && cfg.console_trial == 0);
+  assert(cfg.stick_dead_zone == 0 && cfg.sound_volume == 100 && cfg.wifi_bitrate_table.count == 0);
+  cfg.light_wait = cfg.foretold_decode = cfg.paced_input = cfg.light_statistics = true;
+  cfg.split_picture = cfg.picture_watch = cfg.wifi_bitrates = true;
+  cfg.console_trial = CHIAKI_CONSOLE_TRIAL_DUALSENSE;
+  cfg.stick_dead_zone = 10;
+  cfg.sound_volume = 150;
+  wifi_bitrates_begin(&cfg.wifi_bitrate_table, 0xabcdef01u, 5, VITA_AWAY_BITRATE_AUTO);
   cfg.late_guard = cfg.keep_pieces = cfg.sound_reserve = cfg.known_network = true;
   config_set_log_game(&cfg, "A \"made-up\" game|2");
   cfg.auto_draw_margin = cfg.direct_display = cfg.picture_thread = cfg.low_delay_decoder = true;
@@ -758,6 +768,12 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(again.patient_key_request && again.early_damage_report && again.damage_report_only);
   assert(again.fast_message_resend);
   assert(again.late_guard && again.keep_pieces && again.sound_reserve && again.known_network);
+  assert(again.light_wait && again.foretold_decode && again.paced_input && again.light_statistics);
+  assert(again.split_picture && again.picture_watch && again.wifi_bitrates);
+  assert(again.console_trial == CHIAKI_CONSOLE_TRIAL_DUALSENSE && again.stick_dead_zone == 10);
+  assert(again.sound_volume == 150 && again.wifi_bitrate_table.count == 1);
+  assert(again.wifi_bitrate_table.kept[0].network == 0xabcdef01u);
+  assert(again.wifi_bitrate_table.kept[0].home == 5 && again.wifi_bitrate_table.kept[0].away == -1);
   assert(strstr(again.log_game, "made-up") && !strpbrk(again.log_game, "\"|\\"));
 }
 

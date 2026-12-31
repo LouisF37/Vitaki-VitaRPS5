@@ -8,6 +8,7 @@
 #include "audio_light.h"
 #include "audio_queue.h"
 #include "context.h"
+#include "pcm_convert.h"
 #include "recv_probe.h"
 #include "sound_reserve.h"
 
@@ -288,6 +289,7 @@ static void play_from_reserve(void) {
       sceKernelDelayThread(1000);
       continue;
     }
+    pcm_louder(block, SOUND_OUT_BLOCK * (size_t)channels, context.config.sound_volume);
     const int rest = sceAudioOutGetRestSample(port); /* statistic only */
     const uint64_t start_us = sceKernelGetProcessTimeWide();
     sceAudioOutOutput(port, block);
@@ -374,6 +376,9 @@ static void *audio_thread_func(void *user) {
     for (size_t i = 0; light_packets && i < device_buffer_frames; i++)
       audio_light_decode(&light_packets[i], (int16_t *)(block + i * frame_bytes), frame_size,
                          channels);
+
+    pcm_louder((int16_t *)block, device_buffer_samples * (size_t)channels,
+               context.config.sound_volume);
 
     int rest = sceAudioOutGetRestSample(port);  // statistic only
     uint64_t start_us = sceKernelGetProcessTimeWide();

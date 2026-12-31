@@ -19,6 +19,7 @@
 #include <psp2/kernel/processmgr.h>
 
 #include "context.h"
+#include "console_trial.h"
 #include "host.h"
 #include "host_feedback.h"
 #include "host_input.h"
@@ -151,6 +152,7 @@ UIScreenType ui_screens_connect_host(VitaChiakiHost *host, HostRoute route) {
   context.stream.rp_in_use_polls = 0;
   context.stream.route_retry_pending = false;
   context.stream.pending_start_cause = HOST_START_CONNECT;
+  console_trial_new_game();
 
   if (!(host->type & REGISTERED))
     return UI_SCREEN_TYPE_REGISTER_HOST;
