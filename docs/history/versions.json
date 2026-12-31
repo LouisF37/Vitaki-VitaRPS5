@@ -663,7 +663,7 @@
   "version": "0.1.36",
   "date": "2026-12-30",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "What the processor is busy with",
    "fr": "Ce qui occupe le processeur"
@@ -675,6 +675,28 @@
   "brought": {
    "en": "Everything of 0.1.35, and nothing else to see. The thread that receives the stream no longer asks for a statistic each time it wakes up, nor takes a lock for nothing: 2 to 3 % of the busiest core. The log says once a second how long each task ran.",
    "fr": "Tout ce que contient la 0.1.35, et rien d'autre de visible. La tâche qui reçoit le flux ne demande plus une statistique à chaque réveil et ne prend plus un verrou pour rien : 2 à 3 % du cœur le plus chargé. Le log dit une fois par seconde combien de temps chaque tâche a tourné."
+  },
+  "showed": {
+   "en": "The unknown is found: in a game at 60 pictures and 14 Mbit/s, the app uses 77 % of one core, the PS5's still menu 47, and only 2 to 3 points are left without an owner. The surprise was the log itself: 8.5 points, for a task that never slept. The decoder was asked 19 times for each picture, the buttons read 440 times a second. Far from home, by the direct link: a PS5 in rest mode woken and its picture on the screen in 20 s, the picture in 1.15 s when the PS5 is on and the network test skipped, 18.5 s through PlayStation with Faster connect, 51 without.",
+   "fr": "L'inconnu est trouvé : dans un jeu à 60 images et 14 Mbit/s, l'appli occupe 77 % d'un cœur, le menu immobile de la PS5 47, et seuls 2 à 3 points restent sans responsable. La surprise venait du log lui-même : 8,5 points, pour une tâche qui ne dormait jamais. Le décodeur était interrogé 19 fois par image, les boutons lus 440 fois par seconde. Loin de la maison, par le lien direct : une PS5 en mode repos réveillée et son image à l'écran en 20 s, l'image en 1,15 s quand la PS5 est allumée et le test du réseau sauté, 18,5 s par PlayStation avec Faster connect, 51 sans."
+  }
+ },
+ {
+  "version": "0.1.37",
+  "date": "2026-12-31",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "Less work, and questions to the PS5",
+   "fr": "Moins de travail, et des questions à la PS5"
+  },
+  "why": {
+   "en": "The log of 0.1.36 said at last what each task costs, so what is done for nothing could be named, and tried on two million pictures already recorded before a line was written. On the Vita little delay is left to gain: from the press to the picture, most of the time is now the console's. Other clients ask the PS5 for the stream in ways VitaPlay never tried. What it answers is not known, so each way is a trial, alone, and the game goes on as usual when it refuses. The rest is comfort, and two cases that ended a game: a picture that stops, a screen that dims while connecting.",
+   "fr": "Le log de la 0.1.36 a enfin dit ce que coûte chaque tâche : ce qui est fait pour rien a pu être nommé, et rejoué sur deux millions d'images déjà enregistrées avant d'écrire une ligne. Côté Vita il reste peu de délai à gagner : de l'appui à l'image, l'essentiel du temps est maintenant celui de la console. D'autres clients demandent la partie à la PS5 de façons que VitaPlay n'a jamais essayées. On ne sait pas ce qu'elle répond : chaque façon est donc un essai, seul, et la partie continue comme d'habitude si elle refuse. Le reste est du confort, et deux cas qui arrêtaient une partie : une image qui ne vient plus, un écran qui s'éteint pendant la connexion."
+  },
+  "brought": {
+   "en": "To test, off: four lighter ways to wait for the network, ask the decoder, read the buttons and show the statistics, 15 to 20 points of a core expected in all with the log; PS5 request, with Fast sending, Declared bitrate, Sony's settings and DualSense; Reconnect without picture; Split picture, a trial of one minute. New: a bitrate for each Wi-Fi, a sound up to 150 %, a dead zone for the sticks, a session that can be deleted, the Vita awake while it connects, updates in the player's own folder. Corrected: the log that never slept, the stream menu that made the picture uneven, a wait of Faster display that never worked, PS5 a pixel too far to the left.",
+   "fr": "À tester, désactivés : quatre façons plus légères d'attendre le réseau, d'interroger le décodeur, de lire les boutons et d'afficher les statistiques, 15 à 20 points d'un cœur attendus en tout avec le log ; PS5 request, avec Fast sending, Declared bitrate, Sony's settings et DualSense ; Reconnect without picture ; Split picture, un essai d'une minute. Nouveaux : un débit pour chaque Wi-Fi, un son jusqu'à 150 %, une zone morte pour les sticks, une session qui peut être supprimée, la Vita éveillée pendant la connexion, les mises à jour dans le dossier du joueur. Corrigés : le log qui ne dormait jamais, le menu en jeu qui rendait l'image irrégulière, une attente de Faster display qui n'a jamais marché, PS5 un pixel trop à gauche."
   },
   "showed": {
    "en": "",

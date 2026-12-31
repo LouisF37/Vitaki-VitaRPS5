@@ -1067,7 +1067,7 @@ Three options on Settings > Advanced > Test options, off (or at their usual valu
 ### 18.2 Faster display (`fast_display`)
 
 - **The decode no longer holds the display's lock.** `decode_frame_now()` kept `mtx` for the whole decode, and the UI thread waits for that lock to take its picture: 1.1 to 2.3 ms at the 95th percentile of `snapshot` in the logs. The lock is only needed to hand a picture over. When the decode starts with no unclaimed picture in `frame_texture`, nothing else reads or swaps that texture until this thread says it is ready, so the lock is released during the call. With an unclaimed picture still there (*Smooth* with its spares used up, the other modes at times) or a single texture, the decode keeps it.
-- **The decoder says when its picture is ready** (repaired in 0.1.35, `internal_feed()`). The two-step decoder (11.5) was asked every 0.5 ms. What every homebrew client takes for a state, the last argument of `sceAvcdecDecodeAuInternal()`, is a time to wait in microseconds: with 0 the call returns at once, with a real one it sleeps until the decoder's signal. The feed is given 12.5 ms (`FEED_WAIT_US`), only while the lock is not held and no other frame waits. The signal can be an older picture's and the time can run out: the reads every 0.5 ms go on after it, as without the option. A refusal, or a picture there after less than half of the first 240 waits, ends the waiting for this stream (`DECODE/FAST`). 0.1.32 and 0.1.33 gave the time to the call that takes the picture out, which ignores it: nothing was gained, which is what the test of 0.1.33 said. `DISPLAY/FAST totals` counts the waits, those with their picture (`woken`) and the others (`woken_early`).
+- **The decoder says when its picture is ready: removed in 0.1.37.** The log of 0.1.36 has the answer: of the 240 waits, none found its picture. 22.2 replaces it. What it was (0.1.35, `internal_feed()`): The two-step decoder (11.5) was asked every 0.5 ms. What every homebrew client takes for a state, the last argument of `sceAvcdecDecodeAuInternal()`, is a time to wait in microseconds: with 0 the call returns at once, with a real one it sleeps until the decoder's signal. The feed is given 12.5 ms (`FEED_WAIT_US`), only while the lock is not held and no other frame waits. The signal can be an older picture's and the time can run out: the reads every 0.5 ms go on after it, as without the option. A refusal, or a picture there after less than half of the first 240 waits, ends the waiting for this stream (`DECODE/FAST`). 0.1.32 and 0.1.33 gave the time to the call that takes the picture out, which ignores it: nothing was gained, which is what the test of 0.1.33 said. `DISPLAY/FAST totals` counts the waits, those with their picture (`woken`) and the others (`woken_early`).
 - **The buttons are looked at when the system has just read them** (`ctrl_wake.c`). The Vita reads them once per refresh; the input thread looked every 2 ms. A small thread waits for the next reading (`sceCtrlReadBufferPositive()`) and wakes the input thread, which keeps its own rhythm for the motion sensors.
 - **A press leaves before the sticks** (`buttons_first`, `feedbacksender.c`) when both changed at once, instead of after their encryption and sending.
 
@@ -1308,9 +1308,89 @@ From every log of December 2026: 47 sessions, 11.3 hours, of which 6.2 with the 
 - **The decoder asked every 0.5 ms** (11.5) costs 3 to 13 % of core 1: too wide to judge. *Faster display* of 0.1.33, which did not replace these questions, cost 1.1 % more (0.5 to 1.6, twelve alternations). `decode` with it On and Off will settle it.
 - ***Lowest latency***, and *Smooth* without *Smooth late draw*, look for a picture every millisecond: about 5 % of one core more, from three sessions.
 
+**What the `T|` lines then said** (0.1.36, 333 / 111 MHz, *Light reception*, *Smooth late draw* on *Direct*). In points of one core:
+
+| | A still menu of the PS5 | A game at 60 fps, 14 Mbit/s |
+|---|---|---|
+| Receive | 7.5 | 26.9 |
+| Key streams | 0.8 | 8.3 |
+| Decoder | 9.9 | 10.5 |
+| Sound | 8.4 | 8.6 |
+| Controls read | 6.3 | 6.5 |
+| Log | 6.5 | 5.4 |
+| Screen | 4.0 | 4.3 |
+| Controls sent | 1.3 to 2.8 | 3.1 |
+| **Together** | **47** | **77** |
+
+- Only 2 to 3 points have no known owner, not 10.
+- *Picture by picture log* Off: 8.5 points less, for a log whose writer never slept (22.1). *Statistics* Off: 2.1. *Steady motion sensor* On: 0.6. *Faster display*: nothing.
+- 444 MHz multiplies everything by 0.75; the decoder takes 9.0 ms instead of 9.3.
+- The decoder is asked 19 times a picture; the controls are read 440 times a second for 41 to 128 packets sent.
+
 ### 21.4 Left as it is, and why
 
-- **Reading the socket without `select()`**, with a time limit on the socket as VitaMoon does: 9 to 13 % of core 0. It also changes how the thread is stopped (leaving, reconnecting, coming back from sleep): an option, off, for a next version.
+- *(0.1.37 does it another way: 22.1.)* **Reading the socket without `select()`**, with a time limit on the socket as VitaMoon does: 9 to 13 % of core 0. It also changes how the thread is stopped (leaving, reconnecting, coming back from sleep): an option, off, for a next version.
 - **Fewer packets of the controls** when only the sensors move: after `send` has been read.
 - **The seal and the decryption** of the packets: they are what the stream needs to be ours and readable.
 - **Clock reads, the sound decoder with NEON**: about half a percent each.
+
+## 22. VitaPlay 0.1.37: less work for the same picture, and questions to the PS5
+
+Everything that could change a game is a switch, off by default. In Settings > Advanced > Test options: `light_wait` (22.1), `foretold_decode` (22.2), `paced_input` (22.3), `console_trial` (22.4), `split_picture` (22.5), `light_statistics` (22.6), `picture_watch` (22.7). In Stream: `wifi_bitrates`, `sound_volume`; in Controller: `stick_dead_zone` (22.8). `H|...|kind=stream_start` gains them all. Without a switch: the log's writer (22.1), the stream menu over *Direct* (22.6), the Vita kept awake while it connects (22.7).
+
+### 22.1 The network's wait, and the log's (`stoppipe.c`, `takion.c`, `logging.c`)
+
+**One wait kept open** (*Lighter network wait*). `select()` of the Vita's C library makes an epoll, puts both sockets in it, waits and destroys it, at each call: 115 us at 333 MHz. `ChiakiStopPipeWait` makes it once, for the receive thread, and closes it before the socket. It is looked up as `select()` does (`__vita_fd_grab()`). Read when the stream connects.
+
+- After a second without a packet the wait is made again, so that whatever happens to it while the Vita sleeps lasts a second at most. A wait that cannot be made or that answers with an error is given up for the rest of the connection: `select()` is back (`PIPE/WAIT`).
+- On a PC the same code runs on Linux's epoll: `test/takion_link_tests.c` plays its lost and late messages with both waits, and breaks the open one in the middle.
+- Expected: 4 to 6 points of core 0 in a game. Not the 8 to 10 of 21.3: with *Light reception* the second look is already a plain read.
+
+**The log's writer** went on as long as a line was waiting, and in a stream one always is: it wrote a few lines at a time without ever sleeping, 5 to 6.5 points. It now makes one pass every 250 ms, and one at once for an error, so that the last line before a crash is on the card. 50 ms of rest after such a pass: errors in a row share the next one. Expected: under 1 point.
+
+### 22.2 Foretold decoder wait (`decode_foretell.c`, `foretold_decode`)
+
+The time the decoder takes is a constant and 65 us for each kilobyte, and both move slowly. The first question comes half a millisecond before the fastest of the last sixty pictures would have been there; the others follow every 0.5 ms as before, up to the same limit. Not while other frames wait (11.5 must be able to stop early), and not before thirty pictures are known. Played again on the two million pictures of 41 streams: each found at the same moment, with 3 to 4 questions instead of 19. `foretold=` of `DECODE/T12 totals` counts them, `polls` the questions. Expected: 5 to 6 points.
+
+### 22.3 Paced buttons (`host_input.c`, `ctrl_wake.c`, `paced_input`)
+
+The Vita reads its buttons once per refresh; the thread read them, both touch panels and the sensors every 2 ms. With the switch, the small thread of 18.2 wakes it when the system has just read them; every 4.2 ms it only looks at the panels, and goes on when a finger moved; every 8 ms at most it does the whole pass, for what depends on time (a held combo, the menu). Expected: 3 to 4 points, and a press no later than before.
+
+### 22.4 One thing asked of the PS5 in another way (`console_trial.c`, `launchspec.c`, *PS5 request*)
+
+From the press to the picture, half of the time or more is the PS5's. These are the requests other clients make and VitaPlay does not. **What a PS5 answers is not known**: one at a time, from the next stream, never to a PS4.
+
+| Choice | What changes | Hoped for |
+|---|---|---|
+| *Fast sending* | 120 pictures and twice the bitrate asked, 30 Mbit/s at most, for a game that makes 60. The PS5 gives a picture `bitrate / fps`, so its size does not change, and sends it at the bitrate's pace: twice as fast | about 4 ms at 60 fps, fewer long pictures |
+| *Declared bitrate* | the answer to the stream's description says the bitrate (`stream_info_ack_payload`), instead of nothing. Said once more, at most once a minute, when the console's target stays under 80 % of the first for 15 s | a target that holds, or comes back |
+| *Sony's settings* | `bwKbpsStart`, `ccVersion` 3 and `sliceEncodeEnabled` in the launch specification, as the official client writes them | pictures sent as they are made |
+| *DualSense* | the controller is said to be one. Its triggers' effects are ignored | nothing known; the games' own reading of it |
+
+- The second and the third were found in the official client by the P5M-mac project, which measured only the second.
+- **When it goes wrong**: a stream that ends before its first picture starts again without the trial, on the same way; so does one that the PS5 ends within 8 s of a message of ours; more than 75 pictures a second for 2 s reconnects without *Fast sending* (`stream_watch.c`). It is not tried again until the next *Connect* (`TRIAL/GIVE_UP`, `H|kind=trial`).
+- The rest of the app keeps the figures the player chose. The console's target is brought back to them (`console_trial_kbps()`), or everything that compares the two would see twice the bitrate.
+- Without a trial, the launch specification is the same to the byte: `test/launchspec_tests.c`.
+
+**How to judge it**: *Measure delay* three times without, three with, in the same menu of the PS5; then three minutes of the same game for the sizes and the pace (`R|`), the target (`PIPE/CONSOLE`) and the pauses.
+
+### 22.5 Split picture (`split_picture.c`, one minute)
+
+A picture is in several slices, and the first ones are there milliseconds before the last. Could the decoder start with them? The public reconstruction of the decoder's library says that each delivery closes the picture. A minute settles it before anything is built on it: the pictures of several slices go to the two-step decoder in two calls, cut between two slices. For the first five, it is asked for a picture between the two calls: one that comes with half of its slices is the answer, no. `DECODE/SPLIT` writes the first twenty and the totals. Then a clean picture is asked for, and the switch turns itself off. A still menu of the PS5 is a single slice and cannot be cut: move around in it.
+
+### 22.6 Over the picture: the statistics and the stream menu
+
+- ***Lighter statistics*** (`direct_panels.c`): with *Direct*, the panels were copied over each picture by the processor. They are kept in the graphics memory and copied by the chip's own copy engine (`sceGxmTransferCopy()`), waited for before the screen may read the picture. If the engine refuses, the processor copies, for the rest of the stream. Expected: 1.5 points.
+- **The stream menu open** (without a switch): everything is drawn again, which takes most of a refresh at 111 MHz, and 18 refreshes a second were missed. The drawing now starts right after the refresh (`late_draw_whole_last_call_us()`): one refresh more of delay in a menu, where nothing is played, and an even picture. In `test/late_draw_tests.c`, 300 refreshes missed become none.
+
+### 22.7 A picture that stops, a Vita that dims
+
+- ***Reconnect without picture*** (`stream_watch.c`): 5 s without a picture while the rest arrives, 10 s without anything, and the stream starts again. Only after a first picture, only on the Wi-Fi, at most once a minute. A still menu of the PS5 sends 60 pictures a second: it is not one.
+- **The Vita stays awake while it connects**: through PlayStation or to wake a PS5 that takes up to a minute, and its screen could dim before the first picture.
+
+### 22.8 Comfort
+
+- **Bitrate for each Wi-Fi** (`wifi_bitrate.c`): the last eight networks, by a number made from their name (`route_network_id()`), never the name. Turning it on keeps what is set now.
+- **Sound volume** (`pcm_louder()`): 125 or 150 %. The level above which a sound is held back is `200 - volume` %: it bends from there and ends at full scale, instead of being cut. Eight samples at a time, checked against the plain code for each of the 65 536 values.
+- **Stick dead zone** (`stick_zone.h`): round, 5, 10 or 15 % of the travel; outside, the movement starts from nothing and still ends at the end, in the same direction.
+- **Sessions**: □ deletes one, after a question. The other lines stay as they are, even those of a later version.

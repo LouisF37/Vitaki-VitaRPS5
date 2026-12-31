@@ -151,12 +151,25 @@ def between(text, mark, content, where):
     return pattern.sub(lambda m: m.group(1) + content + '\n' + m.group(2), text)
 
 
+def inline(text, content, where):
+    mark = r'(<!-- current -->).*?(<!-- /current -->)'
+    if len(re.findall(mark, text)) != 1:
+        raise SystemExit('%s: the marks of the current version are missing' % where)
+    return re.sub(mark, lambda m: m.group(1) + content + m.group(2), text)
+
+
 def pages(entries):
     out = {}
     for name, lang in (('docs/HISTORY.md', 'en'), ('docs/HISTORIQUE.md', 'fr')):
         text = between(read(name), 'table', table(entries, lang), name)
         out[name] = between(text, 'versions', versions(entries, lang), name)
     out['CHANGELOG.md'] = between(read('CHANGELOG.md'), 'versions', changelog_list(entries), 'CHANGELOG.md')
+    # The version to try, where the front page and the guides name it: it stayed at 0.1.30 for six versions.
+    now = next(e for e in entries if e['status'] == 'current')
+    out['README.md'] = inline(read('README.md'), '[%s](../../releases/tag/vitaplay-v%s)' % (now['version'], now['version']),
+                              'README.md')
+    for name, lang in (('docs/GUIDE.md', 'en'), ('docs/GUIDE-FR.md', 'fr')):
+        out[name] = inline(read(name), '**%s** (%s)' % (now['version'], date_text(now['date'], lang)), name)
     return out
 
 

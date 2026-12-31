@@ -27,7 +27,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 
 | | |
 |---|---|
-| **To play** | [0.1.30](../../releases/tag/vitaplay-v0.1.30), the newest beta |
+| **To play** | <!-- current -->[0.1.37](../../releases/tag/vitaplay-v0.1.37)<!-- /current -->, the newest beta |
 | **To follow the project** | [the journey](docs/HISTORY.md): why each version was made, what it brought, what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |
@@ -43,7 +43,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
   <img src="docs/screenshots/connecting.png" alt="Connecting: three steps, and the way being tried" width="48%"/>
 </div>
 
-<sub>Versions 0.1.30 to 0.1.35, drawn on a PC by the app's own code with sample data: the names, addresses and figures are
+<sub>Drawn on a PC by the app's own code with sample data: the names, addresses and figures are
 made up, and the landscape stands for a game.</sub>
 
 ## What it changes
@@ -72,8 +72,9 @@ over a long game.</sub>
   and motion goes on during a loss.
 - **A bitrate that lasts**: VitaPlay answers the PS5's questions at once, so that it no longer believes the
   network slow.
-- **Six bitrates, from 3 to 20 Mbit/s**, each with what it is for; changed during the game, and a warning when the Wi-Fi is
-  too weak for the one chosen.
+- **Six bitrates, from 3 to 20 Mbit/s**, each with what it is for; changed during the game, kept for each Wi-Fi if you
+  like, and a warning when the Wi-Fi is too weak for the one chosen.
+- **For a tired Vita**: a dead zone for a stick that drifts, and a sound up to 150 % that does not crackle.
 - **A stream menu** over the game: PS button, touchpad click, clock, battery, statistics, display, bitrate, quit. With the buttons
   or three fingers. Alerts say in plain words what goes wrong.
 - **Measures**: pictures shown, real delay, round trip, damaged pictures, Wi-Fi; the time from a press to its

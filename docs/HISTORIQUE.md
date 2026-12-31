@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.36**](#0136--ce-qui-occupe-le-processeur) | 30 décembre 2026 | Ce qui occupe le processeur | celle à essayer |
+| [**0.1.37**](#0137--moins-de-travail-et-des-questions-à-la-ps5) | 31 décembre 2026 | Moins de travail, et des questions à la PS5 | celle à essayer |
+| [**0.1.36**](#0136--ce-qui-occupe-le-processeur) | 30 décembre 2026 | Ce qui occupe le processeur | bêta |
 | [**0.1.35**](#0135--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | bêta |
 | [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | bêta |
 | [**0.1.32**](#0132--moins-de-travail-par-paquet-chaque-image-un-peu-plus-tôt) | 26 décembre 2026 | Moins de travail par paquet, chaque image un peu plus tôt | bêta |
@@ -111,13 +112,23 @@ du tableau.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.37 : Moins de travail, et des questions à la PS5
+
+31 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [notes complètes](../CHANGELOG.md#0137-2026-12-31) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
+
+**La réflexion :** Le log de la 0.1.36 a enfin dit ce que coûte chaque tâche : ce qui est fait pour rien a pu être nommé, et rejoué sur deux millions d'images déjà enregistrées avant d'écrire une ligne. Côté Vita il reste peu de délai à gagner : de l'appui à l'image, l'essentiel du temps est maintenant celui de la console. D'autres clients demandent la partie à la PS5 de façons que VitaPlay n'a jamais essayées. On ne sait pas ce qu'elle répond : chaque façon est donc un essai, seul, et la partie continue comme d'habitude si elle refuse. Le reste est du confort, et deux cas qui arrêtaient une partie : une image qui ne vient plus, un écran qui s'éteint pendant la connexion.
+
+**Ce qu'elle apporte :** À tester, désactivés : quatre façons plus légères d'attendre le réseau, d'interroger le décodeur, de lire les boutons et d'afficher les statistiques, 15 à 20 points d'un cœur attendus en tout avec le log ; PS5 request, avec Fast sending, Declared bitrate, Sony's settings et DualSense ; Reconnect without picture ; Split picture, un essai d'une minute. Nouveaux : un débit pour chaque Wi-Fi, un son jusqu'à 150 %, une zone morte pour les sticks, une session qui peut être supprimée, la Vita éveillée pendant la connexion, les mises à jour dans le dossier du joueur. Corrigés : le log qui ne dormait jamais, le menu en jeu qui rendait l'image irrégulière, une attente de Faster display qui n'a jamais marché, PS5 un pixel trop à gauche.
+
 #### 0.1.36 : Ce qui occupe le processeur
 
-30 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [notes complètes](../CHANGELOG.md#0136-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
+30 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [notes complètes](../CHANGELOG.md#0136-2026-12-30) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
 
 **La réflexion :** Tous les logs du mois ont été relus, 47 sessions, pour trouver ce qui occupe le processeur pour rien. À 13 Mbit/s et 333 MHz, le cœur le plus chargé est à 50 % : 13 points pourraient être gagnés, 10 n'ont pas de responsable connu. L'étude a aussi corrigé une idée : la première limite au débit est le cœur que la Vita garde pour elle, vers 90 % à 25 Mbit/s, et rien dans l'appli n'y change quelque chose. Cette version ne fait donc que ce qui est sans risque, et mesure le reste avant d'y toucher.
 
 **Ce qu'elle apporte :** Tout ce que contient la 0.1.35, et rien d'autre de visible. La tâche qui reçoit le flux ne demande plus une statistique à chaque réveil et ne prend plus un verrou pour rien : 2 à 3 % du cœur le plus chargé. Le log dit une fois par seconde combien de temps chaque tâche a tourné.
+
+**Ce qu'elle a montré :** L'inconnu est trouvé : dans un jeu à 60 images et 14 Mbit/s, l'appli occupe 77 % d'un cœur, le menu immobile de la PS5 47, et seuls 2 à 3 points restent sans responsable. La surprise venait du log lui-même : 8,5 points, pour une tâche qui ne dormait jamais. Le décodeur était interrogé 19 fois par image, les boutons lus 440 fois par seconde. Loin de la maison, par le lien direct : une PS5 en mode repos réveillée et son image à l'écran en 20 s, l'image en 1,15 s quand la PS5 est allumée et le test du réseau sauté, 18,5 s par PlayStation avec Faster connect, 51 sans.
 
 #### 0.1.35 : Loin de la box : un lien en retard, pas perdu
 

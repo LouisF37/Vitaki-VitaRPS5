@@ -9,12 +9,46 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.36](#0136-2026-12-30), [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.37](#0137-2026-12-31), [0.1.36](#0136-2026-12-30), [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.37 (2026-12-31)
+
+The same picture with less work for the processor, other ways of asking the PS5 for it, and comfort. Nothing that could
+change a game is on by itself. How each part works, and what is expected of it: [streaming.md](docs/design/streaming.md),
+section 22.
+
+### New
+
+- **Bitrate for each Wi-Fi** (*Settings > Stream*): the two bitrates come back with the network.
+- **Sound volume**: 125 or 150 % for a game that stays too quiet, without crackling.
+- **Stick dead zone** (*Controller*): 5, 10 or 15 %, for a stick that drifts.
+- **Sessions**: □ deletes one.
+- The Vita no longer dims or sleeps while it connects.
+- Updates go to `ux0:downloads/` when you have that folder, instead of making VitaShell's `ux0:download/`. Only the new file
+  is written there.
+- The PlayStation sign-in says to scan with the camera of the phone, not with the PS App.
+
+### To test, all off
+
+- **Lighter network wait**, **Foretold decoder wait**, **Paced buttons**, **Lighter statistics**: four things done with less of
+  the processor. Turn them on together: the log times each task.
+- **PS5 request**: *Fast sending*, *Declared bitrate*, *Sony's settings* or *DualSense*, one at a time. When the PS5 refuses,
+  the game starts again as usual.
+- **Reconnect without picture**: 5 s without a picture, 10 s without anything, and the stream starts again.
+- **Split picture**: one minute, for the log, in the PS5's menus. It turns itself off.
+
+### Corrected
+
+- **The session log** kept a task busy all the time, 5 to 6 % of a core. It writes four times a second, and at once for an
+  error.
+- **The stream menu** over a game shown with *Direct*: 18 uneven refreshes a second, none now.
+- **Faster display**: its wait for the decoder's signal never found a picture. Removed; the rest of the option stays.
+- "PS5" on Home was one pixel too far to the left.
 
 ## 0.1.36 (2026-12-30)
 

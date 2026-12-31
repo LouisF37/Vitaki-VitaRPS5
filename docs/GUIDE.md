@@ -1,7 +1,7 @@
 # The VitaPlay guide
 
 VitaPlay shows the games of a PS5 or a PS4 on the PS Vita, at home or, for a PS5, over the Internet. This guide
-describes version **0.1.30** (25 December 2026). The installed version is shown in *Help > About*.
+describes version <!-- current -->**0.1.37** (31 December 2026)<!-- /current -->. The installed version is shown in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version by version: [HISTORY.md](HISTORY.md) · Measuring
 and reporting: [TESTING.md](TESTING.md#on-a-vita)
@@ -50,7 +50,7 @@ The same on every screen, and shown at the bottom:
 | ✕ | choose, open, turn on or off |
 | ○ | go back; from a section, to the menu |
 | △ | quick settings |
-| □ | the options of the console |
+| □ | the options of the console; in *Sessions*, delete one |
 | L, R | change section, or tab in Settings |
 
 Everything works by touch too. *Controller > Circle confirms* swaps ✕ and ○.
@@ -77,7 +77,8 @@ consoles. △ opens *Quick settings*: profile, the two bitrates, display and sta
 A notice at the top says when *Wi-Fi power saving* or *Bluetooth* is on in the Vita's own settings: turn both off to play.
 
 **Sessions.** One line for each stream of thirty seconds or more. The two figures on the right are the bitrate that
-the PS5 aimed at, at the start and at the end: when the second is much lower, the picture got worse on the way.
+the PS5 aimed at, at the start and at the end: when the second is much lower, the picture got worse on the way. □ deletes a
+session, a test for example, from the page and its averages.
 
 ![Sessions](screenshots/sessions.png)
 
@@ -158,6 +159,8 @@ and back. *Damaged*: pictures that could not be repaired over the last minute. *
 | Bitrate at home | from 3 to 20 Mbit/s, see below |
 | Bitrate away | *Auto*, three quarters of the one at home, 10 at most, or a value of the same list |
 | Display | **Smooth** for fluidity, *Lowest latency* for the shortest delay |
+| Bitrate for each Wi-Fi | keeps the two bitrates for each Wi-Fi, and brings them back with it. Off by default |
+| Sound volume | 125 or 150 % for a game that stays too quiet; the loudest sounds are held back |
 
 **Which bitrate?**
 
@@ -177,7 +180,8 @@ for the bitrate chosen, *Connect* says so and offers a lower one, for this time.
 **Appearance**: background, one of five colour themes, animations, sounds of the menus.
 
 **Controller**, in the menu: three layouts; *Edit layout* chooses what each button and each zone of the touch surfaces sends.
-*Microphone* and *Steady motion sensor* are off by default.
+*Microphone* and *Steady motion sensor* are off by default. *Stick dead zone*, 5, 10 or 15 %, is for a stick that drifts: the
+character walks alone.
 
 **Advanced** holds what most people leave alone:
 
@@ -201,6 +205,10 @@ you while you play, half an hour, then shows what it changed and asks which to k
 | Sound reserve | off | another way out for the sound, VitaMoon's: it keeps ahead what the network needs |
 | Skip the network test | off | by the direct link, about 1.5 s less to connect to a console already measured |
 | 25 Mbit/s | off | adds it to the bitrates |
+| Reconnect without picture | off | connects again when no picture has come for 5 s, or nothing at all for 10 s |
+| Lighter network wait, Foretold decoder wait, Paced buttons, Lighter statistics | off | the same stream with less work for the processor. To try together: the log measures each one apart |
+| PS5 request | As usual | asks the PS5 for the stream in another way, to see if it answers sooner: *Fast sending*, *Declared bitrate*, *Sony's settings*, *DualSense*. When it refuses, the game goes on as usual |
+| Split picture | off | a trial of one minute for the log, which may break the picture: in the PS5's menus, not in a game. It turns itself off |
 | Late packet wait | off | waits up to 16 ms for the last pieces of a picture |
 | Smooth late draw | off | in *Smooth*, up to 15 ms less delay. *Direct* shows the decoder's picture without the graphics chip, at 540p: choose it before the stream |
 | Skip repeated pictures | off | in *Smooth*, less delay in games that run at 30 fps, with a less even motion |
@@ -232,7 +240,8 @@ For a console already paired at home. Through PlayStation, a PS5 only.
 
 1. On the PS5: rest mode with *Stay Connected to the Internet* and *Enable Turning On PS5 from Network*, as in [First
    launch](#first-launch). Do not turn it off completely.
-2. On the Vita, *Settings > Account > PlayStation Network*: scan the code with a phone, sign in, copy the whole
+2. On the Vita, *Settings > Account > PlayStation Network*: scan the code with the camera of a phone, not
+   with the PS App, sign in in its browser, copy the whole
    address of the page you land on, then ✕ to paste it. *Play over the Internet* turns on by itself.
 3. If you can, open the ports of your box, as below: the connection then takes a few seconds instead of up to a minute, and
    works on more networks.

@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.36**](#0136-what-the-processor-is-busy-with) | 30 December 2026 | What the processor is busy with | the one to try |
+| [**0.1.37**](#0137-less-work-and-questions-to-the-ps5) | 31 December 2026 | Less work, and questions to the PS5 | the one to try |
+| [**0.1.36**](#0136-what-the-processor-is-busy-with) | 30 December 2026 | What the processor is busy with | beta |
 | [**0.1.35**](#0135-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | beta |
 | [**0.1.33**](#0133-no-refresh-missed-and-a-finer-talk-with-the-ps5) | 29 December 2026 | No refresh missed, and a finer talk with the PS5 | beta |
 | [**0.1.32**](#0132-less-work-for-each-packet-each-picture-a-little-sooner) | 26 December 2026 | Less work for each packet, each picture a little sooner | beta |
@@ -108,13 +109,23 @@ the figures of the table.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.37: Less work, and questions to the PS5
+
+31 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [full notes](../CHANGELOG.md#0137-2026-12-31) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
+
+**Why:** The log of 0.1.36 said at last what each task costs, so what is done for nothing could be named, and tried on two million pictures already recorded before a line was written. On the Vita little delay is left to gain: from the press to the picture, most of the time is now the console's. Other clients ask the PS5 for the stream in ways VitaPlay never tried. What it answers is not known, so each way is a trial, alone, and the game goes on as usual when it refuses. The rest is comfort, and two cases that ended a game: a picture that stops, a screen that dims while connecting.
+
+**What it brought:** To test, off: four lighter ways to wait for the network, ask the decoder, read the buttons and show the statistics, 15 to 20 points of a core expected in all with the log; PS5 request, with Fast sending, Declared bitrate, Sony's settings and DualSense; Reconnect without picture; Split picture, a trial of one minute. New: a bitrate for each Wi-Fi, a sound up to 150 %, a dead zone for the sticks, a session that can be deleted, the Vita awake while it connects, updates in the player's own folder. Corrected: the log that never slept, the stream menu that made the picture uneven, a wait of Faster display that never worked, PS5 a pixel too far to the left.
+
 #### 0.1.36: What the processor is busy with
 
-30 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [full notes](../CHANGELOG.md#0136-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
+30 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.36) · [full notes](../CHANGELOG.md#0136-2026-12-30) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.35...vitaplay-v0.1.36)
 
 **Why:** Every log of the month was read again, 47 sessions, to find what uses the processor for nothing. At 13 Mbit/s and 333 MHz the busiest core is at 50 %: 13 points of it could be saved, 10 have no known owner. The study also corrected an idea: the first limit to the bitrate is the core that the Vita keeps for itself, near 90 % at 25 Mbit/s, and nothing in the app changes that. So this version only does what carries no risk, and measures the rest before anything else is touched.
 
 **What it brought:** Everything of 0.1.35, and nothing else to see. The thread that receives the stream no longer asks for a statistic each time it wakes up, nor takes a lock for nothing: 2 to 3 % of the busiest core. The log says once a second how long each task ran.
+
+**What it showed:** The unknown is found: in a game at 60 pictures and 14 Mbit/s, the app uses 77 % of one core, the PS5's still menu 47, and only 2 to 3 points are left without an owner. The surprise was the log itself: 8.5 points, for a task that never slept. The decoder was asked 19 times for each picture, the buttons read 440 times a second. Far from home, by the direct link: a PS5 in rest mode woken and its picture on the screen in 20 s, the picture in 1.15 s when the PS5 is on and the network test skipped, 18.5 s through PlayStation with Faster connect, 51 without.
 
 #### 0.1.35: Far from the box: a link that is late, not lost
 
