@@ -269,8 +269,8 @@ static void test_latency_mode_roundtrip_every_step(void) {
   }
 }
 
-/* catches: the profile Lowest latency of 0.1.33, 540p at 6 Mbit/s, called Custom and brought down to
- * 5: it is 8 since 0.1.35. A choice of the player's at 6 goes to the nearest offered. */
+/* catches: the profile Lowest latency of 0.1.33, 540p at 6 Mbit/s, called Custom and brought down
+ * to 5: it is 8 since 0.1.35. A choice of the player's at 6 goes to the nearest offered. */
 static void test_retired_bitrates(void) {
   reset_config_file();
   VitaChiakiConfig cfg;
@@ -582,6 +582,20 @@ static void test_beta3_defaults_migration(void) {
   VitaChiakiConfig again;
   init_cfg(&again);
   assert(!again.faster_input && again.heartbeat_reply && again.loss_reports == 1);
+  cfg.loss_reports = CHIAKI_LOSS_REPORTS_UNDER_ONE;
+  assert(config_serialize(&cfg));
+  init_cfg(&again);
+  assert(again.loss_reports == CHIAKI_LOSS_REPORTS_UNDER_ONE);
+
+  /* 0.1.37's PS5 request was a number in another list, and its Split picture is gone: neither is
+   * read, and nothing else is lost. */
+  reset_config_file();
+  write_config_text(
+      "[general]\nversion = 1\n\n[settings]\ncontroller_map_id = 201\n"
+      "defaults_rev = 1\nconsole_trial = 1\nsplit_picture = true\nlate_packet_wait = true\n");
+  VitaChiakiConfig old;
+  init_cfg(&old);
+  assert(old.console_trial == CHIAKI_CONSOLE_TRIAL_NONE && old.late_packet_wait);
 
   /* A hand-edited Loss reports out of range keeps All. */
   reset_config_file();
@@ -725,10 +739,10 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(!cfg.bitrate_25 && cfg.log_game[0] == '\0');
   /* VitaPlay 0.1.37: the same. */
   assert(!cfg.light_wait && !cfg.foretold_decode && !cfg.paced_input && !cfg.light_statistics);
-  assert(!cfg.split_picture && !cfg.picture_watch && !cfg.wifi_bitrates && cfg.console_trial == 0);
+  assert(!cfg.picture_watch && !cfg.wifi_bitrates && cfg.console_trial == 0);
   assert(cfg.stick_dead_zone == 0 && cfg.sound_volume == 100 && cfg.wifi_bitrate_table.count == 0);
   cfg.light_wait = cfg.foretold_decode = cfg.paced_input = cfg.light_statistics = true;
-  cfg.split_picture = cfg.picture_watch = cfg.wifi_bitrates = true;
+  cfg.picture_watch = cfg.wifi_bitrates = true;
   cfg.console_trial = CHIAKI_CONSOLE_TRIAL_DUALSENSE;
   cfg.stick_dead_zone = 10;
   cfg.sound_volume = 150;
@@ -769,7 +783,7 @@ static void test_new_switches_default_off_and_survive_save(void) {
   assert(again.fast_message_resend);
   assert(again.late_guard && again.keep_pieces && again.sound_reserve && again.known_network);
   assert(again.light_wait && again.foretold_decode && again.paced_input && again.light_statistics);
-  assert(again.split_picture && again.picture_watch && again.wifi_bitrates);
+  assert(again.picture_watch && again.wifi_bitrates);
   assert(again.console_trial == CHIAKI_CONSOLE_TRIAL_DUALSENSE && again.stick_dead_zone == 10);
   assert(again.sound_volume == 150 && again.wifi_bitrate_table.count == 1);
   assert(again.wifi_bitrate_table.kept[0].network == 0xabcdef01u);

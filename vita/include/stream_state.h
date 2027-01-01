@@ -362,6 +362,8 @@ typedef struct vita_chiaki_stream_t {
   uint32_t latency_dropped_total_count;  // Session-cumulative twin, kept for long-run visibility
   uint32_t latency_p50_ms;       // Published once per ~1s window by host_metrics_update_latency()
   uint32_t console_target_kbps;  // VitaPlay: the console's last target bitrate (0 until known)
+  uint32_t marks;       // VitaPlay 0.1.38: moments marked from the stream menu since the app opened
+  uint64_t marked_us;   // when the last one was
   uint32_t net_rtt_us;  // VitaPlay: median of the last network round trips (net_rtt.h), 0 = none
   uint32_t latency_p95_ms;
   uint32_t latency_max_ms;

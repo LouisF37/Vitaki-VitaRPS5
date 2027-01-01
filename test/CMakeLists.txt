@@ -551,6 +551,31 @@ target_include_directories(takion_link_tests PRIVATE
 target_link_libraries(takion_link_tests PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME vitarps5_takion_link_tests COMMAND takion_link_tests)
 
+# takion_ack_tests.c (VitaPlay 0.1.38): the same thread against a console that loses messages and
+# says so in its acks. Standalone binary.
+add_executable(takion_ack_tests
+    takion_ack_tests.c
+    ../lib/src/takion.c
+    ../lib/src/takionsendbuffer.c
+    ../lib/src/reorderqueue.c
+    ../lib/src/gkcrypt.c
+    ../lib/src/gkcrypt_neon.c
+    ../lib/src/packetstats.c
+    ../lib/src/log.c
+    ../lib/src/redact.c
+    ../lib/src/thread.c
+    ../lib/src/time.c
+    ../lib/src/stoppipe.c
+    ../lib/src/random.c
+)
+target_include_directories(takion_ack_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/stubs
+    ${VITARPS5_ROOT}/lib/include
+    ${VITARPS5_ROOT}/lib/src
+)
+target_link_libraries(takion_ack_tests PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME vitaplay_takion_ack_tests COMMAND takion_ack_tests)
+
 # pcm_convert_tests.c (VitaPlay 0.1.32): the sound's conversion, here its plain C; its NEON code is
 # run by tools/arm_tests.sh. Standalone binary with its own main().
 add_executable(pcm_convert_tests pcm_convert_tests.c ../vita/src/pcm_convert.c)
@@ -887,6 +912,10 @@ add_executable(stream_watch_tests stream_watch_tests.c ../vita/src/stream_watch.
 target_include_directories(stream_watch_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 add_test(NAME vitaplay_stream_watch_tests COMMAND stream_watch_tests)
 
+add_executable(picture_check_tests picture_check_tests.c ../vita/src/picture_check.c)
+target_include_directories(picture_check_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
+add_test(NAME vitaplay_picture_check_tests COMMAND picture_check_tests)
+
 add_executable(stick_zone_tests stick_zone_tests.c)
 target_include_directories(stick_zone_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
 target_link_libraries(stick_zone_tests PRIVATE m)
@@ -896,10 +925,6 @@ add_executable(launchspec_tests launchspec_tests.c ../lib/src/launchspec.c ../li
 target_include_directories(launchspec_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/stubs ${VITARPS5_ROOT}/lib/include)
 target_link_libraries(launchspec_tests PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME vitaplay_launchspec_tests COMMAND launchspec_tests)
-
-add_executable(split_picture_tests split_picture_tests.c ../vita/src/split_picture.c)
-target_include_directories(split_picture_tests PRIVATE ${VITARPS5_ROOT}/vita/include)
-add_test(NAME vitaplay_split_picture_tests COMMAND split_picture_tests)
 
 add_executable(known_network_tests
     known_network_tests.c

@@ -53,6 +53,9 @@ typedef struct {
   uint32_t wait_ms;    /* to the screen */
   uint32_t min_ms;
   uint32_t max_ms;
+  /* VitaPlay 0.1.38: a press reaches the screen on a refresh, so the median moves by 17 ms at a
+   * time. The average of the presses, without the tenth on each side, shows smaller changes. */
+  uint32_t mean_ms;
 } PressMeasure;
 
 /** press_measure_reset() - Back to IDLE, nothing kept. */

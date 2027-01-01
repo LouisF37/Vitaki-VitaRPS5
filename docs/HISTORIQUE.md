@@ -18,7 +18,8 @@ garder que ce que les chiffres confirment.
 <!-- table -->
 | Version | Date | En un mot | |
 |---|---|---|---|
-| [**0.1.37**](#0137--moins-de-travail-et-des-questions-à-la-ps5) | 31 décembre 2026 | Moins de travail, et des questions à la PS5 | celle à essayer |
+| [**0.1.38**](#0138--écouter-jusquau-bout) | 1er janvier 2027 | Écouter jusqu'au bout | celle à essayer |
+| [**0.1.37**](#0137--moins-de-travail-et-des-questions-à-la-ps5) | 31 décembre 2026 | Moins de travail, et des questions à la PS5 | bêta |
 | [**0.1.36**](#0136--ce-qui-occupe-le-processeur) | 30 décembre 2026 | Ce qui occupe le processeur | bêta |
 | [**0.1.35**](#0135--loin-de-la-box--un-lien-en-retard-pas-perdu) | 30 décembre 2026 | Loin de la box : un lien en retard, pas perdu | bêta |
 | [**0.1.33**](#0133--plus-de-rafraîchissement-manqué-et-un-dialogue-plus-fin-avec-la-ps5) | 29 décembre 2026 | Plus de rafraîchissement manqué, et un dialogue plus fin avec la PS5 | bêta |
@@ -112,13 +113,23 @@ du tableau.
 <!-- versions -->
 ### Bêta 3 et la suite : un débit qui tient, et le vrai écran
 
+#### 0.1.38 : Écouter jusqu'au bout
+
+1er janvier 2027 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.38) · [notes complètes](../CHANGELOG.md#0138-2027-01-01) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.37...vitaplay-v0.1.38)
+
+**La réflexion :** Une option de la 0.1.37 rendait au processeur ce qu'elle prenait au délai, et un essai a laissé une demi-image verte pendant une demi-minute sans que l'appli s'en aperçoive. Les deux erreurs étaient dans le log, et ont été lues trop tard : le log disait trop peu d'une image jamais arrivée, et rien ne prouvait qu'il avait été lu en entier. La même lecture a trouvé un défaut aussi vieux que Chiaki, qui explique peut-être une partie coupée par la PS5 sur un Wi-Fi faible.
+
+**Ce qu'elle apporte :** Corrigés : Foretold decoder wait, qui suit maintenant la réponse du décodeur ; les réponses de la PS5 sur un mauvais Wi-Fi, lues jusqu'au bout : ce qu'elle a n'est plus renvoyé, ce qui lui manque n'est jamais abandonné. Nouveaux : Mark this moment dans le menu en jeu, un essai qui abîme l'image et s'arrête tout seul, Under 1 % dans Loss reports, la moyenne dans Measure delay. Retirés : Split picture, Fast sending. Et un lecteur pour les logs, qui dit d'abord ce qu'il a lu, ce qu'il ne connaît pas et ce qui manque.
+
 #### 0.1.37 : Moins de travail, et des questions à la PS5
 
-31 décembre 2026 · **celle à essayer** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [notes complètes](../CHANGELOG.md#0137-2026-12-31) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
+31 décembre 2026 · **bêta** · [télécharger](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [notes complètes](../CHANGELOG.md#0137-2026-12-31) · [changements du code](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
 
 **La réflexion :** Le log de la 0.1.36 a enfin dit ce que coûte chaque tâche : ce qui est fait pour rien a pu être nommé, et rejoué sur deux millions d'images déjà enregistrées avant d'écrire une ligne. Côté Vita il reste peu de délai à gagner : de l'appui à l'image, l'essentiel du temps est maintenant celui de la console. D'autres clients demandent la partie à la PS5 de façons que VitaPlay n'a jamais essayées. On ne sait pas ce qu'elle répond : chaque façon est donc un essai, seul, et la partie continue comme d'habitude si elle refuse. Le reste est du confort, et deux cas qui arrêtaient une partie : une image qui ne vient plus, un écran qui s'éteint pendant la connexion.
 
 **Ce qu'elle apporte :** À tester, désactivés : quatre façons plus légères d'attendre le réseau, d'interroger le décodeur, de lire les boutons et d'afficher les statistiques, 15 à 20 points d'un cœur attendus en tout avec le log ; PS5 request, avec Fast sending, Declared bitrate, Sony's settings et DualSense ; Reconnect without picture ; Split picture, un essai d'une minute. Nouveaux : un débit pour chaque Wi-Fi, un son jusqu'à 150 %, une zone morte pour les sticks, une session qui peut être supprimée, la Vita éveillée pendant la connexion, les mises à jour dans le dossier du joueur. Corrigés : le log qui ne dormait jamais, le menu en jeu qui rendait l'image irrégulière, une attente de Faster display qui n'a jamais marché, PS5 un pixel trop à gauche.
+
+**Ce qu'elle a montré :** Le processeur : 74 points d'un cœur avant, 54 après avec les quatre options, dans le même jeu. Mais 4 ms de délai en plus, et une image sur trois qui rate son premier rafraîchissement : Foretold decoder wait interrogeait un peu plus tard à chaque fois. Fast sending : des images qui arrivent deux fois plus vite, 30 par seconde au lieu de 60, et le même délai depuis l'appui. Split picture : le décodeur prend chaque moitié pour une image entière, et la moitié basse restait verte ; décoder avant le dernier paquet n'est pas possible. L'attente du réseau gardée ouverte n'a pas échoué une fois. Trois semaines de logs, 11 millions de lignes, ont ensuite été relues d'un coup : sur un Wi-Fi faible, la PS5 disait ce qu'elle avait reçu, et l'appli n'écoutait pas.
 
 #### 0.1.36 : Ce qui occupe le processeur
 

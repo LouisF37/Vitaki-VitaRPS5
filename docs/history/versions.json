@@ -685,7 +685,7 @@
   "version": "0.1.37",
   "date": "2026-12-31",
   "stage": "beta3",
-  "status": "current",
+  "status": "beta",
   "title": {
    "en": "Less work, and questions to the PS5",
    "fr": "Moins de travail, et des questions à la PS5"
@@ -697,6 +697,28 @@
   "brought": {
    "en": "To test, off: four lighter ways to wait for the network, ask the decoder, read the buttons and show the statistics, 15 to 20 points of a core expected in all with the log; PS5 request, with Fast sending, Declared bitrate, Sony's settings and DualSense; Reconnect without picture; Split picture, a trial of one minute. New: a bitrate for each Wi-Fi, a sound up to 150 %, a dead zone for the sticks, a session that can be deleted, the Vita awake while it connects, updates in the player's own folder. Corrected: the log that never slept, the stream menu that made the picture uneven, a wait of Faster display that never worked, PS5 a pixel too far to the left.",
    "fr": "À tester, désactivés : quatre façons plus légères d'attendre le réseau, d'interroger le décodeur, de lire les boutons et d'afficher les statistiques, 15 à 20 points d'un cœur attendus en tout avec le log ; PS5 request, avec Fast sending, Declared bitrate, Sony's settings et DualSense ; Reconnect without picture ; Split picture, un essai d'une minute. Nouveaux : un débit pour chaque Wi-Fi, un son jusqu'à 150 %, une zone morte pour les sticks, une session qui peut être supprimée, la Vita éveillée pendant la connexion, les mises à jour dans le dossier du joueur. Corrigés : le log qui ne dormait jamais, le menu en jeu qui rendait l'image irrégulière, une attente de Faster display qui n'a jamais marché, PS5 un pixel trop à gauche."
+  },
+  "showed": {
+   "en": "The processor: 74 points of a core before, 54 after with the four options, in the same game. But 4 ms of delay more, and one picture in three that misses its first refresh: Foretold decoder wait asked a little later each time. Fast sending: pictures that arrive twice as fast, 30 a second instead of 60, and the same delay from the press. Split picture: the decoder takes each half for a whole picture, and the lower half stayed green; decoding before the last packet is not possible. The network wait kept open did not fail once. Three weeks of logs, 11 million lines, were then read again at once: on a weak Wi-Fi the PS5 said what it had received, and the app did not listen.",
+   "fr": "Le processeur : 74 points d'un cœur avant, 54 après avec les quatre options, dans le même jeu. Mais 4 ms de délai en plus, et une image sur trois qui rate son premier rafraîchissement : Foretold decoder wait interrogeait un peu plus tard à chaque fois. Fast sending : des images qui arrivent deux fois plus vite, 30 par seconde au lieu de 60, et le même délai depuis l'appui. Split picture : le décodeur prend chaque moitié pour une image entière, et la moitié basse restait verte ; décoder avant le dernier paquet n'est pas possible. L'attente du réseau gardée ouverte n'a pas échoué une fois. Trois semaines de logs, 11 millions de lignes, ont ensuite été relues d'un coup : sur un Wi-Fi faible, la PS5 disait ce qu'elle avait reçu, et l'appli n'écoutait pas."
+  }
+ },
+ {
+  "version": "0.1.38",
+  "date": "2027-01-01",
+  "stage": "beta3",
+  "status": "current",
+  "title": {
+   "en": "Listening to the end",
+   "fr": "Écouter jusqu'au bout"
+  },
+  "why": {
+   "en": "One option of 0.1.37 gave back to the processor what it took from the delay, and a trial left half a picture green for half a minute without the app noticing. Both mistakes were in the log, and were read late: the log said too little of a picture that never came, and nothing proved that it had been read whole. The same reading found a fault as old as Chiaki, which may explain a game that the PS5 cut on a weak Wi-Fi.",
+   "fr": "Une option de la 0.1.37 rendait au processeur ce qu'elle prenait au délai, et un essai a laissé une demi-image verte pendant une demi-minute sans que l'appli s'en aperçoive. Les deux erreurs étaient dans le log, et ont été lues trop tard : le log disait trop peu d'une image jamais arrivée, et rien ne prouvait qu'il avait été lu en entier. La même lecture a trouvé un défaut aussi vieux que Chiaki, qui explique peut-être une partie coupée par la PS5 sur un Wi-Fi faible."
+  },
+  "brought": {
+   "en": "Corrected: Foretold decoder wait, which now follows the decoder's answer; the PS5's answers on a bad Wi-Fi, read to the end, so that what it has is not sent again and what it misses is never given up. New: Mark this moment in the stream menu, a trial that damages the picture and stops by itself, Under 1 % in Loss reports, the average in Measure delay. Removed: Split picture, Fast sending. And a reader for the logs, which says first what it read, what it does not know and what is missing.",
+   "fr": "Corrigés : Foretold decoder wait, qui suit maintenant la réponse du décodeur ; les réponses de la PS5 sur un mauvais Wi-Fi, lues jusqu'au bout : ce qu'elle a n'est plus renvoyé, ce qui lui manque n'est jamais abandonné. Nouveaux : Mark this moment dans le menu en jeu, un essai qui abîme l'image et s'arrête tout seul, Under 1 % dans Loss reports, la moyenne dans Measure delay. Retirés : Split picture, Fast sending. Et un lecteur pour les logs, qui dit d'abord ce qu'il a lu, ce qu'il ne connaît pas et ce qui manque."
   },
   "showed": {
    "en": "",

@@ -28,6 +28,20 @@ CHIAKI_EXPORT bool chiaki_loss_filter_sustained(const ChiakiLossFilter *filter)
 	return filter->sum_total > 0 && filter->sum_lost * 1000u > filter->sum_total * CHIAKI_LOSS_FILTER_PERMILLE;
 }
 
+/* What may be said of the tick just written at `at`, its second being this tick and the four before. */
+static uint64_t room_in_second(const ChiakiLossFilter *filter, uint32_t at)
+{
+	uint64_t total = 0, said = 0;
+	for(uint32_t i = 0; i < CHIAKI_LOSS_FILTER_SECOND_TICKS && i < filter->count; i++)
+	{
+		total += filter->total[(at + CHIAKI_LOSS_FILTER_TICKS - i) % CHIAKI_LOSS_FILTER_TICKS];
+		if(i > 0)
+			said += filter->said[i - 1];
+	}
+	const uint64_t most = total * CHIAKI_LOSS_FILTER_SECOND_PERMILLE / 1000u;
+	return most > said ? most - said : 0;
+}
+
 CHIAKI_EXPORT uint64_t chiaki_loss_filter_tick(ChiakiLossFilter *filter, ChiakiLossReports mode,
 	uint64_t received, uint64_t lost, uint64_t recovered, uint64_t to_report)
 {
@@ -49,18 +63,24 @@ CHIAKI_EXPORT uint64_t chiaki_loss_filter_tick(ChiakiLossFilter *filter, ChiakiL
 	filter->lost[filter->pos] = lost_units;
 	filter->sum_total += total;
 	filter->sum_lost += lost_units;
+	const uint32_t at = filter->pos;
 	filter->pos = (filter->pos + 1) % CHIAKI_LOSS_FILTER_TICKS;
 
-	switch(mode)
+	uint64_t say = to_report;
+	if(mode == CHIAKI_LOSS_REPORTS_NONE)
+		say = 0;
+	else if(mode == CHIAKI_LOSS_REPORTS_SUSTAINED && !chiaki_loss_filter_sustained(filter))
+		say = 0;
+	else if(mode == CHIAKI_LOSS_REPORTS_UNDER_ONE && !chiaki_loss_filter_sustained(filter))
 	{
-		case CHIAKI_LOSS_REPORTS_NONE:
-			return 0;
-		case CHIAKI_LOSS_REPORTS_SUSTAINED:
-			return chiaki_loss_filter_sustained(filter) ? to_report : 0;
-		case CHIAKI_LOSS_REPORTS_ALL:
-		default:
-			return to_report;
+		const uint64_t room = room_in_second(filter, at);
+		if(say > room)
+			say = room;
 	}
+	/* said[0] is the last tick. */
+	memmove(filter->said + 1, filter->said, sizeof(filter->said) - sizeof(filter->said[0]));
+	filter->said[0] = clamp_u32(say);
+	return say;
 }
 
 CHIAKI_EXPORT const char *chiaki_loss_reports_name(ChiakiLossReports mode)
@@ -71,6 +91,8 @@ CHIAKI_EXPORT const char *chiaki_loss_reports_name(ChiakiLossReports mode)
 			return "sustained";
 		case CHIAKI_LOSS_REPORTS_NONE:
 			return "none";
+		case CHIAKI_LOSS_REPORTS_UNDER_ONE:
+			return "under_one";
 		case CHIAKI_LOSS_REPORTS_ALL:
 		default:
 			return "all";

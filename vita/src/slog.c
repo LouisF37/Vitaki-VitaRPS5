@@ -35,6 +35,40 @@ bool slog_ring_push(SlogRing *ring, const void *data, uint32_t len) {
   return true;
 }
 
+void slog_count_lines(SlogCounts *counts, const char *data, size_t len) {
+  size_t at = 0;
+  while (at < len) {
+    uint32_t *which = &counts->text;
+    if (at + 1 < len && data[at + 1] == '|') {
+      switch (data[at]) {
+        case 'R':
+          which = &counts->r;
+          break;
+        case 'D':
+          which = &counts->d;
+          break;
+        case 'V':
+          which = &counts->v;
+          break;
+        case 'S':
+          which = &counts->s;
+          break;
+        case 'T':
+          which = &counts->t;
+          break;
+        case 'H':
+          which = &counts->h;
+          break;
+        default:
+          break;
+      }
+    }
+    (*which)++;
+    const char *end = memchr(data + at, '\n', len - at);
+    at = end ? (size_t)(end - data) + 1 : len;
+  }
+}
+
 uint32_t slog_ring_copy_out(const SlogRing *ring, uint32_t tail, uint32_t avail, uint8_t *out,
                             uint32_t out_cap) {
   uint32_t n = avail < out_cap ? avail : out_cap;

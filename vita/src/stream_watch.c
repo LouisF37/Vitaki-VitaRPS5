@@ -51,7 +51,7 @@ bool picture_watch_second(PictureWatch *w, uint32_t pictures, uint32_t packets, 
   return true;
 }
 
-bool too_many_pictures(uint32_t *run, uint32_t pictures_a_second) {
-  *run = pictures_a_second > TOO_MANY_PICTURES ? *run + 1 : 0;
-  return *run >= TOO_MANY_SECONDS;
+bool too_few_pictures(uint32_t *run, uint32_t pictures_a_second, uint32_t asked) {
+  *run = pictures_a_second > 0 && pictures_a_second * 4u < asked * 3u ? *run + 1 : 0;
+  return *run >= TOO_FEW_SECONDS;
 }

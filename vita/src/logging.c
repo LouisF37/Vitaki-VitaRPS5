@@ -150,6 +150,7 @@ static SceDateTime launch_time;
 
 /* Statistics: the ring fields under log_mutex, the others written by the writer only. */
 static uint32_t stat_lines_dropped = 0;
+static SlogCounts stat_counts;
 static uint32_t stat_ring_used_max = 0;
 static uint32_t stat_write_max_us = 0;
 static volatile uint64_t stat_bytes_written = 0;
@@ -224,10 +225,10 @@ static bool log_open_next_part(void) {
   stat_part = part;
   part_written = 0;
 
-  char header[2048];
+  char header[2560];
   int n = sceClibSnprintf(
       header, sizeof(header),
-      "# VitaPlay session log, format 4, part %u\n"
+      "# VitaPlay session log, format 5, part %u\n"
       "# app=VitaPlay version=%s commit=%s branch=%s dirty=%d built=%s title=%s\n"
       "# launched=%04u-%02u-%02u %02u:%02u:%02u (Vita local time). Times are the process clock "
       "in microseconds.\n"
@@ -235,12 +236,15 @@ static bool log_open_next_part(void) {
       "text.\n"
       "# Public IP addresses are replaced by pub4-N / pub6-N, the same number for the same "
       "address in this launch.\n"
-      "# H|<us>|key=value|...  facts (launch, stream start, stream end, menu changes)\n"
+      "# H|<us>|key=value|...  facts (launch, stream start, stream end, menu changes); "
+      "kind=log_counts says how many lines of each letter were written before it, since format 5\n"
       "# S|<us>|key=value|...  once per second\n"
       "# T|<us>|key=value|...  time each thread ran, in us, once per second (since 0.1.36)\n"
       "# R|<seq>|<us>|<first_packet_us>|<bytes>|<corrupt>|<queued>|<wait_us>|<dropped>|<qp>|"
-      "<deblock>  frame handed to the decode queue (receive thread; qp = the first slice's "
-      "quantiser 0-51, deblock = disable_deblocking_filter_idc, -1 = not read, since format 3)\n"
+      "<deblock>|<number>  frame handed to the decode queue (receive thread; qp = the first "
+      "slice's quantiser 0-51, deblock = disable_deblocking_filter_idc, -1 = not read, since "
+      "format 3; number = the console's own, 16 bits, one skipped is a picture that never came, "
+      "since format 5)\n"
       "# D|<seq>|<start_us>|<dur_us>|<since_prev_us>|<outputs>|<out_seq>|<held>|<pulled>  "
       "decoder call (decode thread; pulled = 2 on the picture thread, since format 4)\n"
       "# V|<seq>|<us>|<fresh>|<draw_us>|<gpu_wait_us>|<swap_us>|<vcount>|<scan_us>|<direct>  "
@@ -346,9 +350,13 @@ static void log_note_stopped(void) {
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
 
+/* Between two counts of the lines. */
+#define COUNTS_GAP_US (60ull * 1000000ull)
+
 static int log_writer_func(SceSize args, void *argp) {
   (void)args;
   (void)argp;
+  uint64_t counted_us = 0;
   thread_watch_add(sceKernelGetThreadId(), "VitaLogWriter");
   while (!writer_exit) {
     SceUInt period = LOG_WRITER_PERIOD_US;
@@ -357,13 +365,36 @@ static int log_writer_func(SceSize args, void *argp) {
     vita_radio_watch(vita_log_full_active() && context.stream.is_streaming);
     if (vita_log_full_active())
       thread_watch_tick(context.stream.is_streaming);
+    const uint64_t now_us = sceKernelGetProcessTimeWide();
+    if (now_us - counted_us >= COUNTS_GAP_US) {
+      if (counted_us != 0)
+        vita_log_record_counts("minute");
+      counted_us = now_us;
+    }
     log_drain();
     if (error && !writer_exit)
       sceKernelDelayThread(LOG_WRITER_REST_US);
   }
+  vita_log_record_counts("close");
   log_drain();
   log_close_part();
   return 0;
+}
+
+/* Under log_mutex. */
+static void log_push_locked(const char *line, size_t len, bool add_newline) {
+  uint32_t total = (uint32_t)len + (add_newline ? 1u : 0u);
+  if (ring.cap - slog_ring_used(&ring) < total) {
+    stat_lines_dropped++;
+    return;
+  }
+  slog_ring_push(&ring, line, (uint32_t)len);
+  if (add_newline)
+    slog_ring_push(&ring, "\n", 1);
+  slog_count_lines(&stat_counts, line, len);
+  uint32_t used = slog_ring_used(&ring);
+  if (used > stat_ring_used_max)
+    stat_ring_used_max = used;
 }
 
 /* Any thread. Copies one line into the ring, adding the '\n' when it is missing. */
@@ -375,18 +406,27 @@ static void log_push_line(const char *line, size_t len) {
     len = LOG_LINE_MAX - 1;
     add_newline = true;
   }
-  uint32_t total = (uint32_t)len + (add_newline ? 1u : 0u);
   sceKernelLockLwMutex(&log_mutex, 1, NULL);
-  if (ring.cap - slog_ring_used(&ring) < total) {
-    stat_lines_dropped++;
-  } else {
-    slog_ring_push(&ring, line, (uint32_t)len);
-    if (add_newline)
-      slog_ring_push(&ring, "\n", 1);
-    uint32_t used = slog_ring_used(&ring);
-    if (used > stat_ring_used_max)
-      stat_ring_used_max = used;
-  }
+  log_push_locked(line, len, add_newline);
+  sceKernelUnlockLwMutex(&log_mutex, 1);
+}
+
+/* VitaPlay 0.1.38: how many lines this launch wrote before this very one. Counted and written under
+ * one lock, and the ring keeps the order, so the figures are exact whatever the other threads do.
+ */
+void vita_log_record_counts(const char *when) {
+  if (!log_ready || !vita_log_full_active())
+    return;
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  char rec[192];
+  sceKernelLockLwMutex(&log_mutex, 1, NULL);
+  const SlogCounts c = stat_counts;
+  const int n = sceClibSnprintf(
+      rec, sizeof(rec),
+      "H|%ju|kind=log_counts|when=%s|r=%u|d=%u|v=%u|s=%u|t=%u|h=%u|text=%u|dropped=%u\n",
+      (uintmax_t)now_us, when, c.r, c.d, c.v, c.s, c.t, c.h, c.text, stat_lines_dropped);
+  if (n > 0 && (size_t)n < sizeof(rec))
+    log_push_locked(rec, (size_t)n, false);
   sceKernelUnlockLwMutex(&log_mutex, 1);
 }
 

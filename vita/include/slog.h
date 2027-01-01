@@ -42,6 +42,17 @@ uint32_t slog_ring_copy_out(const SlogRing *ring, uint32_t tail, uint32_t avail,
 /* Length of the longest prefix of data[0..len) that ends with '\n' (0 when there is none). */
 uint32_t slog_cut_at_line_end(const uint8_t *data, uint32_t len);
 
+/* VitaPlay 0.1.38: lines accepted since the launch, by the letter of their record. Written in the
+ * log now and then, so that who reads it can prove nothing is missing (tools/dev/session_log.py).
+ */
+typedef struct {
+  uint32_t r, d, v, s, t, h;
+  uint32_t text; /* every other line */
+} SlogCounts;
+/* Counts the lines of data[0..len), which begins at the start of a line; a last line without its
+ * '\n' counts too. */
+void slog_count_lines(SlogCounts *counts, const char *data, size_t len);
+
 /* Addresses remembered per launch for their labels. Past the limit a new address is still masked,
  * with the label "pub4-x" or "pub6-x". */
 #define SLOG_IP_TABLE_MAX 32

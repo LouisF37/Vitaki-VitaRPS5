@@ -81,12 +81,12 @@ jobs:
           set -o pipefail
           python3 tools/check_core_formats.py 2>&1 | tee ci-core-formats.txt
 
-      - name: Documents (the history of every version, broken links, private details)
+      - name: Documents (the history of every version, broken links, private details) and the reader of the logs
         id: documents
         continue-on-error: true
         run: |
           set -o pipefail
-          { python3 tools/dev/history.py --check && python3 tools/dev/private_check.py; } 2>&1 | tee ci-documents.txt
+          { python3 tools/dev/history.py --check && python3 tools/dev/private_check.py && python3 tools/dev/session_log_tests.py; } 2>&1 | tee ci-documents.txt
 
       - name: cppcheck (same options as lint-format.yml)
         id: cppcheck

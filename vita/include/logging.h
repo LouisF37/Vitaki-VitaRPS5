@@ -109,6 +109,8 @@ bool vita_log_full_active(void);
  * only copies into a memory ring under a short lock and never waits for the memory card. Nothing
  * is written unless vita_log_full_active(). */
 void vita_log_record(const char *line, size_t len);
+/* VitaPlay 0.1.38: an H record with the count of the lines written before it; @when says why. */
+void vita_log_record_counts(const char *when);
 
 typedef struct {
   uint64_t bytes_written; /* to the memory card since launch */

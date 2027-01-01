@@ -1969,7 +1969,9 @@ static void *takion_thread_func(void *user)
 	chiaki_mutex_lock(&takion->send_buffer_active_mutex);
 	takion->send_buffer_active = false;
 	chiaki_mutex_unlock(&takion->send_buffer_active_mutex);
-	CHIAKI_LOGI(takion->log, "Takion reliable packets sent again: %u", (unsigned)takion->send_buffer.resends);
+	CHIAKI_LOGI(takion->log, "Takion reliable packets sent again: %u, acks with blocks: %u (refused %u), told: %u, without an ack for long: %u",
+		(unsigned)takion->send_buffer.resends, (unsigned)takion->send_buffer.acks_with_blocks, (unsigned)takion->send_buffer.acks_refused,
+		(unsigned)takion->send_buffer.told, (unsigned)takion->send_buffer.long_missing);
 	chiaki_takion_send_buffer_fini(&takion->send_buffer);
 
 error_reoder_queue:
@@ -2764,34 +2766,34 @@ static void takion_handle_packet_message_data(ChiakiTakion *takion, uint8_t *pac
 	takion_flush_data_queue(takion);
 }
 
+/* Enough to learn what a console puts in them, without filling the log of a bad link. */
+#define TAKION_ACK_BLOCKS_LOG_MAX 60
+
 static void takion_handle_packet_message_data_ack(ChiakiTakion *takion, uint8_t flags, uint8_t *buf, size_t buf_size)
 {
-	if(buf_size != 0xc)
+	(void)flags;
+	ChiakiTakionAck ack;
+	if(!chiaki_takion_ack_parse(buf, buf_size, &ack))
 	{
-		CHIAKI_LOGE(takion->log, "Takion received data ack with size %#x != %#x", buf_size, 0xc);
+		CHIAKI_LOGE(takion->log, "Takion received data ack with size %#x, shorter than %#x", (unsigned)buf_size, 0xc);
 		return;
 	}
-
-	uint32_t cumulative_seq_num = ntohl(*((chiaki_unaligned_uint32_t *)(buf + 0)));
-	uint32_t a_rwnd = ntohl(*((chiaki_unaligned_uint32_t *)(buf + 4)));
-	uint16_t gap_ack_blocks_count = ntohs(*((chiaki_unaligned_uint16_t *)(buf + 8)));
-	uint16_t dup_tsns_count = ntohs(*((chiaki_unaligned_uint16_t *)(buf + 0xa)));
-
-	if(buf_size != gap_ack_blocks_count * 4 + 0xc)
-	{
-		CHIAKI_LOGW(takion->log, "Takion received data ack with invalid gap_ack_blocks_count");
-		return;
-	}
-
-	if(dup_tsns_count != 0)
-		CHIAKI_LOGW(takion->log, "Takion received data ack with nonzero dup_tsns_count %#x", dup_tsns_count);
-
-	CHIAKI_LOGV(takion->log, "Takion received data ack with cumulative_seq_num = %#x, a_rwnd = %#x, gap_ack_blocks_count = %#x, dup_tsns_count = %#x",
-			cumulative_seq_num, a_rwnd, gap_ack_blocks_count, dup_tsns_count);
 
 	ChiakiSeqNum32 acked_seq_nums[CHIAKI_TAKION_SEND_BUFFER_SIZE];
 	size_t acked_seq_nums_count = 0;
-	chiaki_takion_send_buffer_ack(&takion->send_buffer, cumulative_seq_num, acked_seq_nums, &acked_seq_nums_count);
+	if(buf_size == 0xc)
+		chiaki_takion_send_buffer_ack(&takion->send_buffer, ack.cumulative, acked_seq_nums, &acked_seq_nums_count);
+	else
+	{
+		/* VitaPlay 0.1.38 (docs/design/streaming.md 23.1): a message is missing at the console, or came
+		 * twice. These acks were refused whole. */
+		const ChiakiErrorCode err = chiaki_takion_send_buffer_ack_blocks(&takion->send_buffer, &ack, acked_seq_nums, &acked_seq_nums_count);
+		if(takion->send_buffer.acks_with_blocks <= TAKION_ACK_BLOCKS_LOG_MAX)
+			CHIAKI_LOGI(takion->log, "Takion ack with blocks: size=%#x cumulative=%#x gaps=%u first=%u-%u dups=%u whole=%d freed=%u sent_up_to=%#x %s",
+				(unsigned)buf_size, (unsigned)ack.cumulative, (unsigned)ack.gaps_said, (unsigned)ack.gaps[0].start, (unsigned)ack.gaps[0].end,
+				(unsigned)ack.dups_said, ack.whole ? 1 : 0, (unsigned)acked_seq_nums_count, (unsigned)takion->send_buffer.last_pushed,
+				err == CHIAKI_ERR_SUCCESS ? "taken" : "refused");
+	}
 
 	for(size_t i=0; i<acked_seq_nums_count; i++)
 	{

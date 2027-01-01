@@ -2,7 +2,8 @@
 
 // Native tests for the stream menu's "Measure delay" test, vita/include/press_measure.h
 // (VitaPlay). Run with ./tools/native_tests.sh, or:
-//   cc -std=c99 -Wall -Wextra -I vita/include test/press_measure_tests.c vita/src/press_measure.c -o /tmp/pm_tests
+//   cc -std=c99 -Wall -Wextra -I vita/include test/press_measure_tests.c vita/src/press_measure.c
+//   -o /tmp/pm_tests
 
 #undef NDEBUG
 #include <assert.h>
@@ -51,6 +52,20 @@ static void test_only_clear_samples_count(void) {
   assert(pm.n == 1);
 }
 
+/* A press is shown on a refresh of the screen: what the average is for (VitaPlay 0.1.38). */
+static void test_average_moves_where_the_median_does_not(void) {
+  PressMeasure few;
+  /* One press in four a refresh sooner: the median does not see it, the average does; and one press
+   * the console took a second to answer moves neither. */
+  press_measure_start(&few, 0);
+  for (int i = 0; i < PRESS_MEASURE_TARGET; i++) {
+    PressSample s = clear_sample(120000, i == 7 ? 1177000 : (i % 4 == 0 ? 160000 : 177000));
+    press_measure_add(&few, &s, (uint64_t)(i + 1) * SEC);
+  }
+  assert(few.total_ms == 177 && few.mean_ms >= 173 && few.mean_ms <= 175);
+  assert(few.max_ms == 1177);
+}
+
 /* catches: wrong medians, or the Vita part taken from medians instead of per sample. 20 samples:
  * total 160..198 ms by 2, first 100..138 ms by 2, so every Vita part is 60 ms. */
 static void test_twenty_samples_give_medians(void) {
@@ -67,6 +82,7 @@ static void test_twenty_samples_give_medians(void) {
   assert(pm.first_ms == 119);
   assert(pm.vita_ms == 60);
   assert(pm.min_ms == 160 && pm.max_ms == 198);
+  assert(pm.mean_ms == 179);
   assert(pm.end_us == 20 * SEC);
   /* The Vita's part in three: 1 ms to the whole picture, 57 to the decoded one, 2 to the screen. */
   assert(pm.receive_ms == 1 && pm.decode_ms == 57 && pm.wait_ms == 2);
@@ -113,6 +129,7 @@ static void test_restart_clears(void) {
 int main(void) {
   test_only_clear_samples_count();
   test_twenty_samples_give_medians();
+  test_average_moves_where_the_median_does_not();
   test_timeout_and_show();
   test_restart_clears();
   printf("press_measure_tests: all passed\n");

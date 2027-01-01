@@ -1,7 +1,7 @@
 # Le guide de VitaPlay
 
 VitaPlay affiche sur la PS Vita les jeux d'une PS5 ou d'une PS4, à la maison ou, pour une PS5, par Internet. Ce guide
-décrit la version <!-- current -->**0.1.37** (31 décembre 2026)<!-- /current -->. La version installée s'affiche dans *Help > About*. L'appli est en
+décrit la version <!-- current -->**0.1.38** (1er janvier 2027)<!-- /current -->. La version installée s'affiche dans *Help > About*. L'appli est en
 anglais pour l'instant : le guide garde les noms qu'elle affiche.
 
 In English: [GUIDE.md](GUIDE.md) · Le parcours, version par version : [HISTORIQUE.md](HISTORIQUE.md)
@@ -118,6 +118,7 @@ chemin est essayé. ○ abandonne tout de suite.
 | *(en haut)* | l'heure, le temps joué, la batterie et ce qu'il en reste |
 | Resume | revenir au jeu |
 | PS button · Touchpad click | la touche PS et le clic du pavé tactile |
+| Mark this moment | vous venez de voir un défaut : le moment est noté dans le log |
 | Display | *Smooth* (fluide), *Lowest latency* (délai minimal), *As VitaRPS5* (comme VitaRPS5) |
 | Statistics | *Off*, *Light* (léger), *Full* (complet) |
 | Bitrate | un autre débit tout de suite : le jeu se reconnecte, environ 3 secondes, et le choix est gardé |
@@ -191,7 +192,7 @@ dérive : le personnage marche tout seul.
 | Option | Par défaut | Effet |
 |---|---|---|
 | Motion during loss | activé | le mouvement continue pendant qu'une image est incomplète, avec quelques défauts |
-| Loss reports | All | ce que la PS5 apprend des paquets perdus. *Sustained only* lui cache les petits accidents du Wi-Fi |
+| Loss reports | All | ce que la PS5 apprend des paquets perdus. *Sustained only* lui cache les petits accidents du Wi-Fi, *Under 1 %* les réduit |
 | Auto relaunch | désactivé | se reconnecte quand le débit est resté bas une minute |
 | Session log | activé dans les bêtas | de quoi comprendre ce qui n'a pas marché |
 | Game in the log | | la console ne dit pas quel jeu tourne : tapez son nom pour retrouver ses journaux |
@@ -210,8 +211,7 @@ essaie une pour vous pendant que vous jouez, une demi-heure, puis montre ce qu'e
 | 25 Mbit/s | désactivé | l'ajoute aux débits |
 | Reconnect without picture | désactivé | se reconnecte quand aucune image n'arrive depuis 5 s, ou plus rien du tout depuis 10 s |
 | Lighter network wait, Foretold decoder wait, Paced buttons, Lighter statistics | désactivé | la même partie avec moins de travail pour le processeur. À essayer ensemble : le log mesure chacun à part |
-| PS5 request | As usual | demande la partie à la PS5 autrement, pour voir si elle répond plus vite : *Fast sending*, *Declared bitrate*, *Sony's settings*, *DualSense*. Si elle refuse, la partie continue comme d'habitude |
-| Split picture | désactivé | un essai d'une minute pour le log, qui peut casser l'image : dans les menus de la PS5, pas en jeu. Il s'éteint tout seul |
+| PS5 request | As usual | demande la partie à la PS5 autrement, pour voir si elle répond plus vite : *Declared bitrate*, *Sony's settings*, *DualSense*. Si elle refuse, la partie continue comme d'habitude |
 | Late packet wait | désactivé | attend jusqu'à 16 ms les derniers morceaux d'une image |
 | Smooth late draw | désactivé | dans *Smooth*, jusqu'à 15 ms de délai en moins. *Direct* montre l'image du décodeur sans la puce graphique, en 540p : à choisir avant la partie |
 | Skip repeated pictures | désactivé | dans *Smooth*, moins de délai dans les jeux à 30 images/s, avec un mouvement moins régulier |

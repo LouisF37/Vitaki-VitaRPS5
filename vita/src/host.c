@@ -649,7 +649,7 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         "picture_thread=%d|low_delay=%d|exact_loss=%d|quiet_heartbeat=%d|patient_request=%d|"
         "early_damage=%d|report_only=%d|fast_resend=%d|late_guard=%d|keep_pieces=%d|"
         "sound_reserve=%d|known_network=%d|held_kbps=%u|light_wait=%d|foretold=%d|paced_input=%d|"
-        "light_stats=%d|split=%d|trial=%s|picture_watch=%d|wifi_bitrates=%d|dead_zone=%d|"
+        "light_stats=%d|trial=%s|picture_watch=%d|wifi_bitrates=%d|dead_zone=%d|"
         "volume=%d|game=%s\n",
         (uintmax_t)context.stream.session_start_us, context.stream.session_generation,
         route_name(route), chiaki_connect_info.ps5 ? "ps5" : "ps4", profile.width, profile.height,
@@ -681,10 +681,9 @@ static StreamStart stream_on_route(VitaChiakiHost *host, HostRoute route, const 
         context.config.sound_reserve ? 1 : 0, context.config.known_network ? 1 : 0,
         (unsigned)context.stream.held_kbps, context.config.light_wait ? 1 : 0,
         context.config.foretold_decode ? 1 : 0, context.config.paced_input ? 1 : 0,
-        context.config.light_statistics ? 1 : 0, context.config.split_picture ? 1 : 0,
-        console_trial_name(trial), context.config.picture_watch ? 1 : 0,
-        context.config.wifi_bitrates ? 1 : 0, context.config.stick_dead_zone,
-        context.config.sound_volume, context.config.log_game);
+        context.config.light_statistics ? 1 : 0, console_trial_name(trial),
+        context.config.picture_watch ? 1 : 0, context.config.wifi_bitrates ? 1 : 0,
+        context.config.stick_dead_zone, context.config.sound_volume, context.config.log_game);
     if (n > 0)
       vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
   }

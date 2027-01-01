@@ -32,15 +32,24 @@ typedef enum
 	CHIAKI_LOSS_REPORTS_ALL = 0,       ///< every loss, as before (default)
 	CHIAKI_LOSS_REPORTS_SUSTAINED = 1, ///< only while the 10 s loss is above the threshold
 	CHIAKI_LOSS_REPORTS_NONE = 2,      ///< never any loss (diagnostic)
+	CHIAKI_LOSS_REPORTS_UNDER_ONE = 3, ///< 0.1.38: every loss, but under 1 % of any second
+	CHIAKI_LOSS_REPORTS_COUNT
 } ChiakiLossReports;
 
 #define CHIAKI_LOSS_FILTER_TICKS 50          ///< 10 s of 200 ms ticks
 #define CHIAKI_LOSS_FILTER_PERMILLE 50       ///< 5 %: above it the loss is passed on
+/* 0.1.38, "Under 1 %". In 51 session logs of 14/12/2026 to 1/1/2027, 19 of the 21 times the console's
+ * bitrate left its start value, 1 % or more of a second's packets had just been reported lost; in the
+ * 35 000 other seconds there never were 2 %. So no more than this is said of a second (5 ticks): it
+ * stays under 1 % while the pictures of a game go from simple to double and back. */
+#define CHIAKI_LOSS_FILTER_SECOND_TICKS 5
+#define CHIAKI_LOSS_FILTER_SECOND_PERMILLE 5
 
 typedef struct chiaki_loss_filter_t
 {
 	uint32_t total[CHIAKI_LOSS_FILTER_TICKS]; ///< packets the console sent, per tick
 	uint32_t lost[CHIAKI_LOSS_FILTER_TICKS];  ///< of which lost (repaired by FEC or not)
+	uint32_t said[CHIAKI_LOSS_FILTER_SECOND_TICKS]; ///< lost packets reported, in the last ticks
 	uint32_t pos;                             ///< next slot to write
 	uint32_t count;                           ///< filled slots, up to CHIAKI_LOSS_FILTER_TICKS
 	uint64_t sum_total;
@@ -57,7 +66,8 @@ CHIAKI_EXPORT void chiaki_loss_filter_init(ChiakiLossFilter *filter);
  * @param recovered units lost and repaired by FEC
  * @param to_report the lost count the report would carry without this filter
  * @return the lost count to send: @p to_report under ALL, or under SUSTAINED while the window is
- *         above the threshold; 0 otherwise. The window is fed under every mode.
+ *         above the threshold; under UNDER_ONE the same while it is above, else what keeps the
+ *         second under CHIAKI_LOSS_FILTER_SECOND_PERMILLE; 0 otherwise. The window is fed under every mode.
  */
 CHIAKI_EXPORT uint64_t chiaki_loss_filter_tick(ChiakiLossFilter *filter, ChiakiLossReports mode,
 	uint64_t received, uint64_t lost, uint64_t recovered, uint64_t to_report);

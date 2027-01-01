@@ -40,28 +40,9 @@ int main(void) {
   int m = chiaki_launchspec_format(official, sizeof(official), &spec);
   /* The message that carries it, as text of a third more, has 2048 bytes with some 200 others. */
   assert(m > n && m < 1000 && braces(official) == 0 && !strstr(official, ",,"));
-  assert(strstr(official, "\"bwKbpsSent\":100000,\"bwKbpsStart\":100000,\"ccVersion\":3,\"bwLoss\""));
+  assert(
+      strstr(official, "\"bwKbpsSent\":100000,\"bwKbpsStart\":100000,\"ccVersion\":3,\"bwLoss\""));
   assert(strstr(official, "\"audioEncoderProfile\":\"audio1\",\"sliceEncodeEnabled\":1"));
-
-  /* What is asked, trial by trial: only Fast sending changes the two figures. */
-  static ChiakiSession session;
-  session.target = CHIAKI_TARGET_PS5_1;
-  session.connect_info.video_profile.max_fps = 60;
-  session.connect_info.video_profile.bitrate = 15000;
-  for (int t = 0; t < CHIAKI_CONSOLE_TRIAL_COUNT; t++) {
-    session.console_trial = t;
-    const bool fast = t == CHIAKI_CONSOLE_TRIAL_FAST_SENDING;
-    assert(chiaki_session_asked_fps(&session) == (fast ? 120u : 60u));
-    assert(chiaki_session_asked_kbps(&session) == (fast ? 30000u : 15000u));
-  }
-  session.console_trial = CHIAKI_CONSOLE_TRIAL_FAST_SENDING;
-  session.connect_info.video_profile.bitrate = 20000;
-  assert(chiaki_session_asked_kbps(&session) == 30000u);
-  session.connect_info.video_profile.max_fps = 30;
-  assert(chiaki_session_asked_fps(&session) == 30u && chiaki_session_asked_kbps(&session) == 20000u);
-  session.connect_info.video_profile.max_fps = 60;
-  session.target = CHIAKI_TARGET_PS4_10;
-  assert(chiaki_session_asked_fps(&session) == 60u && chiaki_session_asked_kbps(&session) == 20000u);
 
   printf("launchspec_tests: all passed (%d and %d bytes)\n", n, m);
   return 0;

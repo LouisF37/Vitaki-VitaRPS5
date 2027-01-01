@@ -94,7 +94,7 @@ static void test_ring_push_wrap_and_refuse(void) {
   uint8_t out[32];
   uint32_t n = slog_ring_copy_out(&ring, ring.tail, slog_ring_used(&ring), out, sizeof(out));
   assert(n == 10 && memcmp(out, "abcdefghij", 10) == 0);
-  ring.tail += 8; /* consume "abcdefgh" */
+  ring.tail += 8;                                  /* consume "abcdefgh" */
   assert(slog_ring_push(&ring, "0123456789", 10)); /* wraps */
   assert(slog_ring_used(&ring) == 12);
   assert(!slog_ring_push(&ring, "XXXXX", 5)); /* 12 + 5 > 16 */
@@ -131,7 +131,23 @@ static void test_part_and_space_rules(void) {
   assert(!slog_space_ok(499, 500));
 }
 
+/** Every line is counted once, by its letter, whatever a caller puts in one call. */
+static void test_counts_lines(void) {
+  SlogCounts c = {0};
+  const char *a = "R|1|2|3\n";
+  slog_count_lines(&c, a, strlen(a));
+  const char *b = "D|1|2\nV|3\nS|4\nT|5\nH|6|kind=mark";
+  slog_count_lines(&c, b, strlen(b));
+  const char *t = "[DEBUG] 12 text that ends twice\n\n";
+  slog_count_lines(&c, t, strlen(t));
+  const char *odd = "P|1\n|\nR\n";
+  slog_count_lines(&c, odd, strlen(odd));
+  slog_count_lines(&c, "", 0);
+  assert(c.r == 1 && c.d == 1 && c.v == 1 && c.s == 1 && c.t == 1 && c.h == 1 && c.text == 5);
+}
+
 int main(void) {
+  test_counts_lines();
   test_masks_public_ipv4_with_stable_labels();
   test_keeps_private_and_special_ipv4();
   test_leaves_non_addresses_alone();

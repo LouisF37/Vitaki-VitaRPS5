@@ -1258,9 +1258,9 @@ static ChiakiErrorCode stream_connection_send_big(ChiakiStreamConnection *stream
 
 	launch_spec.width = session->connect_info.video_profile.width;
 	launch_spec.height = session->connect_info.video_profile.height;
-	launch_spec.max_fps = chiaki_session_asked_fps(session);
+	launch_spec.max_fps = session->connect_info.video_profile.max_fps;
 	launch_spec.codec = session->connect_info.video_profile.codec;
-	launch_spec.bw_kbps_sent = chiaki_session_asked_kbps(session);
+	launch_spec.bw_kbps_sent = session->connect_info.video_profile.bitrate;
 	launch_spec.official_settings = session->console_trial == CHIAKI_CONSOLE_TRIAL_OFFICIAL_SETTINGS
 		&& chiaki_target_is_ps5(session->target);
 	if(session->console_trial != CHIAKI_CONSOLE_TRIAL_NONE)

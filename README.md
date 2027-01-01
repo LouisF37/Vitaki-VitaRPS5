@@ -27,7 +27,7 @@ installs **next to** VitaRPS5, never instead of it, so the two can be compared.
 
 | | |
 |---|---|
-| **To play** | <!-- current -->[0.1.37](../../releases/tag/vitaplay-v0.1.37)<!-- /current -->, the newest beta |
+| **To play** | <!-- current -->[0.1.38](../../releases/tag/vitaplay-v0.1.38)<!-- /current -->, the newest beta |
 | **To follow the project** | [the journey](docs/HISTORY.md): why each version was made, what it brought, what its tests showed · [en français](docs/HISTORIQUE.md) |
 | **To use it** | [the guide](docs/GUIDE.md) · [en français](docs/GUIDE-FR.md) |
 | **To find a document** | [docs/](docs/README.md): guides, history, tests, design, building |

@@ -99,7 +99,7 @@ add_executable(${VITA_APP_NAME}.elf
     src/press_measure.c
     src/session_history.c
     src/recv_probe.c
-    src/split_picture.c
+    src/picture_check.c
     src/sps_probe.c
     src/sps_rewrite.c
     src/video_overlay.c

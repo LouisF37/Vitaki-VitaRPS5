@@ -598,7 +598,7 @@ static void host_metrics_report_console(ChiakiStreamConnection *stream_connectio
                      cur.target_bitrate);
   /* VitaPlay beta 1: kept for the stats panel and the auto relaunch. */
   if (cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE)
-    context.stream.console_target_kbps = console_trial_kbps((uint32_t)(cur.target_bitrate / 1000));
+    context.stream.console_target_kbps = (uint32_t)(cur.target_bitrate / 1000);
   console_format_u64(upstream_s, sizeof(upstream_s),
                      cur.quality_seen & CHIAKI_CONSOLE_INFO_SEEN_UPSTREAM_BITRATE,
                      cur.upstream_bitrate);
@@ -782,7 +782,7 @@ static void host_metrics_session_record(uint64_t now_us) {
   vita_log_take_stats(&ls);
   int cpu[4];
   cpu_load(now_us, cpu);
-  char rec[1000];
+  char rec[1200];
   const VitaClocks clocks = vita_clocks_read();
   LateDrawWindow late;
   vita_video_late_draw_take(&late);
@@ -795,7 +795,8 @@ static void host_metrics_session_record(uint64_t now_us) {
       "ips_masked=%u|log_stopped=%d|cpu=%d,%d,%d,%d|duplicates=%u|gpu_mhz=%d|bus_mhz=%d|"
       "xbar_mhz=%d|late_missed=%u|late_unwaited=%u|late_drawn=%u|late_direct=%u|late_margin_us=%u|"
       "late_cost_us=%u|damaged=%u|late_units=%u|resent=%u|repeats_acked=%u|late_ms=%u|"
-      "picture_late_ms=%u|sound_late_ms=%u|pieces=%u\n",
+      "picture_late_ms=%u|sound_late_ms=%u|pieces=%u|green=%u|acks_more=%u|acks_refused=%u|"
+      "told=%u|unacked=%u|marks=%u\n",
       (uintmax_t)now_us, context.stream.measured_incoming_fps, context.stream.display_fps,
       (int)context.stream.wifi_rssi, rssi_probe_us_last, scePowerGetBatteryLifePercent(),
       clocks.arm, (uintmax_t)ls.bytes_written, ls.lines_dropped, ls.ring_used_max, ls.write_max_us,
@@ -804,7 +805,10 @@ static void host_metrics_session_record(uint64_t now_us) {
       late.drawn, late.direct, late.margin_us, late.cost_us, receiver ? receiver->damage_total : 0u,
       receiver ? receiver->late_units_total : 0u, link->takion.send_buffer.resends,
       link->takion.repeats_acked, s_late_link.late_ms, s_late_link.picture.late_ms,
-      s_late_link.sound.late_ms, receiver ? receiver->pieces_total : 0u);
+      s_late_link.sound.late_ms, receiver ? receiver->pieces_total : 0u,
+      vita_video_green_pictures(), link->takion.send_buffer.acks_with_blocks,
+      link->takion.send_buffer.acks_refused, link->takion.send_buffer.told,
+      (unsigned)link->takion.send_buffer.packets_count, context.stream.marks);
   if (n > 0)
     vita_log_record(rec, (size_t)n < sizeof(rec) ? (size_t)n : sizeof(rec) - 1);
 }
@@ -919,8 +923,7 @@ static uint32_t read_console_target_kbps(ChiakiStreamConnection *stream_connecti
     __sync_synchronize();
     if (stream_connection->console_info_lock != lock_before)
       continue;
-    return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? console_trial_kbps(target / 1000u)
-                                                            : 0;
+    return (seen & CHIAKI_CONSOLE_INFO_SEEN_TARGET_BITRATE) ? target / 1000u : 0;
   }
   return context.stream.console_target_kbps; /* no consistent copy: the last one */
 }
@@ -1085,6 +1088,8 @@ static void picture_watch_tick(ChiakiStreamConnection *link, uint64_t now_us) {
   const uint64_t span_us = now_us - before_us;
   if (before_us != 0 && pictures >= before && span_us >= 500000 && span_us <= 3000000)
     console_trial_tick((uint32_t)((uint64_t)(pictures - before) * 1000000u / span_us));
+  if (vita_video_take_green_alarm())
+    console_trial_damaged();
   before = pictures;
   before_us = now_us;
 

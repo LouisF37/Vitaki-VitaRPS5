@@ -55,7 +55,38 @@ typedef struct chiaki_takion_send_buffer_t
 	ChiakiTakionAckRtt ack_rtt;
 
 	uint32_t resends; // VitaPlay 0.1.31: packets sent again since the start, for the log
+	// VitaPlay 0.1.38 (docs/design/streaming.md 23.1), for the log too.
+	ChiakiSeqNum32 last_pushed;
+	bool any_pushed;
+	uint32_t acks_with_blocks; // acks that say more than their cumulative number
+	uint32_t acks_refused; // of which not believed
+	uint32_t told; // packets such an ack said the console has
+	uint32_t long_missing; // packets sent 13 times without an ack
 } ChiakiTakionSendBuffer;
+
+/**
+ * VitaPlay 0.1.38: what a data ack of the console says. Takion is built like SCTP (RFC 4960, 3.3.4):
+ * the number up to which everything came, then the ranges that came after something missing, then the
+ * numbers of messages that came twice. Until 0.1.37 an ack with a range or a repeat was refused whole.
+ */
+#define CHIAKI_TAKION_ACK_GAPS_MAX 32
+
+typedef struct chiaki_takion_ack_t
+{
+	ChiakiSeqNum32 cumulative;
+	uint16_t gaps_said; // as the message counts them
+	uint16_t dups_said;
+	bool whole; // the size is the one these counts give, and the ranges make sense
+	uint16_t gaps_count; // ranges kept in gaps, 0 unless whole
+	struct
+	{
+		uint16_t start; // both ends included, counted from cumulative
+		uint16_t end;
+	} gaps[CHIAKI_TAKION_ACK_GAPS_MAX];
+} ChiakiTakionAck;
+
+/** False when it is too short to hold even the cumulative number. */
+CHIAKI_EXPORT bool chiaki_takion_ack_parse(const uint8_t *buf, size_t buf_size, ChiakiTakionAck *ack);
 
 /**
  * VitaPlay 0.1.31: how long to wait for the ack of a packet sent `tries` + 1 times before sending it
@@ -86,6 +117,14 @@ CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_push(ChiakiTakionSendBuf
  * @param acked_seq_nums optional array of size of at least send_buffer->packets_size where acked seq nums will be stored
  */
 CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack(ChiakiTakionSendBuffer *send_buffer, ChiakiSeqNum32 seq_num, ChiakiSeqNum32 *acked_seq_nums, size_t *acked_seq_nums_count);
+
+/**
+ * VitaPlay 0.1.38: the same for an ack with ranges or repeats. What the cumulative number covers is
+ * freed. What a range covers is kept, but not sent again for a while: the console has it, and says so
+ * until its cumulative number passes it. Refused, and nothing changed, when its number is further than
+ * what was sent. Gives no round-trip sample: such an ack may answer a packet sent again.
+ */
+CHIAKI_EXPORT ChiakiErrorCode chiaki_takion_send_buffer_ack_blocks(ChiakiTakionSendBuffer *send_buffer, const ChiakiTakionAck *ack, ChiakiSeqNum32 *acked_seq_nums, size_t *acked_seq_nums_count);
 
 /**
  * VitaPlay: copy the round-trip samples without taking the mutex (a few tries of the sequence

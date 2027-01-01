@@ -117,6 +117,8 @@ const char *ui_label_loss_reports(int loss_reports) {
       return "Sustained only";
     case 2:
       return "None";
+    case 3:
+      return "Under 1\xC2\xA0%";
     default:
       return "All";
   }

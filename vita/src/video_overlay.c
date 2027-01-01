@@ -149,6 +149,27 @@ static void draw_auto_test_notice(void) {
   ui_text_draw_face_centered_v(UI_FACE_T16, ALERT_X + ALERT_PAD, ALERT_Y, ALERT_H, UI_TEXT, text);
 }
 
+/* VitaPlay 0.1.38: a moment was marked, at the place of the alerts, for two seconds. */
+#define MARK_NOTICE_US 2000000ULL
+static bool mark_notice_on(uint64_t now_us) {
+  return context.stream.marked_us != 0 && now_us - context.stream.marked_us < MARK_NOTICE_US;
+}
+
+static void draw_mark_notice(void) {
+  if (!mark_notice_on(sceKernelGetProcessTimeWide()) || menu_is_open())
+    return;
+  static uint32_t said = 0;
+  static char text[32] = "";
+  static int width = 0;
+  if (said != context.stream.marks) {
+    said = context.stream.marks;
+    snprintf(text, sizeof(text), "Moment %u marked", (unsigned)said);
+    width = 2 * ALERT_PAD + ui_text_face_width(UI_FACE_T16, text) + 4;
+  }
+  ui_shape3_draw(UI_SHAPE3_PILL_40, ALERT_X, ALERT_Y, width, UI_OVERLAY_FILL);
+  ui_text_draw_face_centered_v(UI_FACE_T16, ALERT_X + ALERT_PAD, ALERT_Y, ALERT_H, UI_TEXT, text);
+}
+
 /** Parts of the exit hint pill: "Back to menu: Hold [L] + [R] + [Start]". */
 static UiPillPart exit_hint_parts[] = {
     {.text = "Stream menu: "}, {.glyph = UI_BTN_L}, {.text = " + "},
@@ -403,6 +424,8 @@ static const char *quick_menu_label(int item, bool confirm_quit) {
       return "PS button";
     case QM_TOUCHPAD:
       return "Touchpad click";
+    case QM_MARK:
+      return "Mark this moment";
     case QM_DISPLAY:
       return "Display";
     case QM_STATS:
@@ -454,6 +477,17 @@ static const char *measure_value(void) {
   return text;
 }
 
+/* How many moments were marked since the app opened. */
+static const char *marks_value(void) {
+  static uint32_t said = 0;
+  static char text[12] = "";
+  if (context.stream.marks != said) {
+    said = context.stream.marks;
+    snprintf(text, sizeof(text), "%u", (unsigned)said);
+  }
+  return text;
+}
+
 /* What the head of Tests says: the automatic test under way, the parts of the last Measure delay
  * while its row is chosen, or the rule. */
 static const char *tests_head(int selected) {
@@ -485,6 +519,8 @@ static const char *quick_menu_value(int item) {
       return on_off(context.config.skip_repeats);
     case QM_MEASURE:
       return measure_value();
+    case QM_MARK:
+      return marks_value();
     case QM_BITRATE:
       return rate_now_text();
     case QM_RESTORE:
@@ -646,8 +682,8 @@ static void press_measure_text(const PressMeasure *pm) {
                "On the Vita: reception %u, decoder %u, wait for the screen %u ms",
                (unsigned)pm->receive_ms, (unsigned)pm->decode_ms, (unsigned)pm->wait_ms);
       snprintf(pm_text.line[3], sizeof(pm_text.line[3]),
-               "Median of %u presses, %u to %u ms. Kept in Tests.", (unsigned)pm->n,
-               (unsigned)pm->min_ms, (unsigned)pm->max_ms);
+               "Median of %u presses, average %u, %u to %u ms. Kept in Tests.", (unsigned)pm->n,
+               (unsigned)pm->mean_ms, (unsigned)pm->min_ms, (unsigned)pm->max_ms);
       break;
     }
     case PRESS_MEASURE_FAILED:
@@ -708,7 +744,10 @@ void vitavideo_overlay_render(void) {
   draw_stream_hints();
   draw_stream_stats_panel();
   draw_alert();
-  draw_auto_test_notice();
+  if (mark_notice_on(sceKernelGetProcessTimeWide()))
+    draw_mark_notice();
+  else
+    draw_auto_test_notice();
   draw_press_measure();
   draw_quick_menu();
   ui_mic_draw();
@@ -728,7 +767,7 @@ bool vitavideo_overlay_needs_drawing(void) {
 #endif
   const uint64_t now_us = sceKernelGetProcessTimeWide();
   if (new_stream || menu_is_open() || context.config.microphone || context.stream.keyboard_open ||
-      !stream_hints_over(now_us) || auto_test_run_notice())
+      !stream_hints_over(now_us) || auto_test_run_notice() || mark_notice_on(now_us))
     return true;
   alerts_update(now_us);
   if (alerts.shown != STREAM_ALERT_NONE && now_us / 1000ULL < alerts.until_ms)

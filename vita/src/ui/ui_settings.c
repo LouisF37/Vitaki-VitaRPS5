@@ -988,13 +988,11 @@ TEST_SWITCH(light_wait)
 TEST_SWITCH(foretold_decode)
 TEST_SWITCH(paced_input)
 TEST_SWITCH(light_statistics)
-TEST_SWITCH(split_picture)
 TEST_SWITCH(picture_watch)
 
 static const char *const CONSOLE_TRIAL_DETAILS[CHIAKI_CONSOLE_TRIAL_COUNT] = {
-    "What VitaPlay has always asked", "Each picture sent twice as fast, at 60 fps",
-    "The bitrate also said in the answer", "The rate control of Sony's app",
-    "The Vita says it is a DualSense"};
+    "What VitaPlay has always asked", "The bitrate also said in the answer",
+    "The rate control of Sony's app", "The Vita says it is a DualSense"};
 static int console_trial_current(void) {
   return context.config.console_trial;
 }
@@ -1086,7 +1084,8 @@ static const char *loss_reports_text(void) {
 }
 
 static void loss_reports_change(int step) {
-  context.config.loss_reports = wrap_index(context.config.loss_reports, step, 3);
+  context.config.loss_reports =
+      wrap_index(context.config.loss_reports, step, CHIAKI_LOSS_REPORTS_COUNT);
   host_apply_live_tests();
   ui_settings_persist_config();
 }
@@ -1097,19 +1096,20 @@ static int loss_reports_current(void) {
 static const char *loss_reports_label(int i) {
   return ui_label_loss_reports(i);
 }
-static const char *const LOSS_REPORTS_DETAILS[3] = {"Every lost packet, as before",
-                                                    "Only while over 5 % is lost for 10 s",
-                                                    "Never (to measure only)"};
-static const PickerTag LOSS_REPORTS_TAGS[3] = {TAG_NONE, TAG_NONE, TAG_NOT_RECOMMENDED};
+static const char *const LOSS_REPORTS_DETAILS[CHIAKI_LOSS_REPORTS_COUNT] = {
+    "Every lost packet, as before", "Only while over 5 % is lost for 10 s",
+    "Never (to measure only)", "Losses, but never 1 % of a second"};
+static const PickerTag LOSS_REPORTS_TAGS[CHIAKI_LOSS_REPORTS_COUNT] = {
+    TAG_NONE, TAG_NONE, TAG_NOT_RECOMMENDED, TAG_NONE};
 static const char *const STATS_DETAILS[VITA_STATS_VIEW_COUNT] = {
     "Nothing over the picture", "Pictures shown, delay and bitrate",
     "Adds round trip, damage and Wi-Fi"};
 static const SettingPicker STATS_PICKER = {VITA_STATS_VIEW_COUNT, stats_current, ui_label_stats,
                                            STATS_DETAILS,         NULL,          NOTE_AT_ONCE};
 
-static const SettingPicker LOSS_REPORTS_PICKER = {
-    3,           loss_reports_current, loss_reports_label, LOSS_REPORTS_DETAILS, LOSS_REPORTS_TAGS,
-    NOTE_AT_ONCE};
+static const SettingPicker LOSS_REPORTS_PICKER = {CHIAKI_LOSS_REPORTS_COUNT, loss_reports_current,
+                                                  loss_reports_label,        LOSS_REPORTS_DETAILS,
+                                                  LOSS_REPORTS_TAGS,         NOTE_AT_ONCE};
 
 static const char *relaunch_pct_text(void) {
   switch (context.config.auto_relaunch_pct) {
@@ -1518,7 +1518,9 @@ static const SettingDef ADVANCED_ROWS[] = {
      motion_during_loss_is_on, NULL, motion_during_loss_change},
     {"Loss reports", UI_SETTING_CHOICE,
      "What VitaPlay tells the PS5 about lost packets. The PS5 lowers its bitrate on each report "
-     "and raises it slowly; Sustained only hides short Wi-Fi accidents. Also in the stream menu.",
+     "and raises it slowly; Sustained only hides short Wi-Fi accidents, Under 1\xC2\xA0% makes "
+     "them "
+     "small. Also in the stream menu.",
      NULL, loss_reports_text, loss_reports_change, .picker = &LOSS_REPORTS_PICKER},
     {"Auto relaunch", UI_SETTING_TOGGLE,
      "Reconnect when the PS5 has kept its bitrate under the threshold below for 60 s while the "
@@ -1587,8 +1589,8 @@ static const SettingDef TEST_ROWS[] = {
      "work for the processor. From the next stream.",
      light_wait_is_on, NULL, light_wait_change},
     {"Foretold decoder wait", UI_SETTING_TOGGLE,
-     "Ask the decoder for a picture when it can be ready, from its size, instead of twenty times "
-     "from the start. With the two-step decoder.",
+     "Ask the decoder for a picture when it is about to be ready, from its size, instead of ten "
+     "times from the start. With the two-step decoder.",
      foretold_decode_is_on, NULL, foretold_decode_change},
     {"Paced buttons", UI_SETTING_TOGGLE,
      "Read the buttons just after the Vita has, and do nothing when nothing moved, instead of "
@@ -1600,12 +1602,9 @@ static const SettingDef TEST_ROWS[] = {
      light_statistics_is_on, NULL, light_statistics_change},
     {"PS5 request", UI_SETTING_CHOICE,
      "Ask the PS5 for the stream in another way, one at a time, to see if it answers sooner. If it "
-     "refuses, the game goes on as usual. From the next stream.",
+     "refuses, sends fewer pictures or damages them, the game goes on as usual. From the next "
+     "stream.",
      NULL, console_trial_text, console_trial_change, .picker = &CONSOLE_TRIAL_PICKER},
-    {"Split picture", UI_SETTING_TOGGLE,
-     "A trial of one minute: each picture is given to the decoder in two parts, to learn if it can "
-     "start before the end. The picture may break up. Not in a game: in the PS5's menus.",
-     split_picture_is_on, NULL, split_picture_change},
     {"Late packet wait", UI_SETTING_TOGGLE,
      "When a picture is missing pieces, wait up to 16 ms for late ones before giving up on it. "
      "Fewer damaged pictures; only a picture with missing pieces waits.",

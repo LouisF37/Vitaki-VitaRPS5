@@ -23,9 +23,7 @@ bool press_measure_is_clear(const PressSample *s) {
   return s->waiting == 1 && s->order_ok && !s->in_burst && s->first_us > 0;
 }
 
-/* Median of @n values (n >= 1), sorted in a copy. */
-static int32_t median(const int32_t *values, uint32_t n) {
-  int32_t sorted[PRESS_MEASURE_TARGET] = {0};
+static void sort_into(int32_t *sorted, const int32_t *values, uint32_t n) {
   for (uint32_t i = 0; i < n; i++) {
     int32_t v = values[i];
     uint32_t j = i;
@@ -35,6 +33,24 @@ static int32_t median(const int32_t *values, uint32_t n) {
     }
     sorted[j] = v;
   }
+}
+
+/* Mean of @n values (n >= 1) without the tenth on each side: one press that the console missed does
+ * not move it. */
+static int32_t trimmed_mean(const int32_t *values, uint32_t n) {
+  int32_t sorted[PRESS_MEASURE_TARGET] = {0};
+  sort_into(sorted, values, n);
+  const uint32_t cut = n / 10;
+  int64_t sum = 0;
+  for (uint32_t i = cut; i < n - cut; i++)
+    sum += sorted[i];
+  return (int32_t)(sum / (int64_t)(n - 2 * cut));
+}
+
+/* Median of @n values (n >= 1), sorted in a copy. */
+static int32_t median(const int32_t *values, uint32_t n) {
+  int32_t sorted[PRESS_MEASURE_TARGET] = {0};
+  sort_into(sorted, values, n);
   if (n % 2)
     return sorted[n / 2];
   return (int32_t)(((int64_t)sorted[n / 2 - 1] + sorted[n / 2]) / 2);
@@ -72,6 +88,7 @@ static void finish(PressMeasure *pm, uint64_t now_us) {
   pm->wait_ms = to_ms(median(wait, pm->n));
   pm->min_ms = to_ms(lo);
   pm->max_ms = to_ms(hi);
+  pm->mean_ms = to_ms(trimmed_mean(pm->total_us, pm->n));
   pm->state = PRESS_MEASURE_DONE;
 }
 

@@ -105,26 +105,3 @@ CHIAKI_EXPORT int chiaki_launchspec_format(char *buf, size_t buf_size, ChiakiLau
 		return -1;
 	return written;
 }
-
-/* Fast sending: a Vita at 333 MHz does not follow more than this if the pictures grow with it. */
-#define FAST_SENDING_FPS 120
-#define FAST_SENDING_MAX_KBPS 30000
-
-static bool fast_sending(const ChiakiSession *session)
-{
-	return session->console_trial == CHIAKI_CONSOLE_TRIAL_FAST_SENDING && chiaki_target_is_ps5(session->target)
-		&& session->connect_info.video_profile.max_fps == 60;
-}
-
-CHIAKI_EXPORT unsigned int chiaki_session_asked_fps(const ChiakiSession *session)
-{
-	return fast_sending(session) ? FAST_SENDING_FPS : session->connect_info.video_profile.max_fps;
-}
-
-CHIAKI_EXPORT unsigned int chiaki_session_asked_kbps(const ChiakiSession *session)
-{
-	unsigned int kbps = session->connect_info.video_profile.bitrate;
-	if(!fast_sending(session) || kbps >= FAST_SENDING_MAX_KBPS)
-		return kbps;
-	return kbps * 2 > FAST_SENDING_MAX_KBPS ? FAST_SENDING_MAX_KBPS : kbps * 2;
-}

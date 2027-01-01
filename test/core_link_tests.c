@@ -77,8 +77,9 @@ static void test_resend_timeout(void) {
   assert(chiaki_takion_resend_timeout_ms(&home, 0) == 85);
 }
 
-/* Three packets never acknowledged: each is sent again, then given up, and the others stay. */
-static void test_give_up(void) {
+/* Three packets, two of them never acknowledged: sent again for as long as the session lives. The
+ * console takes them in order, so one given up (after 13 tries until 0.1.37) held back the rest. */
+static void test_never_given_up(void) {
   ChiakiTakion takion;
   memset(&takion, 0, sizeof(takion));
   ChiakiTakionSendBuffer *b = &takion.send_buffer;
@@ -95,11 +96,13 @@ static void test_give_up(void) {
   size_t n = 0;
   assert(chiaki_takion_send_buffer_ack(b, 10, acked, &n) == CHIAKI_ERR_SUCCESS);
   assert(n == 1 && acked[0] == 10 && b->packets_count == 2);
-  usleep(2700 * 1000);
+  usleep(3500 * 1000);
   chiaki_mutex_lock(&b->mutex);
-  assert(b->packets_count == 0);
-  assert(b->resends == 3 + 2 * 12);
+  assert(b->packets_count == 2 && b->long_missing == 2);
+  assert(b->resends > 3 + 2 * 14 && b->resends < 3 + 2 * 20);
   chiaki_mutex_unlock(&b->mutex);
+  assert(chiaki_takion_send_buffer_ack(b, 12, acked, &n) == CHIAKI_ERR_SUCCESS && n == 2);
+  assert(b->packets_count == 0);
   /* More than the sixteen of before can wait. */
   for (uint32_t s = 100; s < 140; s++)
     assert(chiaki_takion_send_buffer_push(b, s, calloc(1, 4), 4) == CHIAKI_ERR_SUCCESS);
@@ -193,7 +196,7 @@ static void test_psn_answer(void) {
 
 int main(void) {
   test_resend_timeout();
-  test_give_up();
+  test_never_given_up();
   test_resend_of_a_later_message(false, 0);
   test_resend_of_a_later_message(true, 1);
   test_header_in_pieces();

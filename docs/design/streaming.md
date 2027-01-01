@@ -835,18 +835,20 @@ This part adds the network round trip, the delay from a button press to the pict
 
 **Why.** The Real delay row times only the Vita (first packet to screen); what a player feels is the press to the changed picture, and the press meter of section 9.1 already measures it, but only in the log and only cleanly in a quiet PS5 menu, where each press moves a tile and the next picture is much larger than the quiet ones before it.
 
-**What the player does.** Stream menu, Measure delay: the menu closes and a panel at the top centre says "Delay test 0 / 20" and "In a PS5 menu, press left or right about once a second." The same row again (it reads Running) stops the test. After 20 clear answers, or after 90 s with at least 5, the panel shows the result for 20 s: "Press to picture: N ms", the split, and "Median of N presses, min to max ms. Kept in Tests." (since 0.1.33 the Vita's part is split in three, 19.13) With fewer than 5 it says "Delay test stopped" and why. Hidden while the stream menu is open; a reconnect ends the test.
+**What the player does.** Stream menu, Measure delay: the menu closes and a panel at the top centre says "Delay test 0 / 20" and "In a PS5 menu, press left or right about once a second." The same row again (it reads Running) stops the test. After 20 clear answers, or after 90 s with at least 5, the panel shows the result for 20 s: "Press to picture: N ms", the split, and "Median of N presses, average A, min to max ms. Kept in Tests." (since 0.1.33 the Vita's part is split in three, 19.13) With fewer than 5 it says "Delay test stopped" and why. Hidden while the stream menu is open; a reconnect ends the test.
 
 **What counts** (`vita/src/press_measure.c`, pure, `test/press_measure_tests.c`). Only samples the press meter can vouch for: one press waiting (`waiting=1`), stages in order (`order_ok=1`), not sent during the previous move (`inburst=0`) and a known first packet; others are counted as `rejected`. The result is three medians in whole ms: the total (press sent to swap, `shown_us`), PS5 and network (press sent to the answer's first packet, `first_us`, 1 ms resolution) and the Vita (`shown_us - first_us` per sample, then the median). The press is timed when the Vita sends it, so the input thread's polling before that (a few ms) is not in it. When the round trip of 13.1 is known and smaller, the panel splits PS5 and network as "PS5 ~(first - round trip), network ~round trip": an estimate, since the two directions need not be equal and the round trip can include the console's ack time.
 
+**The average** (`mean_ms`, 0.1.38). A press is on the screen at a refresh, and the PS5 answers at one of its own: a median moves by whole steps of 16.7 ms. 144, 161, 177, 194 and 211 are the only medians ever measured, so it cannot show the gain of a few milliseconds that one press in four would have. The average can; the tenth of the presses at each end is left out of it, for the one that took a second.
+
 **Threads.** The input thread only bumps a request counter (`vita_video_press_measure_request()`); the UI thread starts or stops the test, adds each finished press sample to it in `press_window_record()` (`video.c`) and lets time pass from the overlay (`vita_video_press_measure_update()`). The panel's text is formatted only when the state or the count changes.
 
-**Log.** `MENU/MEASURE` from the menu, `MEASURE/PRESS start`, `stopped by the player`, `ended by a reconnect`, and at the end `MEASURE/PRESS done n= rejected= total_ms= ps5_net_ms= vita_ms= min_ms= max_ms= rtt_ms= secs=` (or `failed n= rejected= secs=`) with the record `H|<us>|kind=press_measure|result=done|failed|n|rejected|total_ms|ps5_net_ms|vita_ms|min_ms|max_ms|rtt_ms|secs`. Each sample is also on its `PIPE/PRESS_SAMPLE` line as before.
+**Log.** `MENU/MEASURE` from the menu, `MEASURE/PRESS start`, `stopped by the player`, `ended by a reconnect`, and at the end `MEASURE/PRESS done n= rejected= total_ms= ps5_net_ms= vita_ms= min_ms= max_ms= rtt_ms= secs=` (or `failed n= rejected= secs=`) with the record `H|<us>|kind=press_measure|result=done|failed|n|rejected|total_ms|mean_ms|ps5_net_ms|vita_ms|min_ms|max_ms|rtt_ms|secs`. Each sample is also on its `PIPE/PRESS_SAMPLE` line as before.
 
 
 ## 14. VitaPlay beta 3: the bitrate ratchet, defaults and reliability
 
-The contents follow the tests of 21 and 22/12/2026. The values in use are on the `H|...|kind=stream_start` record, which now carries `heartbeat_reply`, `smooth_catchup`, `faster_input`, `loss_reports` (0 All, 1 Sustained only, 2 None), `relaunch_pct` and `start_cause` (`fast_idr` and `zero_loss` are gone). Since 0.1.27 it also carries `stats_light` (1: the light stats panel) and `ui_msaa` (1: the UI started with 4x MSAA, which smooths its circles; 0: the fallback init, edges stepped). Since 0.1.28 it also carries the six switches of section 15.
+The contents follow the tests of 21 and 22/12/2026. The values in use are on the `H|...|kind=stream_start` record, which now carries `heartbeat_reply`, `smooth_catchup`, `faster_input`, `loss_reports` (0 All, 1 Sustained only, 2 None, 3 Under 1 % since 0.1.38), `relaunch_pct` and `start_cause` (`fast_idr` and `zero_loss` are gone). Since 0.1.27 it also carries `stats_light` (1: the light stats panel) and `ui_msaa` (1: the UI started with 4x MSAA, which smooths its circles; 0: the fallback init, edges stepped). Since 0.1.28 it also carries the six switches of section 15.
 
 ### 14.1 Loss reports
 
@@ -859,10 +861,13 @@ The contents follow the tests of 21 and 22/12/2026. The values in use are on the
 | All (default) | as before: lost + recovered / 4, capped at 10 % |
 | Sustained only | the same, but only while the packet loss over the last 10 s (50 reports) is above 5 %; 0 otherwise |
 | None | always 0 (the old Report Zero Loss, for measuring only) |
+| Under 1 % (0.1.38) | as before, but never more than half a percent of the packets of the last second (5 reports), so that no second passes 1 %; whole again while the loss over the last 10 s is above 5 % |
 
 The window counts every packet the console sent (`received`, which includes the repaired ones, plus the unrepaired lost) and every packet the network lost (repaired or not), so FEC does not hide a saturation. 5 % over 10 s: in the logs of 21 and 22/12 the 5-second loss had a 99th percentile of 0.39 to 3.5 % and a maximum of 11 %, so the threshold lets the usual Wi-Fi accidents through as 0 and still tells the console when loss lasts; to be tuned from the test. These are the only `lib/` changes of beta 3 besides 14.6.
 
-**Log.** The 1 Hz `CONGESTION/LOSS` line gains `hidden=` (lost counts the filter turned into 0 over the second), `mode=all|sustained|none`, `win10s_pm=` (loss over the window in tenths of a percent) and `max_gap_ms=` (the longest gap between two reports in that second: the console may read the report rate too). Duplicate packets were already logged by the Takion reorder queue (`dup=`).
+**What makes the console lower its target** (51 logs read again, 14 hours of play). Of the 21 times the target left its start value, 19 came within 3 s of a second where 1 % or more of the packets had been reported lost; in the 35 000 other seconds, 36 were above 1 % and none reached 2 %. After that first fall it climbs by 25 to 50 kbit/s and falls by 225 to 250, often with nothing reported: what matters is to avoid the first. Requests for a clean picture do not seem to count: 104 of them in 13 minutes with nothing reported, and no fall. Hence *Under 1 %*: the console still hears of each loss, in an amount it has never answered. *Sustained only* says nothing at all below 5 % over 10 s. Which one is better is what the tests must say; neither is the default. The cap is set at half a percent because the packets of a second vary: in `test/loss_filter_tests.c`, 50 000 reports of an uneven game stay under 0.9 %.
+
+**Log.** The 1 Hz `CONGESTION/LOSS` line gains `hidden=` (lost counts the filter turned into 0 over the second), `mode=all|sustained|none|under_one`, `win10s_pm=` (loss over the window in tenths of a percent) and `max_gap_ms=` (the longest gap between two reports in that second: the console may read the report rate too). Duplicate packets were already logged by the Takion reorder queue (`dup=`).
 
 ### 14.2 Automatic relaunch at a signal of 50
 
@@ -1002,7 +1007,7 @@ Two more steps of *Bitrate at home* (`VITA_LATENCY_MODE_EXTREME_15` and `_20`, `
 
 ### 16.6 The stream menu and the passcode
 
-- **PS button and Touchpad click** in the stream menu press the button for 120 ms on the console, through the input thread (`host_input.c`), and close the menu.
+- **PS button and Touchpad click** in the stream menu press the button for 120 ms on the console, through the input thread (`host_input.c`), and close the menu. *Mark this moment* (0.1.38) is under them: 23.4.
 - **While the Vita's keyboard is open** (*Keyboard for the PS5*, `console_keyboard`; `stream_keyboard.c`), the game receives nothing from the pad. The console's messages come on the control thread with its lock held: they are only noted there, and the UI thread opens the keyboard and answers. The system draws the keyboard into the picture about to be shown (`stream_keyboard_before_swap()`). `ctrl.c` asserted that the lengths in these messages were right; it checks them now.
 - **Passcode of a PS5 profile**: `CHIAKI_EVENT_LOGIN_PIN_REQUEST` had no handler on the Vita, so the session waited for ever. `ui_passcode.c` asks for the four digits, on *Connecting* or on *Reconnecting*, and sends them from the UI thread. They are kept in memory until the player is back on Home, so that a relaunch does not ask again, and never written.
 
@@ -1336,7 +1341,7 @@ From every log of December 2026: 47 sessions, 11.3 hours, of which 6.2 with the 
 
 ## 22. VitaPlay 0.1.37: less work for the same picture, and questions to the PS5
 
-Everything that could change a game is a switch, off by default. In Settings > Advanced > Test options: `light_wait` (22.1), `foretold_decode` (22.2), `paced_input` (22.3), `console_trial` (22.4), `split_picture` (22.5), `light_statistics` (22.6), `picture_watch` (22.7). In Stream: `wifi_bitrates`, `sound_volume`; in Controller: `stick_dead_zone` (22.8). `H|...|kind=stream_start` gains them all. Without a switch: the log's writer (22.1), the stream menu over *Direct* (22.6), the Vita kept awake while it connects (22.7).
+Everything that could change a game is a switch, off by default. In Settings > Advanced > Test options: `light_wait` (22.1), `foretold_decode` (22.2), `paced_input` (22.3), `console_trial` (22.4), `split_picture` (22.5, removed in 0.1.38), `light_statistics` (22.6), `picture_watch` (22.7). In Stream: `wifi_bitrates`, `sound_volume`; in Controller: `stick_dead_zone` (22.8). `H|...|kind=stream_start` gains them all. Without a switch: the log's writer (22.1), the stream menu over *Direct* (22.6), the Vita kept awake while it connects (22.7).
 
 ### 22.1 The network's wait, and the log's (`stoppipe.c`, `takion.c`, `logging.c`)
 
@@ -1352,6 +1357,8 @@ Everything that could change a game is a switch, off by default. In Settings > A
 
 The time the decoder takes is a constant and 65 us for each kilobyte, and both move slowly. The first question comes half a millisecond before the fastest of the last sixty pictures would have been there; the others follow every 0.5 ms as before, up to the same limit. Not while other frames wait (11.5 must be able to stop early), and not before thirty pictures are known. Played again on the two million pictures of 41 streams: each found at the same moment, with 3 to 4 questions instead of 19. `foretold=` of `DECODE/T12 totals` counts them, `polls` the questions. Expected: 5 to 6 points.
 
+**What 0.1.37 did wrong.** The processor gained what was expected (the four options together: 74 to 54 points in the same game), and the picture lost 4 ms. A picture that is there at the first question says when it was *found*, not when it was *ready*, and 0.1.37 learnt from it all the same. The Vita wakes up about half a millisecond after the time asked for, so each first question came a little later than the one before: the decoder seemed to take 14.4 ms instead of 10.5, and one picture in three missed the first refresh it could have been on. The replay on two million pictures had not seen it: it woke up on time. Corrected in 0.1.38, 23.2.
+
 ### 22.3 Paced buttons (`host_input.c`, `ctrl_wake.c`, `paced_input`)
 
 The Vita reads its buttons once per refresh; the thread read them, both touch panels and the sensors every 2 ms. With the switch, the small thread of 18.2 wakes it when the system has just read them; every 4.2 ms it only looks at the panels, and goes on when a finger moved; every 8 ms at most it does the whole pass, for what depends on time (a held combo, the menu). Expected: 3 to 4 points, and a press no later than before.
@@ -1362,19 +1369,23 @@ From the press to the picture, half of the time or more is the PS5's. These are 
 
 | Choice | What changes | Hoped for |
 |---|---|---|
-| *Fast sending* | 120 pictures and twice the bitrate asked, 30 Mbit/s at most, for a game that makes 60. The PS5 gives a picture `bitrate / fps`, so its size does not change, and sends it at the bitrate's pace: twice as fast | about 4 ms at 60 fps, fewer long pictures |
+| *Fast sending* (removed in 0.1.38) | 120 pictures and twice the bitrate asked, 30 Mbit/s at most, for a game that makes 60. The PS5 gives a picture `bitrate / fps`, so its size does not change, and sends it at the bitrate's pace: twice as fast | about 4 ms at 60 fps, fewer long pictures. **No**: each picture came twice as fast, and 30 a second instead of 60; the same delay from the press |
 | *Declared bitrate* | the answer to the stream's description says the bitrate (`stream_info_ack_payload`), instead of nothing. Said once more, at most once a minute, when the console's target stays under 80 % of the first for 15 s | a target that holds, or comes back |
 | *Sony's settings* | `bwKbpsStart`, `ccVersion` 3 and `sliceEncodeEnabled` in the launch specification, as the official client writes them | pictures sent as they are made |
 | *DualSense* | the controller is said to be one. Its triggers' effects are ignored | nothing known; the games' own reading of it |
 
 - The second and the third were found in the official client by the P5M-mac project, which measured only the second.
-- **When it goes wrong**: a stream that ends before its first picture starts again without the trial, on the same way; so does one that the PS5 ends within 8 s of a message of ours; more than 75 pictures a second for 2 s reconnects without *Fast sending* (`stream_watch.c`). It is not tried again until the next *Connect* (`TRIAL/GIVE_UP`, `H|kind=trial`).
-- The rest of the app keeps the figures the player chose. The console's target is brought back to them (`console_trial_kbps()`), or everything that compares the two would see twice the bitrate.
+- **When it goes wrong**: a stream that ends before its first picture starts again without the trial, on the same way; so does one that the PS5 ends within 8 s of a message of ours; fewer than three quarters of the pictures asked for, 8 s in a row, reconnects without it (`too_few_pictures()`, `stream_watch.c`; 0.1.38, after the 30 a second of *Fast sending*), unless the link itself is in trouble; pictures that come damaged do too (23.3). It is not tried again until the next *Connect* (`TRIAL/GIVE_UP`, `H|kind=trial`).
+- The choice is saved as `ps5_request` since 0.1.38: with *Fast sending* gone, the numbers of `console_trial` no longer meant the same.
 - Without a trial, the launch specification is the same to the byte: `test/launchspec_tests.c`.
 
 **How to judge it**: *Measure delay* three times without, three with, in the same menu of the PS5; then three minutes of the same game for the sizes and the pace (`R|`), the target (`PIPE/CONSOLE`) and the pauses.
 
-### 22.5 Split picture (`split_picture.c`, one minute)
+### 22.5 Split picture (one minute; removed in 0.1.38)
+
+**The answer is no.** The decoder takes each half for a whole picture: 748 pictures of 1 950 came with their lower half green, and nothing in the log called them damaged. It was known after five pictures and the trial went on to its end; it also stayed on for the next game when the stream stopped before the minute. Starting to decode before the last packet is not possible with this decoder. What the mistake changed for every trial: 23.3.
+
+What it was:
 
 A picture is in several slices, and the first ones are there milliseconds before the last. Could the decoder start with them? The public reconstruction of the decoder's library says that each delivery closes the picture. A minute settles it before anything is built on it: the pictures of several slices go to the two-step decoder in two calls, cut between two slices. For the first five, it is asked for a picture between the two calls: one that comes with half of its slices is the answer, no. `DECODE/SPLIT` writes the first twenty and the totals. Then a clean picture is asked for, and the switch turns itself off. A still menu of the PS5 is a single slice and cannot be cut: move around in it.
 
@@ -1394,3 +1405,43 @@ A picture is in several slices, and the first ones are there milliseconds before
 - **Sound volume** (`pcm_louder()`): 125 or 150 %. The level above which a sound is held back is `200 - volume` %: it bends from there and ends at full scale, instead of being cut. Eight samples at a time, checked against the plain code for each of the 65 536 values.
 - **Stick dead zone** (`stick_zone.h`): round, 5, 10 or 15 % of the travel; outside, the movement starts from nothing and still ends at the end, in the same direction.
 - **Sessions**: □ deletes one, after a question. The other lines stay as they are, even those of a later version.
+
+## 23. VitaPlay 0.1.38: what the console already has, and trials that stop by themselves
+
+Nothing here is on by default but 23.1, which has no switch: it corrects how an answer is read. Removed: *Split picture* (22.5) and *Fast sending* (22.4). Added: *Under 1 %* in *Loss reports* (14.1), the average in *Measure delay* (13.2).
+
+### 23.1 The console's answers, read to the end (`takionsendbuffer.c`, `takion.c`)
+
+**What was wrong**, since Chiaki, and still in chiaki-ng and VitaRPS5 4.2.2. Our messages to the console (heartbeats, loss reports, requests for a picture) are numbered, kept, and sent again until it says it has them. Its answer holds the number up to which it has everything. When a message is missing and later ones came, it also says which: a range for each group, then the numbers that came twice, as SCTP does (RFC 4960, 3.3.4). `takion_handle_packet_message_data_ack()` refused any answer that was not 12 bytes long, so all of those, whole. On a bad Wi-Fi one lost message was enough: every answer after it was refused, the messages the console already had were sent again, up to 434 in a second, each bringing one more refused answer, and after 13 tries the oldest was given up. As the console takes them in order, nothing after that one could reach it, heartbeats included.
+
+It happened in three games of the 51 logs, all on a weak Wi-Fi: 2 199 refused answers, 214 messages given up. In the last one no answer was accepted for 35 s, then the console closed the session. That this was the cause is likely, not proven: what those answers held was not in the log.
+
+**Now** (`chiaki_takion_ack_parse()`, `chiaki_takion_send_buffer_ack_blocks()`):
+
+- The number is used as before, and what it covers is freed.
+- What a range covers is no longer sent again, but it is kept: SCTP lets the receiver change its mind, and the console repeats its ranges until its number has passed them. A range not repeated for a second counts no more.
+- The oldest missing message is sent again for as long as the session lives, never given up; only the eight oldest missing ones are, at each time.
+- Prudence: an answer whose size is not what its counts say is used for its number alone; a number further than what was sent is refused; none of these answers gives a round-trip sample.
+- The first 60 are in the log as they came (`Takion ack with blocks`), and `S|` counts them: `acks_more`, `acks_refused`, `told` (messages known to be there by a range), `unacked`.
+
+`test/takion_ack_tests.c` plays both sides over a real socket: a message lost 17 times while others pass, a console deaf for a while, answers lost, answers that make no sense, a usual game. On the same losses the code of 0.1.37 delivers 3 messages of 30 and sends 306 again; this one delivers them all.
+
+**How to judge it**: far from the box, as in the game that was cut. `acks_more` must rise, or the case did not come and nothing is proven.
+
+### 23.2 Foretold decoder wait, steered by the answer (`decode_foretell.c`)
+
+The mistake is in 22.2. The wait no longer learns from the time a picture was found. It moves by what the first question answers: nothing there, 75 us later next time; there already, 150 us earlier. So it settles where one picture in three is there at the first question, however late the wake-ups are, and cannot drift. When the first finds nothing, the next four come 100 us apart, then as usual. It starts from the thirty first pictures: the earliest time at which a question found nothing.
+
+With the lateness measured on a Vita (half a millisecond, give or take a third), `test/decode_foretell_tests.c` finds each picture 0.35 ms after it is ready, against 0.55 when it is asked all along, with 1.7 questions instead of 10.4. `at_first=` in `DECODE/T12 totals` must be near a third of `foretold=`.
+
+### 23.3 A trial that damages the picture stops (`picture_check.c`, `console_trial_damaged()`)
+
+The part of a picture the decoder never wrote is zero in its three planes, which is a green no game makes: red and blue at nothing, the same value all along. One picture in six is looked at, ten a second: nine rows, eight points each, and a row stops at the first point that is not that green, so nine reads for a good picture. Two rows or more make a damaged picture: `H|...|kind=picture_green`, once a second at most, and `green` in `S|`.
+
+Three of them within 2 s, none of which the core had already called damaged, and the options that touch how a picture is received, asked for or decoded go off: *Keep damaged pictures*, *Picture thread*, *Low delay decoder*, *PS5 request*. The settings are saved and the stream starts again (`H|kind=trial|what=damaged`). With none of them on, a line in the log and nothing else: the game is never stopped.
+
+### 23.4 A log that can be checked, and marked
+
+- ***Mark this moment*** in the stream menu: `H|...|kind=mark`, with the time the menu has been open, and "Moment N marked" over the game for 2 s. For what an eye sees and a figure does not.
+- **Format 5.** `R|` ends with the console's own number of the picture (16 bits). A picture lost whole had no record at all: in one game 13 were counted and 368 were lost. A number skipped is now a picture that never came. `H|...|kind=log_counts`, each minute, at the end of each stream and of the launch: how many lines of each letter were written before it, counted under the lock that orders them (`vita_log_record_counts()`). `kind=stream_end` gains `pictures`, `green` and `marks`.
+- **The reader**, `tools/dev/session_log.py`: [TESTING.md](../TESTING.md#reading-a-log). It compares each line with what the sources of that version can write, so a line it does not know is shown, not skipped; adds up what the Vita counted; then gives each game its figures, by the same rules for all. Its tests (`session_log_tests.py`) are run by every build, on logs made up there.

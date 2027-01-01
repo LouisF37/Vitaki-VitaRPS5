@@ -1,7 +1,7 @@
 # The VitaPlay guide
 
 VitaPlay shows the games of a PS5 or a PS4 on the PS Vita, at home or, for a PS5, over the Internet. This guide
-describes version <!-- current -->**0.1.37** (31 December 2026)<!-- /current -->. The installed version is shown in *Help > About*.
+describes version <!-- current -->**0.1.38** (1 January 2027)<!-- /current -->. The installed version is shown in *Help > About*.
 
 En français : [GUIDE-FR.md](GUIDE-FR.md) · The journey, version by version: [HISTORY.md](HISTORY.md) · Measuring
 and reporting: [TESTING.md](TESTING.md#on-a-vita)
@@ -116,6 +116,7 @@ page says which way is being tried. ○ gives up at once.
 | *(top)* | the time, how long you have played, the battery and what is left of it |
 | Resume | back to the game |
 | PS button · Touchpad click | press them on the console |
+| Mark this moment | you have just seen something wrong: it notes the moment in the log |
 | Display | *Smooth*, *Lowest latency*, *As VitaRPS5* |
 | Statistics | *Off*, *Light*, *Full* |
 | Bitrate | another bitrate at once: it reconnects, about 3 seconds, and the choice is kept |
@@ -188,7 +189,7 @@ character walks alone.
 | Option | Default | Effect |
 |---|---|---|
 | Motion during loss | on | motion goes on while a picture is incomplete, with some artefacts |
-| Loss reports | All | what the PS5 is told about lost packets. *Sustained only* hides the short accidents of the Wi-Fi |
+| Loss reports | All | what the PS5 is told about lost packets. *Sustained only* hides the short accidents of the Wi-Fi, *Under 1 %* makes them smaller |
 | Auto relaunch | off | reconnects when the bitrate has stayed low for a minute |
 | Session log | on in the betas | what is needed to find out why something went wrong |
 | Game in the log | | the console does not say which game runs: type its name to find its logs again |
@@ -207,8 +208,7 @@ you while you play, half an hour, then shows what it changed and asks which to k
 | 25 Mbit/s | off | adds it to the bitrates |
 | Reconnect without picture | off | connects again when no picture has come for 5 s, or nothing at all for 10 s |
 | Lighter network wait, Foretold decoder wait, Paced buttons, Lighter statistics | off | the same stream with less work for the processor. To try together: the log measures each one apart |
-| PS5 request | As usual | asks the PS5 for the stream in another way, to see if it answers sooner: *Fast sending*, *Declared bitrate*, *Sony's settings*, *DualSense*. When it refuses, the game goes on as usual |
-| Split picture | off | a trial of one minute for the log, which may break the picture: in the PS5's menus, not in a game. It turns itself off |
+| PS5 request | As usual | asks the PS5 for the stream in another way, to see if it answers sooner: *Declared bitrate*, *Sony's settings*, *DualSense*. When it refuses, the game goes on as usual |
 | Late packet wait | off | waits up to 16 ms for the last pieces of a picture |
 | Smooth late draw | off | in *Smooth*, up to 15 ms less delay. *Direct* shows the decoder's picture without the graphics chip, at 540p: choose it before the stream |
 | Skip repeated pictures | off | in *Smooth*, less delay in games that run at 30 fps, with a less even motion |

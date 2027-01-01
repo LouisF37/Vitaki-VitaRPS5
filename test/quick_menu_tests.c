@@ -9,7 +9,17 @@
 
 #include "quick_menu.h"
 
-enum { UP = 1, DOWN = 2, CROSS = 4, CIRCLE = 8, L = 16, R = 32, START = 64, LEFT = 256, RIGHT = 512 };
+enum {
+  UP = 1,
+  DOWN = 2,
+  CROSS = 4,
+  CIRCLE = 8,
+  L = 16,
+  R = 32,
+  START = 64,
+  LEFT = 256,
+  RIGHT = 512
+};
 static const QmButtons B = {.up = UP,
                             .down = DOWN,
                             .left = LEFT,
@@ -71,8 +81,8 @@ static void test_combo_opens_and_closes(void) {
 static void test_navigation(void) {
   QuickMenu m;
   open_menu(&m);
-  static const int DOWNS[] = {QM_PS_BUTTON, QM_DISPLAY, QM_STATS, QM_BITRATE,
-                              QM_RESTORE,   QM_TESTS,   QM_QUIT,  QM_RESUME};
+  static const int DOWNS[] = {QM_PS_BUTTON, QM_MARK,  QM_DISPLAY, QM_STATS, QM_BITRATE,
+                              QM_RESTORE,   QM_TESTS, QM_QUIT,    QM_RESUME};
   for (unsigned i = 0; i < sizeof(DOWNS) / sizeof(DOWNS[0]); i++) {
     assert(press(&m, DOWN) == QM_ACT_NONE);
     assert(m.selected == DOWNS[i]);
@@ -84,7 +94,7 @@ static void test_navigation(void) {
   assert(press(&m, LEFT) == QM_ACT_NONE && m.selected == QM_PS_BUTTON);
   assert(press(&m, RIGHT) == QM_ACT_NONE && m.selected == QM_TOUCHPAD);
   assert(press(&m, RIGHT) == QM_ACT_NONE && m.selected == QM_TOUCHPAD);
-  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_DISPLAY);
+  assert(press(&m, DOWN) == QM_ACT_NONE && m.selected == QM_MARK);
   assert(press(&m, UP) == QM_ACT_NONE && m.selected == QM_PS_BUTTON);
 }
 
@@ -98,6 +108,7 @@ static void test_actions(void) {
       {QM_RESUME, QM_ACT_CLOSE, false},
       {QM_PS_BUTTON, QM_ACT_PS_BUTTON, false},
       {QM_TOUCHPAD, QM_ACT_TOUCHPAD, false},
+      {QM_MARK, QM_ACT_MARK, false},
       {QM_DISPLAY, QM_ACT_CYCLE_DISPLAY, true},
       {QM_STATS, QM_ACT_TOGGLE_STATS, true},
       {QM_RESTORE, QM_ACT_RESTORE, false},
@@ -119,7 +130,8 @@ static void test_actions(void) {
   }
 }
 
-/* Tests opens on its first row; Back and Circle return to the menu, on Tests; Circle there closes. */
+/* Tests opens on its first row; Back and Circle return to the menu, on Tests; Circle there closes.
+ */
 static void test_the_page_of_the_tests(void) {
   QuickMenu m;
   open_menu(&m);

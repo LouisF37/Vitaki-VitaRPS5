@@ -11,6 +11,7 @@
 
 #include "host.h"
 #include "host_input.h"
+#include "host_metrics.h"
 #include "logging.h"
 #include "stream_watch.h"
 
@@ -22,23 +23,27 @@
 /* A stream that ends by itself sooner than this after a message of ours: the message is why. */
 #define DECLARE_BLAME_US (8ull * 1000000ull)
 
+/* The link is said to be in trouble this long after it was. */
+#define TROUBLE_KEEP_US (5ull * 1000000ull)
+
 /* Set by the session's thread when a stream ends, read by the thread that starts the next one. */
 static volatile bool s_given_up = false;
 /* UI thread, but for s_declared_us that the session's thread reads at the end. */
-static uint32_t s_many_run = 0;
+static uint32_t s_few_run = 0;
 static uint32_t s_low_seconds = 0;
+static uint32_t s_asked_fps = 0;
 static uint32_t s_first_kbps = 0;
 static volatile uint64_t s_declared_us = 0;
 
 const char *console_trial_label(int trial) {
-  static const char *const LABELS[CHIAKI_CONSOLE_TRIAL_COUNT] = {
-      "As usual", "Fast sending", "Declared bitrate", "Sony's settings", "DualSense"};
+  static const char *const LABELS[CHIAKI_CONSOLE_TRIAL_COUNT] = {"As usual", "Declared bitrate",
+                                                                 "Sony's settings", "DualSense"};
   return trial > 0 && trial < CHIAKI_CONSOLE_TRIAL_COUNT ? LABELS[trial] : LABELS[0];
 }
 
 const char *console_trial_name(int trial) {
-  static const char *const NAMES[CHIAKI_CONSOLE_TRIAL_COUNT] = {"none", "fast_sending", "declared",
-                                                                "official", "dualsense"};
+  static const char *const NAMES[CHIAKI_CONSOLE_TRIAL_COUNT] = {"none", "declared", "official",
+                                                                "dualsense"};
   return trial > 0 && trial < CHIAKI_CONSOLE_TRIAL_COUNT ? NAMES[trial] : NAMES[0];
 }
 
@@ -56,12 +61,13 @@ void console_trial_new_game(void) {
 }
 
 int console_trial_for_stream(bool ps5, unsigned fps) {
-  s_many_run = 0;
+  s_few_run = 0;
   s_low_seconds = 0;
   s_first_kbps = 0;
   s_declared_us = 0;
   const int trial = context.config.console_trial;
-  if (!ps5 || s_given_up || (trial == CHIAKI_CONSOLE_TRIAL_FAST_SENDING && fps != 60))
+  s_asked_fps = fps;
+  if (!ps5 || s_given_up)
     return CHIAKI_CONSOLE_TRIAL_NONE;
   return trial;
 }
@@ -80,23 +86,51 @@ bool console_trial_give_up(bool streamed, const char *why) {
   return true;
 }
 
-uint32_t console_trial_kbps(uint32_t console_kbps) {
-  const ChiakiSession *session = &context.stream.session;
-  const unsigned int asked = chiaki_session_asked_kbps(session);
-  const unsigned int wanted = session->connect_info.video_profile.bitrate;
-  if (asked == wanted || asked == 0)
-    return console_kbps;
-  return (uint32_t)((uint64_t)console_kbps * wanted / asked);
+/* A PS5 sends as many pictures as it was asked for, even of a still menu. In the trial of 0.1.37
+ * that asked for 120 it sent 30, and the game went on so for six minutes. */
+static void pictures_tick(uint32_t pictures_a_second) {
+  if (host_metrics_link_in_trouble(TROUBLE_KEEP_US)) {
+    s_few_run = 0; /* the network's fault, not the trial's */
+    return;
+  }
+  if (!too_few_pictures(&s_few_run, pictures_a_second, s_asked_fps))
+    return;
+  const int trial = context.stream.session.console_trial;
+  s_few_run = 0;
+  s_given_up = true;
+  LOGW("TRIAL/GIVE_UP trial=%s pictures=%u a second of %u: reconnecting without it",
+       console_trial_name(trial), (unsigned)pictures_a_second, (unsigned)s_asked_fps);
+  record("too_few", trial, pictures_a_second);
+  if (!host_request_stream_resync_for(HOST_START_TRIAL))
+    LOGW("TRIAL reconnect refused (a stop is already under way)");
 }
 
-static void fast_sending_tick(uint32_t pictures_a_second) {
-  if (!too_many_pictures(&s_many_run, pictures_a_second))
+void console_trial_damaged(void) {
+  if (context.stream.stop_requested || context.stream.fast_restart_active)
     return;
-  s_many_run = 0;
-  s_given_up = true;
-  LOGW("TRIAL/GIVE_UP trial=fast_sending pictures=%u a second: reconnecting without it",
-       (unsigned)pictures_a_second);
-  record("too_many", CHIAKI_CONSOLE_TRIAL_FAST_SENDING, pictures_a_second);
+  const int trial = context.stream.session.console_trial;
+  bool *const live[] = {&context.config.keep_pieces, &context.config.picture_thread,
+                        &context.config.low_delay_decoder};
+  unsigned off = 0;
+  for (unsigned i = 0; i < sizeof(live) / sizeof(live[0]); i++) {
+    if (!*live[i])
+      continue;
+    *live[i] = false;
+    off |= 1u << i;
+  }
+  if (trial != CHIAKI_CONSOLE_TRIAL_NONE) {
+    context.config.console_trial = CHIAKI_CONSOLE_TRIAL_NONE;
+    s_given_up = true;
+    off |= 1u << 3;
+  }
+  record("damaged", trial, off);
+  if (off == 0) {
+    LOGW("TRIAL/DAMAGED pictures not whole, and no option on trial to blame");
+    return;
+  }
+  LOGW("TRIAL/DAMAGED pictures not whole: trial=%s, options off 0x%x, reconnecting",
+       console_trial_name(trial), off);
+  context.config_persist_pending = true;
   if (!host_request_stream_resync_for(HOST_START_TRIAL))
     LOGW("TRIAL reconnect refused (a stop is already under way)");
 }
@@ -126,14 +160,10 @@ static void declared_tick(void) {
 void console_trial_tick(uint32_t pictures_a_second) {
   if (context.stream.stop_requested || context.stream.fast_restart_active)
     return;
-  switch (context.stream.session.console_trial) {
-    case CHIAKI_CONSOLE_TRIAL_FAST_SENDING:
-      fast_sending_tick(pictures_a_second);
-      break;
-    case CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE:
-      declared_tick();
-      break;
-    default:
-      break;
-  }
+  const int trial = context.stream.session.console_trial;
+  if (trial == CHIAKI_CONSOLE_TRIAL_NONE || s_given_up)
+    return;
+  pictures_tick(pictures_a_second);
+  if (trial == CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE)
+    declared_tick();
 }

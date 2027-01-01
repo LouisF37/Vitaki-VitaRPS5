@@ -9,12 +9,44 @@ a missing number is a build that failed or was not published. Notes are kept as 
 those of their time.
 
 <!-- versions -->
-- **Beta 3 and after**: [0.1.37](#0137-2026-12-31), [0.1.36](#0136-2026-12-30), [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
+- **Beta 3 and after**: [0.1.38](#0138-2027-01-01), [0.1.37](#0137-2026-12-31), [0.1.36](#0136-2026-12-30), [0.1.35](#0135-2026-12-30), [0.1.33](#0133-2026-12-29), [0.1.32](#0132-2026-12-26), [0.1.31](#0131-2026-12-25), [0.1.30](#0130-2026-12-25), [0.1.28](#0128-2026-12-22), [0.1.27](#0127-2026-12-22), [0.1.26](#0126-2026-12-22), [0.1.25](#0125-2026-12-22)
 - **The redesign**: [0.1.24](#0124-2026-12-20), [0.1.21](#0121-2026-12-20), [0.1.20](#0120-2026-12-20), [0.1.19](#0119-2026-12-20), [0.1.18](#0118-2026-12-20), [0.1.17](#0117-2026-12-20), [0.1.16](#0116-2026-12-20), [0.1.15](#0115-2026-12-20)
 - **Beta 2**: [0.1.14](#0114-2026-12-19), [0.1.13](#0113-2026-12-19), [0.1.12](#0112-2026-12-19), [0.1.10](#0110-2026-12-19), [0.1.9](#019-2026-12-19)
 - **Beta 1**: [0.1.8](#018-2026-12-14), [0.1.7](#017-2026-12-14), [0.1.6](#016-2026-12-14), [0.1.5](#015-2026-12-14), [0.1.4](#014-2026-12-14)
 - **The foundations**: [0.1.3](#013-2026-12-14), [0.1.2](#012-2026-12-13), [0.1.1](#011-2026-12-13)
 <!-- /versions -->
+
+## 0.1.38 (2027-01-01)
+
+What 0.1.37 cost is given back, a bad Wi-Fi cuts less, and a trial that damages the picture stops by itself. Nothing that
+could change a game is on by itself. How, and the figures: [streaming.md](docs/design/streaming.md), section 23.
+
+### Corrected
+
+- **Foretold decoder wait** asked the decoder a little later at each picture: 4 ms of delay. It now follows the answer.
+- **On a bad Wi-Fi**, the PS5 says what it has received and what is missing. This answer was thrown away, since Chiaki: the same
+  messages left again and again, and some were given up. It is read now, and what is missing is sent until it arrives.
+- **Measure delay** gives the average next to the median, which moves by steps of 17 ms.
+
+### New
+
+- **Mark this moment**, in the stream menu: notes in the log that you have just seen something wrong.
+- A trial that leaves a part of the picture empty turns itself off and the game comes back; a *PS5 request* that brings fewer
+  pictures too.
+
+### To test
+
+- **Loss reports**, *Under 1 %*: the PS5 hears of each loss, but never enough at once to make it lower the bitrate.
+
+### Removed
+
+- **Split picture**: the decoder takes half a picture for a whole one.
+- **Fast sending**, in *PS5 request*: 30 pictures a second instead of 60, for the same delay.
+
+### For those who read the logs
+
+- `tools/dev/session_log.py` reads them whole and says first what it read, what it does not know and what is missing. The log
+  has what it needs to be checked: its own count of lines, and the PS5's number of each picture.
 
 ## 0.1.37 (2026-12-31)
 

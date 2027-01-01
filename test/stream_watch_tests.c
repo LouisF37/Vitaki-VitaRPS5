@@ -58,11 +58,18 @@ int main(void) {
   picture_watch_resume(&w);
   assert(run(100, 0, 100, true) == PICTURE_WATCH_SECONDS);
 
-  uint32_t many = 0;
+  /* Usual seconds, a hole, a scene that is not sent, a game asked at 30. */
+  uint32_t few = 0;
   for (int i = 0; i < 100; i++)
-    assert(!too_many_pictures(&many, 58 + (uint32_t)(i % 6)));
-  assert(!too_many_pictures(&many, 118) && !too_many_pictures(&many, 60));
-  assert(!too_many_pictures(&many, 118) && too_many_pictures(&many, 121));
+    assert(!too_few_pictures(&few, 46 + (uint32_t)(i % 18), 60));
+  for (int i = 0; i < 100; i++)
+    assert(!too_few_pictures(&few, i % TOO_FEW_SECONDS ? 30 : 60, 60));
+  for (int i = 0; i < 100; i++)
+    assert(!too_few_pictures(&few, 0, 60) && !too_few_pictures(&few, 29, 30));
+  /* Half of what was asked, for good. */
+  for (int i = 1; i < TOO_FEW_SECONDS; i++)
+    assert(!too_few_pictures(&few, 30, 60));
+  assert(too_few_pictures(&few, 31, 60));
 
   printf("stream_watch_tests: all passed\n");
   return 0;

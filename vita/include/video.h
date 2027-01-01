@@ -108,6 +108,13 @@ void vita_video_present_take(PresentWindow *out);
 uint32_t vita_video_decode_queue_drops(void);
 /** VitaPlay 0.1.37: the pictures that came in, all streams together; it only grows. */
 uint32_t vita_video_pictures_in(void);
+
+/**
+ * VitaPlay 0.1.38 (picture_check.h): pictures of this stream the decoder had not filled, among the
+ * ten a second that are looked at; and, once, that several came in a row.
+ */
+uint32_t vita_video_green_pictures(void);
+bool vita_video_take_green_alarm(void);
 /* PIPE/PRESS (#413): fills *counters with the press meter's running totals (expired, refused,
  * in-burst, unseen and unmatched, plus jumps dropped before being shown). Cheap, lock-free, any
  * thread. */

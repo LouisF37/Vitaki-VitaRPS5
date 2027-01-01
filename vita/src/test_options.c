@@ -30,7 +30,6 @@ static const TestOption OPTIONS[] = {
     {"Foretold decoder wait", &context.config.foretold_decode, false},
     {"Paced buttons", &context.config.paced_input, false},
     {"Lighter statistics", &context.config.light_statistics, false},
-    {"Split picture", &context.config.split_picture, false},
     {"Late packet wait", &context.config.late_packet_wait, false},
     {"Smooth late draw", &context.config.smooth_late_draw, false},
     {"Skip repeated pictures", &context.config.skip_repeats, false},

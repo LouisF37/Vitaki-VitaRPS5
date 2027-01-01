@@ -619,6 +619,9 @@ static void run_scenario(const char *name) {
     g_menu_open = true;
     context.stream.session.connect_info.video_profile.bitrate = 8000;
     stats_shot("m0-stream-menu", true);
+    g_menu_item = QM_MARK;
+    context.stream.marks = 2;
+    stats_shot("m0b-stream-mark", true);
     g_menu_item = QM_LOSS_REPORTS;
     stats_shot("m1-stream-tests", true);
     g_menu_item = QM_RATE + 2;
@@ -629,6 +632,12 @@ static void run_scenario(const char *name) {
     context.stream.wifi_rssi = 38;
     shim_now_us += 1000000;
     stats_shot("m2-alert", true);
+    context.config.show_network_indicator = false;
+    context.stream.loss_alert_until_us = 0;
+    context.stream.marks = 3;
+    context.stream.marked_us = shim_now_us;
+    shim_now_us += 500000;
+    stats_shot("m3-marked", true);
   } else if (strcmp(name, "ctlsec") == 0) {
     press(SCE_CTRL_CIRCLE);
     press(SCE_CTRL_DOWN);

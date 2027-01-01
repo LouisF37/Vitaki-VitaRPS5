@@ -17,7 +17,8 @@ the figures support.
 <!-- table -->
 | Version | Date | In a word | |
 |---|---|---|---|
-| [**0.1.37**](#0137-less-work-and-questions-to-the-ps5) | 31 December 2026 | Less work, and questions to the PS5 | the one to try |
+| [**0.1.38**](#0138-listening-to-the-end) | 1 January 2027 | Listening to the end | the one to try |
+| [**0.1.37**](#0137-less-work-and-questions-to-the-ps5) | 31 December 2026 | Less work, and questions to the PS5 | beta |
 | [**0.1.36**](#0136-what-the-processor-is-busy-with) | 30 December 2026 | What the processor is busy with | beta |
 | [**0.1.35**](#0135-far-from-the-box-a-link-that-is-late-not-lost) | 30 December 2026 | Far from the box: a link that is late, not lost | beta |
 | [**0.1.33**](#0133-no-refresh-missed-and-a-finer-talk-with-the-ps5) | 29 December 2026 | No refresh missed, and a finer talk with the PS5 | beta |
@@ -109,13 +110,23 @@ the figures of the table.
 <!-- versions -->
 ### Beta 3 and after: a bitrate that lasts, and the real screen
 
+#### 0.1.38: Listening to the end
+
+1 January 2027 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.38) · [full notes](../CHANGELOG.md#0138-2027-01-01) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.37...vitaplay-v0.1.38)
+
+**Why:** One option of 0.1.37 gave back to the processor what it took from the delay, and a trial left half a picture green for half a minute without the app noticing. Both mistakes were in the log, and were read late: the log said too little of a picture that never came, and nothing proved that it had been read whole. The same reading found a fault as old as Chiaki, which may explain a game that the PS5 cut on a weak Wi-Fi.
+
+**What it brought:** Corrected: Foretold decoder wait, which now follows the decoder's answer; the PS5's answers on a bad Wi-Fi, read to the end, so that what it has is not sent again and what it misses is never given up. New: Mark this moment in the stream menu, a trial that damages the picture and stops by itself, Under 1 % in Loss reports, the average in Measure delay. Removed: Split picture, Fast sending. And a reader for the logs, which says first what it read, what it does not know and what is missing.
+
 #### 0.1.37: Less work, and questions to the PS5
 
-31 December 2026 · **the one to try** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [full notes](../CHANGELOG.md#0137-2026-12-31) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
+31 December 2026 · **beta** · [download](https://github.com/LouisF37/VitaPlay/releases/tag/vitaplay-v0.1.37) · [full notes](../CHANGELOG.md#0137-2026-12-31) · [code changes](https://github.com/LouisF37/VitaPlay/compare/vitaplay-v0.1.36...vitaplay-v0.1.37)
 
 **Why:** The log of 0.1.36 said at last what each task costs, so what is done for nothing could be named, and tried on two million pictures already recorded before a line was written. On the Vita little delay is left to gain: from the press to the picture, most of the time is now the console's. Other clients ask the PS5 for the stream in ways VitaPlay never tried. What it answers is not known, so each way is a trial, alone, and the game goes on as usual when it refuses. The rest is comfort, and two cases that ended a game: a picture that stops, a screen that dims while connecting.
 
 **What it brought:** To test, off: four lighter ways to wait for the network, ask the decoder, read the buttons and show the statistics, 15 to 20 points of a core expected in all with the log; PS5 request, with Fast sending, Declared bitrate, Sony's settings and DualSense; Reconnect without picture; Split picture, a trial of one minute. New: a bitrate for each Wi-Fi, a sound up to 150 %, a dead zone for the sticks, a session that can be deleted, the Vita awake while it connects, updates in the player's own folder. Corrected: the log that never slept, the stream menu that made the picture uneven, a wait of Faster display that never worked, PS5 a pixel too far to the left.
+
+**What it showed:** The processor: 74 points of a core before, 54 after with the four options, in the same game. But 4 ms of delay more, and one picture in three that misses its first refresh: Foretold decoder wait asked a little later each time. Fast sending: pictures that arrive twice as fast, 30 a second instead of 60, and the same delay from the press. Split picture: the decoder takes each half for a whole picture, and the lower half stayed green; decoding before the last packet is not possible. The network wait kept open did not fail once. Three weeks of logs, 11 million lines, were then read again at once: on a weak Wi-Fi the PS5 said what it had received, and the app did not listen.
 
 #### 0.1.36: What the processor is busy with
 

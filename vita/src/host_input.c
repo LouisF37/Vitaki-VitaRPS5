@@ -525,13 +525,36 @@ static void quick_menu_bitrate(int i) {
     LOGW("MENU/BITRATE refused (no session, or a stop is already under way)");
 }
 
+/* VitaPlay 0.1.38: "I just saw something wrong". The moment is a little before the menu opened, so
+ * the line says how long ago that was. */
+static void quick_menu_mark(uint64_t opened_us) {
+  const uint64_t now_us = sceKernelGetProcessTimeWide();
+  const uint32_t n = context.stream.marks + 1;
+  LOGD("MENU/MARK n=%u", n);
+  char rec[128];
+  const int len = sceClibSnprintf(
+      rec, sizeof(rec), "H|%ju|kind=mark|n=%u|menu_open_ms=%u|target_kbps=%u|rssi=%d\n",
+      (uintmax_t)now_us, n,
+      (unsigned)(opened_us != 0 && now_us > opened_us ? (now_us - opened_us) / 1000u : 0),
+      context.stream.console_target_kbps, (int)context.stream.wifi_rssi);
+  if (len > 0)
+    vita_log_record(rec, (size_t)len < sizeof(rec) ? (size_t)len : sizeof(rec) - 1);
+  context.stream.marks = n;
+  context.stream.marked_us = now_us;
+}
+
 /* Carry out a stream menu action. Input thread. */
 static void quick_menu_apply(QmAction act, const QuickMenu *menu) {
+  static uint64_t opened_us = 0;
   switch (act) {
+    case QM_ACT_MARK:
+      quick_menu_mark(opened_us);
+      break;
     case QM_ACT_BITRATE:
       quick_menu_bitrate(menu->rate);
       break;
     case QM_ACT_OPEN:
+      opened_us = sceKernelGetProcessTimeWide();
       LOGD("MENU/OPEN");
       break;
     case QM_ACT_CLOSE:
@@ -549,7 +572,7 @@ static void quick_menu_apply(QmAction act, const QuickMenu *menu) {
       quick_menu_note_setting("display_mode", context.config.display_mode);
       break;
     case QM_ACT_CYCLE_LOSS_REPORTS:
-      context.config.loss_reports = (context.config.loss_reports + 1) % 3;
+      context.config.loss_reports = (context.config.loss_reports + 1) % CHIAKI_LOSS_REPORTS_COUNT;
       host_apply_live_tests();
       quick_menu_note_setting("loss_reports", context.config.loss_reports);
       break;

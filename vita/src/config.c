@@ -119,7 +119,6 @@ static void config_set_defaults(VitaChiakiConfig *cfg, bool circle_btn_confirm_d
   cfg->foretold_decode = false;
   cfg->paced_input = false;
   cfg->console_trial = CHIAKI_CONSOLE_TRIAL_NONE;
-  cfg->split_picture = false;
   cfg->light_statistics = false;
   cfg->picture_watch = false;
   cfg->wifi_bitrates = false;
@@ -487,9 +486,10 @@ static void parse_basic_settings(VitaChiakiConfig *cfg, toml_table_t *settings,
   if (datum.ok && datum.u.i >= 0 && datum.u.i < VITA_DISPLAY_MODE_COUNT)
     cfg->display_mode = (int)datum.u.i;
 
-  /* VitaPlay beta 3: Loss reports, 0 All, 1 Sustained only, 2 None; anything else keeps All. */
+  /* VitaPlay beta 3: Loss reports, 0 All, 1 Sustained only, 2 None, 3 Under 1 % (0.1.38); anything
+   * else keeps All. */
   datum = toml_int_in(settings, "loss_reports");
-  if (datum.ok && datum.u.i >= 0 && datum.u.i <= 2)
+  if (datum.ok && datum.u.i >= 0 && datum.u.i < CHIAKI_LOSS_REPORTS_COUNT)
     cfg->loss_reports = (int)datum.u.i;
 
   datum = toml_int_in(settings, "defaults_rev");
@@ -611,7 +611,8 @@ static void parse_custom_profile(VitaChiakiConfig *cfg, toml_table_t *settings) 
   datum = toml_int_in(settings, "auto_test");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < AUTO_TEST_OPTION_COUNT)
     cfg->auto_test = (int)datum.u.i;
-  datum = toml_int_in(settings, "console_trial");
+  /* 0.1.38: another name, as the list lost its first choice: an old file's number is not read. */
+  datum = toml_int_in(settings, "ps5_request");
   if (datum.ok && datum.u.i >= 0 && datum.u.i < CHIAKI_CONSOLE_TRIAL_COUNT)
     cfg->console_trial = (int)datum.u.i;
   datum = toml_int_in(settings, "stick_dead_zone");
@@ -760,7 +761,6 @@ static void parse_bool_settings_with_migration(VitaChiakiConfig *cfg, toml_table
       {"light_wait", false, &cfg->light_wait},
       {"paced_input", false, &cfg->paced_input},
       {"light_statistics", false, &cfg->light_statistics},
-      {"split_picture", false, &cfg->split_picture},
       {"picture_watch", false, &cfg->picture_watch},
       {"wifi_bitrates", false, &cfg->wifi_bitrates},
       {"connect_at_launch", false, &cfg->connect_at_launch},
@@ -1189,7 +1189,6 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
       {"light_wait", cfg->light_wait},
       {"paced_input", cfg->paced_input},
       {"light_statistics", cfg->light_statistics},
-      {"split_picture", cfg->split_picture},
       {"picture_watch", cfg->picture_watch},
       {"wifi_bitrates", cfg->wifi_bitrates},
       {"connect_at_launch", cfg->connect_at_launch},
@@ -1216,7 +1215,7 @@ static bool config_format_file(VitaChiakiConfig *cfg, char **out_data, size_t *o
     if (cfg->auto_test)
       fprintf(fp, "auto_test = %d\n", cfg->auto_test);
     if (cfg->console_trial)
-      fprintf(fp, "console_trial = %d\n", cfg->console_trial);
+      fprintf(fp, "ps5_request = %d\n", cfg->console_trial);
     if (cfg->stick_dead_zone)
       fprintf(fp, "stick_dead_zone = %d\n", cfg->stick_dead_zone);
     if (cfg->sound_volume != 100)

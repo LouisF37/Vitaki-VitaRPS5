@@ -81,10 +81,6 @@ CHIAKI_EXPORT void chiaki_connect_video_profile_preset(ChiakiConnectVideoProfile
 typedef enum chiaki_console_trial_t
 {
 	CHIAKI_CONSOLE_TRIAL_NONE = 0,
-	/* A PS5 gives each picture a share of the bitrate, bitrate / maxFps, and sends it at the bitrate's pace:
-	 * twice the pictures and twice the bitrate leave the share as it is and send it twice as fast. Its games
-	 * still make 60 pictures. Only with 60 pictures asked. */
-	CHIAKI_CONSOLE_TRIAL_FAST_SENDING,
 	/* The answer to the stream info says the bitrate, instead of nothing. */
 	CHIAKI_CONSOLE_TRIAL_DECLARED_BITRATE,
 	/* The official client's rate control and pictures sent slice by slice. */
@@ -347,9 +343,6 @@ CHIAKI_EXPORT void chiaki_session_fini(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiHolepunchSession chiaki_session_take_holepunch(ChiakiSession *session);
 #endif
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_start(ChiakiSession *session);
-/** What the console is asked for, with the trial: pictures a second, and kbps. */
-CHIAKI_EXPORT unsigned int chiaki_session_asked_fps(const ChiakiSession *session);
-CHIAKI_EXPORT unsigned int chiaki_session_asked_kbps(const ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_stop(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_join(ChiakiSession *session);
 CHIAKI_EXPORT ChiakiErrorCode chiaki_session_set_controller_state(ChiakiSession *session, ChiakiControllerState *state);

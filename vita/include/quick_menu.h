@@ -30,6 +30,7 @@ enum {
   QM_RESUME,
   QM_PS_BUTTON,
   QM_TOUCHPAD,
+  QM_MARK, /* 0.1.38: a line in the session log, to find this moment again */
   QM_DISPLAY,
   QM_STATS,
   QM_BITRATE, /* the page of the bitrates */
@@ -66,6 +67,7 @@ typedef enum {
   QM_ACT_PAGE,                ///< the menu shows its other page
   QM_ACT_PS_BUTTON,           ///< press the PS button for the player (the menu closes)
   QM_ACT_TOUCHPAD,            ///< click the touchpad for the player (the menu closes)
+  QM_ACT_MARK,                ///< mark this moment in the session log (the menu closes)
   QM_ACT_RESTORE,             ///< reconnect at once (the menu closes)
   QM_ACT_BITRATE,             ///< reconnect at QuickMenu.rate (the menu closes)
   QM_ACT_MEASURE_DELAY,       ///< start or stop the delay test (the menu closes)
@@ -93,13 +95,13 @@ typedef struct {
 
 /* Layout on the 960 x 544 screen (8 px grid, mock-up 05), shared by the drawing and the touch test:
  * a near-black panel 24 px from the left and 16 from the top, its head (the console's name, the
- * clock, the time played, the battery), then rows of 40 px every 48 px from y 96, 16 px inside the
+ * clock, the time played, the battery), then rows of 40 px every 48 px from y 88, 16 px inside the
  * panel; the last item of a page, Quit or Back, sits at the bottom. */
 #define QM_X 24
 #define QM_Y 16
 #define QM_W 352
 #define QM_H 512
-#define QM_ROWS_Y 96
+#define QM_ROWS_Y 88
 #define QM_LAST_Y 472
 #define QM_ROW_H 40
 #define QM_ROW_PITCH 48
@@ -224,6 +226,9 @@ static inline QmAction qm_activate(QuickMenu *m, int item) {
     case QM_TOUCHPAD:
       qm_close(m);
       return QM_ACT_TOUCHPAD;
+    case QM_MARK:
+      qm_close(m);
+      return QM_ACT_MARK;
     case QM_RESTORE:
       qm_close(m);
       return QM_ACT_RESTORE;

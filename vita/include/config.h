@@ -174,7 +174,6 @@ typedef struct vita_chiaki_config_t {
   bool foretold_decode;   // 22.2: the decoder is asked when its picture can be there
   bool paced_input;       // 22.3: the buttons are read when the system has read them
   int console_trial;      // 22.4: ChiakiConsoleTrial, what is asked of the PS5 (none)
-  bool split_picture;     // 22.5: a minute of pictures given to the decoder in two parts
   bool light_statistics;  // 22.6: the copy engine puts the panels on the pictures of Direct
   bool picture_watch;     // 22.7: reconnect when no picture has come for some seconds
   bool wifi_bitrates;     // 22.8: the bitrates are kept for each Wi-Fi

@@ -4,8 +4,8 @@
  * @brief Two looks at a running stream, once a second (VitaPlay 0.1.37)
  *
  * No picture any more: the stream goes on and nothing changes on the screen; a new connection
- * brings it back (docs/design/streaming.md 22.7). Too many pictures: a PS5 asked for its fast
- * sending should still make 60 a second; more than the decoder follows and the trial ends (22.4).
+ * brings it back (docs/design/streaming.md 22.7). Too few pictures: a PS5 asked for the stream in
+ * another way should still send as many; fewer, and the trial ends (22.4).
  * Pure: tested in test/stream_watch_tests.c.
  */
 #pragma once
@@ -42,9 +42,9 @@ void picture_watch_resume(PictureWatch *w);
 bool picture_watch_second(PictureWatch *w, uint32_t pictures, uint32_t packets, bool wifi,
                           uint64_t now_us);
 
-/** More pictures a second than this, that many seconds in a row, is not a game at 60. */
-#define TOO_MANY_PICTURES 75
-#define TOO_MANY_SECONDS 2
+/** Under three quarters of what was asked, that many seconds in a row. */
+#define TOO_FEW_SECONDS 8
 
-/** too_many_pictures() - @run: the caller's count of such seconds, 0 at first. */
-bool too_many_pictures(uint32_t *run, uint32_t pictures_a_second);
+/** too_few_pictures() - @run: the caller's count of such seconds, 0 at first. A second with none at
+ * all is a stream that has stopped, or a scene the console does not send: it does not count. */
+bool too_few_pictures(uint32_t *run, uint32_t pictures_a_second, uint32_t asked);
